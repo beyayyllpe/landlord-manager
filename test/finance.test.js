@@ -76,7 +76,7 @@ async function test(name, fn) {
 async function main() {
   准备隔离数据();
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: TMP_DIR },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: TMP_DIR, BACKUP_KEY: 'test-backup-key-123456' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
@@ -318,14 +318,20 @@ async function main() {
       assert.strictEqual(dailyList2.filter(d => d.房号 === '801').length, 1);
     });
 
-    await test('9. 每日自动滚动备份：生成带时间戳完整备份、自动清理至近 7 天、保留手动备份文件', async () => {
+    await test('9. 每日自动滚动备份：加密存储、自动清理至近 7 天、保留手动备份文件及导出解密校验', async () => {
       const dailyDir = path.join(TMP_DIR, '备份', 'daily');
       const allFiles = fs.readdirSync(dailyDir);
       const todayPrefix = `${北京日期()}_`;
       const todayName = allFiles.find(f => f.startsWith(todayPrefix) && /^\d{4}-\d{2}-\d{2}_\d{4}\.json$/.test(f));
       assert.ok(todayName, `应已生成形如 YYYY-MM-DD_HHmm.json 的当日自动备份文件，实际: ${allFiles.join(', ')}`);
 
-      const parsed = JSON.parse(fs.readFileSync(path.join(dailyDir, todayName), 'utf8'));
+      const encPkg = JSON.parse(fs.readFileSync(path.join(dailyDir, todayName), 'utf8'));
+      assert.strictEqual(encPkg.类型, '租房管家加密备份');
+      assert.strictEqual(encPkg.算法, 'scrypt-aes-256-gcm');
+      const key = crypto.scryptSync('test-backup-key-123456', Buffer.from(encPkg.salt, 'hex'), 32);
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(encPkg.iv, 'hex'));
+      decipher.setAuthTag(Buffer.from(encPkg.tag, 'hex'));
+      const parsed = JSON.parse(Buffer.concat([decipher.update(Buffer.from(encPkg.data, 'base64')), decipher.final()]).toString('utf8'));
       assert.strictEqual(parsed.类型, '租房管家完整备份');
       assert.ok(parsed.数据 && Array.isArray(parsed.数据.rooms));
       assert.ok(parsed.登录凭据 && parsed.登录凭据.用户名 === 'admin');
@@ -334,6 +340,18 @@ async function main() {
       const autoFiles = allFiles.filter(f => /^\d{4}-\d{2}-\d{2}(_\d{4})?\.json$/.test(f));
       assert.strictEqual(autoFiles.length, 7, `自动备份应滚动保留 7 份，实际 ${autoFiles.length}`);
       assert.ok(allFiles.includes('manual-keep.json'), '不得误删用户手动放入的备份文件');
+
+      // 验证 POST /api/export 弱口令拦截、12位口令加密导出及错口令导入拦截
+      const weakExp = await req('POST', '/api/export', { 口令: '123456' });
+      assert.strictEqual(weakExp.status, 400);
+      const okExp = await req('POST', '/api/export', { 口令: 'StrongPass123456' });
+      assert.strictEqual(okExp.status, 200);
+      assert.strictEqual(okExp.json.类型, '租房管家加密备份');
+      const badImp = await req('POST', '/api/import', { 备份: okExp.json, 口令: 'WrongPass123456' });
+      assert.strictEqual(badImp.status, 400);
+      const okImp = await req('POST', '/api/import', { 备份: okExp.json, 口令: 'StrongPass123456' });
+      assert.strictEqual(okImp.status, 200);
+      assert.strictEqual(okImp.json.完整, true);
     });
 
     await test('10. 修改密码：旧会话 Cookie 立即失效，新密码可正常登录', async () => {

@@ -545,7 +545,7 @@ async function 渲染总览(容器) {
     <div id="备份提醒条" class="卡片 备份提醒条">
       <span class="备份提醒字">${上次备份 ? `已 ${距今} 天未手动下载完整备份（上次：${转义(上次备份)}），建议定期异地保存` : '尚未手动下载过完整备份，建议下载一份存到本机或网盘以防设备故障'}</span>
       <div style="display:flex;gap:8px;align-items:center">
-        <a class="btn 行内 备份主钮" href="/api/export" download onclick="触发手动备份下载()">一键下载完整备份</a>
+        <button type="button" class="btn 行内 备份主钮" onclick="if(typeof 导出加密备份弹窗==='function')导出加密备份弹窗()">一键下载完整备份</button>
         <button type="button" class="btn 行内 次 备份次钮" onclick="稍后备份提醒()">稍后提醒</button>
       </div>
     </div>` : '';

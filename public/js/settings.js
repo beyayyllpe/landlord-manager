@@ -1408,14 +1408,18 @@ window.关闭Turnstile = async function() {
 function 设置_导出() {
   const s = 全局.settings;
   const 上次 = s.上次手动备份 ? `上次手动下载：${转义(s.上次手动备份)}` : '尚未手动下载过完整备份';
+  const 自动提示 = s.自动备份已启用
+    ? '<span style="color:var(--绿)">每日自动备份已启用（BACKUP_KEY 加密存储）</span>'
+    : '<span style="color:var(--warn-text)">未配置服务端 BACKUP_KEY 环境变量，每日自动与更新前备份已暂停（不保存明文）</span>';
   return `
     <div class="卡片">
       <h2>数据备份 / 迁移</h2>
-      <p style="color:var(--次文字);font-size:13px;margin-bottom:8px">导出：下载一份完整备份（数据 + 登录密码 + 客人档案，合并成一个文件）；导入：上传该备份即可一键恢复全部（用于换设备、迁移）。备份里含登录密码哈希，请妥善保管。</p>
-      <p style="color:var(--次文字);font-size:12.5px;margin-bottom:12px">${上次}</p>
+      <p style="color:var(--次文字);font-size:13px;margin-bottom:8px">导出：输入 ≥12 位加密口令，生成密文完整备份（含账目、登录凭据与客人档案）；导入：自动识别加密/明文备份并还原。</p>
+      <p style="color:var(--次文字);font-size:12.5px;margin-bottom:6px">${上次}</p>
+      <p style="font-size:12.5px;margin-bottom:12px">${自动提示}</p>
       <div class="工具栏">
-        <a class="btn" href="/api/export" download onclick="if(typeof 触发手动备份下载==='function')触发手动备份下载()">导出数据备份</a>
-        <input type="file" id="导入文件" accept=".json,application/json" style="display:none" onchange="导入数据(this.files[0])">
+        <button type="button" class="btn" onclick="导出加密备份弹窗()">导出加密备份</button>
+        <input type="file" id="导入文件" accept=".json,application/json" style="display:none" onchange="导入数据(this.files[0]);this.value=''">
         <button class="btn 次" onclick="document.getElementById('导入文件').click()">导入数据备份</button>
       </div>
     </div>
@@ -1981,15 +1985,87 @@ window.导出账单 = async function() {
   URL.revokeObjectURL(a.href);
   提示('已导出 ' + 月);
 };
+window.导出加密备份弹窗 = function() {
+  打开模态(`
+    <h2>导出加密完整备份</h2>
+    <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">请输入不少于 <b>12 位</b> 的加密口令。备份文件将以 <code>AES-256-GCM</code> 加密保存，<b>口令丢失将无法找回或解密</b>，请务必存入密码管理器。</p>
+    <div class="表单">
+      <div class="字段"><label>备份加密口令（至少 12 位）</label>${密码框HTML('导备口令', 'new-password')}</div>
+    </div>
+    <div class="模态底部">
+      <button type="button" class="btn 次" onclick="关闭模态()">取消</button>
+      <button type="button" class="btn" onclick="执行加密备份导出()">加密并下载</button>
+    </div>`);
+};
+
+window.执行加密备份导出 = async function() {
+  const 口令 = (document.getElementById('导备口令') || {}).value || '';
+  if (口令.length < 12) { 提示('加密口令至少需要 12 位'); return; }
+  try {
+    const r = await fetch('/api/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 口令 })
+    });
+    if (r.status === 401) { location.replace('/login'); return; }
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      提示(err.错误 || '导出失败');
+      return;
+    }
+    const blob = await r.blob();
+    const disp = r.headers.get('Content-Disposition') || '';
+    const m = /filename="([^"]+)"/.exec(disp);
+    const fname = m ? m[1] : `rental-full-backup.enc.json`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(a.href);
+    关闭模态();
+    if (typeof 触发手动备份下载 === 'function') 触发手动备份下载();
+    else 提示('加密备份已下载，请妥善保存口令');
+    if (当前页 === '设置') 刷新设置详情();
+  } catch (e) {
+    提示('导出失败：' + e.message);
+  }
+};
+
 window.导入数据 = async function(文件) {
   if (!文件) return;
-  if (!await 询问确认('导入覆盖确认', '导入会覆盖当前所有数据，确定继续？建议先「导出」留个备份。')) return;
   const 内容 = await 文件.text();
   let 数据;
   try { 数据 = JSON.parse(内容); } catch (e) { 提示('文件不是有效的 JSON'); return; }
+  if (数据 && 数据.类型 === '租房管家加密备份') {
+    window._待导入加密包 = 数据;
+    打开模态(`
+      <h2>解密并导入备份</h2>
+      <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">检测到加密备份文件，请输入导出时的口令（若为自动备份，请输入服务端 <code>BACKUP_KEY</code>）。导入将覆盖当前所有数据！</p>
+      <div class="表单">
+        <div class="字段"><label>解密口令</label>${密码框HTML('导解口令', 'current-password')}</div>
+      </div>
+      <div class="模态底部">
+        <button type="button" class="btn 次" onclick="关闭模态()">取消</button>
+        <button type="button" class="btn" onclick="执行加密备份导入()">解密并覆盖导入</button>
+      </div>`);
+    return;
+  }
+  if (!await 询问确认('导入覆盖确认', '导入会覆盖当前所有数据，确定继续？建议先「导出」留个备份。')) return;
   const r = await api('/api/import', { method: 'POST', body: 数据 });
   if (r.错误) { 提示(r.错误); return; }
   提示('数据已导入'); 全局 = await api('/api/all'); 渲染();
+};
+
+window.执行加密备份导入 = async function() {
+  const 口令 = (document.getElementById('导解口令') || {}).value || '';
+  if (!口令) { 提示('请输入解密口令'); return; }
+  const 包 = window._待导入加密包;
+  if (!包) { 关闭模态(); return; }
+  const r = await api('/api/import', { method: 'POST', body: { 备份: 包, 口令 } });
+  if (r.错误) { 提示(r.错误); return; }
+  window._待导入加密包 = null;
+  关闭模态();
+  提示('加密备份已解密并导入'); 全局 = await api('/api/all'); 渲染();
 };
 window.保存设置 = async function() {
   const s = await api('/api/settings', { method: 'POST', body: { 当前月份: document.getElementById('设月份').value } });

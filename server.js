@@ -96,6 +96,36 @@ function 清理旧备份(目录, 保留 = 20) {
 // 首次运行：凭据文件不存在时随机生成密码并打印（代码里不写死明文密码，开源安全）
 const 默认用户名 = 'admin';
 const 凭据文件 = path.join(数据目录, '登录凭据.json');
+let 凭据缓存 = null;
+function 读自动备份密钥() { return String(process.env.BACKUP_KEY || '').trim(); }
+function 加密备份(obj, 口令) {
+  const salt = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(12);
+  const key = crypto.scryptSync(String(口令), salt, 32);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const plain = Buffer.from(JSON.stringify(obj), 'utf8');
+  const enc = Buffer.concat([cipher.update(plain), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return {
+    类型: '租房管家加密备份',
+    算法: 'scrypt-aes-256-gcm',
+    版本: '1',
+    salt: salt.toString('hex'),
+    iv: iv.toString('hex'),
+    tag: tag.toString('hex'),
+    data: enc.toString('base64')
+  };
+}
+function 解密备份(包, 口令) {
+  const salt = Buffer.from(String(包.salt || ''), 'hex');
+  const iv = Buffer.from(String(包.iv || ''), 'hex');
+  const tag = Buffer.from(String(包.tag || ''), 'hex');
+  const key = crypto.scryptSync(String(口令), salt, 32);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  const dec = Buffer.concat([decipher.update(Buffer.from(String(包.data || ''), 'base64')), decipher.final()]);
+  return JSON.parse(dec.toString('utf8'));
+}
 function 随机密码() { return crypto.randomBytes(6).toString('hex'); } // 12 位随机十六进制
 function 算哈希(密码, 盐) { return crypto.scryptSync(String(密码), 盐, 64).toString('hex'); }
 function 造凭据(用户名, 密码) { const 盐 = crypto.randomBytes(16).toString('hex'); return { 用户名: String(用户名), 盐, 哈希: 算哈希(密码, 盐) }; }
@@ -103,9 +133,16 @@ function 写凭据(凭据) {
   fs.mkdirSync(数据目录, { recursive: true });
   const 临时 = 凭据文件 + '.tmp';
   fs.writeFileSync(临时, JSON.stringify(凭据, null, 2), 'utf8'); fs.renameSync(临时, 凭据文件);
+  凭据缓存 = 凭据;
 }
 function 读凭据() {
-  try { if (fs.existsSync(凭据文件)) return JSON.parse(fs.readFileSync(凭据文件, 'utf8')); }
+  if (凭据缓存) return 凭据缓存;
+  try {
+    if (fs.existsSync(凭据文件)) {
+      凭据缓存 = JSON.parse(fs.readFileSync(凭据文件, 'utf8'));
+      return 凭据缓存;
+    }
+  }
   catch (e) { console.error('读取登录凭据失败，回退默认账号：', e.message); }
   // 凭据文件不存在（首次启动或被删）→ 随机生成并打印，登录后可在「设置 → 登录密码」里改
   const 初始密码 = 随机密码();
@@ -557,6 +594,7 @@ function 脱敏设置(settings, data) {
   out.TurnstileSecret已配置 = Boolean(cfg.secretKey);
   out.TurnstileSite来源 = cfg.siteSource;
   out.TurnstileSecret来源 = cfg.secretSource;
+  out.自动备份已启用 = Boolean(读自动备份密钥());
   return out;
 }
 const 错误日志文件 = path.join(数据目录, 'error-logs.json');
@@ -621,7 +659,14 @@ function 月工资(settings, 月份) {
   return Number(分段[分段.length - 1].金额) || 0;
 }
 function 舍入(n) { return Math.round((Number(n) || 0) * 100) / 100; }
-function 新id(list) { return list.length ? Math.max(...list.map(x => x.id)) + 1 : 1; }
+function 新id(list) {
+  let max = 0;
+  for (let i = 0; i < list.length; i++) {
+    const id = Number(list[i] && list[i].id) || 0;
+    if (id > max) max = id;
+  }
+  return max + 1;
+}
 function 加月(月份, 偏移) { const [y, m] = String(月份).split('-').map(Number); const d = new Date(y, m - 1 + 偏移, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
 
 // 数据迁移
@@ -762,10 +807,25 @@ function 读数据() {
 let 上次每日备份日期 = '';
 function 每日自动备份(当前数据, 保留天数 = 7) {
   try {
+    const 密钥 = 读自动备份密钥();
+    if (!密钥) return false; // 未配置 BACKUP_KEY 环境变量时暂停自动备份，不落地明文
     const b = 北京();
     const 今日 = `${b.getUTCFullYear()}-${补零(b.getUTCMonth() + 1)}-${补零(b.getUTCDate())}`;
     if (上次每日备份日期 === 今日) return false;
     fs.mkdirSync(每日备份目录, { recursive: true });
+    // 将残留的旧明文自动备份就地转为加密密文
+    for (const f of fs.readdirSync(每日备份目录)) {
+      if (!/^\d{4}-\d{2}-\d{2}(_\d{4})?\.json$/.test(f)) continue;
+      const fp = path.join(每日备份目录, f);
+      try {
+        const obj = JSON.parse(fs.readFileSync(fp, 'utf8'));
+        if (obj && obj.类型 === '租房管家完整备份') {
+          const tmp = fp + '.tmp';
+          fs.writeFileSync(tmp, JSON.stringify(加密备份(obj, 密钥), null, 2), 'utf8');
+          fs.renameSync(tmp, fp);
+        }
+      } catch (e) {}
+    }
     // 若今日已有备份文件（YYYY-MM-DD_*.json 或 YYYY-MM-DD.json），不再重复写入
     const 已有今日 = fs.readdirSync(每日备份目录).some(f => f.startsWith(今日) && /\.json$/.test(f));
     if (已有今日) { 上次每日备份日期 = 今日; return false; }
@@ -786,7 +846,7 @@ function 每日自动备份(当前数据, 保留天数 = 7) {
       数据, 登录凭据, 客人档案,
     };
     const 临时 = 目标 + '.tmp';
-    fs.writeFileSync(临时, JSON.stringify(备份, null, 2), 'utf8');
+    fs.writeFileSync(临时, JSON.stringify(加密备份(备份, 密钥), null, 2), 'utf8');
     fs.renameSync(临时, 目标);
     上次每日备份日期 = 今日;
     // 只清理本机制生成的 YYYY-MM-DD(_HHmm).json，按名称正序删最老的，保留最近 N 份
@@ -2218,38 +2278,49 @@ app.post('/api/unlock', (req, res) => {
   res.json({ ok: true, 已解锁, 月份 });
 });
 
-// 导出完整备份：把 数据.json + 登录凭据.json + 客人档案.json 合并成一个文件（带类型标记，导入时自动拆回三份）
-app.get('/api/export', (req, res) => {
+// 导出加密完整备份（POST：口令通过请求体传递，至少 12 位）
+app.post('/api/export', (req, res) => {
   try {
+    const 口令 = String((req.body && req.body.口令) || '');
+    if (口令.length < 12) return res.status(400).json({ 错误: '备份加密口令至少需要 12 位' });
     const 数据 = 读数据();
-    // 登录凭据、客人档案可能不存在（没设密码 / 没存过档案），缺失时置 null/[]，不导出空壳
     let 登录凭据 = null;
     try { if (fs.existsSync(凭据文件)) 登录凭据 = JSON.parse(fs.readFileSync(凭据文件, 'utf8')); } catch (e) {}
     const 客人档案 = 读客人档案();
     const b = 北京();
     const 时间戳 = `${b.getUTCFullYear()}${补零(b.getUTCMonth() + 1)}${补零(b.getUTCDate())}_${补零(b.getUTCHours())}${补零(b.getUTCMinutes())}${补零(b.getUTCSeconds())}`;
+    const 导出时间 = `${b.getUTCFullYear()}-${补零(b.getUTCMonth() + 1)}-${补零(b.getUTCDate())} ${补零(b.getUTCHours())}:${补零(b.getUTCMinutes())}:${补零(b.getUTCSeconds())}`;
     const 备份 = {
       类型: '租房管家完整备份',
       版本: '1',
-      导出时间: `${b.getUTCFullYear()}-${补零(b.getUTCMonth() + 1)}-${补零(b.getUTCDate())} ${补零(b.getUTCHours())}:${补零(b.getUTCMinutes())}:${补零(b.getUTCSeconds())}`,
+      导出时间,
       数据, 登录凭据, 客人档案,
     };
+    const 密文包 = 加密备份(备份, 口令);
+    try { 数据.settings.上次手动备份 = 导出时间; 写数据(数据); } catch (e) {}
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    // 文件名用英文（坑 5：HTTP 响应头文件名用中文会报 Invalid character）
-    res.setHeader('Content-Disposition', `attachment; filename="rental-full-backup-${时间戳}.json"`);
-    res.send(JSON.stringify(备份, null, 2));
-    // 记下这次手动下载时间，前端据此提醒「多久没备份了」
-    try { 数据.settings.上次手动备份 = 备份.导出时间; 写数据(数据); } catch (e) {}
+    res.setHeader('Content-Disposition', `attachment; filename="rental-full-backup-${时间戳}.enc.json"`);
+    res.send(JSON.stringify(密文包, null, 2));
   } catch (e) {
     res.status(500).json({ 错误: '导出失败：' + e.message });
   }
 });
-// 导入备份：支持「完整备份」（数据 + 登录凭据 + 客人档案，自动拆回三份），也兼容旧的纯「数据.json」
+// 导入备份：支持加密备份（AES-256-GCM + scrypt）与旧明文备份
 app.post('/api/import', (req, res) => {
   try {
-    const 上传 = req.body;
+    const 请求体 = req.body;
+    let 上传 = (请求体 && 请求体.备份 && typeof 请求体.备份 === 'object') ? 请求体.备份 : 请求体;
+    const 口令 = (请求体 && typeof 请求体.口令 === 'string') ? 请求体.口令 : '';
     if (!上传 || typeof 上传 !== 'object') {
       return res.status(400).json({ 错误: '数据格式不正确，请上传有效的备份文件' });
+    }
+    if (上传.类型 === '租房管家加密备份') {
+      if (!口令) return res.status(400).json({ 错误: '该备份已加密，请输入解密口令', 需口令: true });
+      try {
+        上传 = 解密备份(上传, 口令);
+      } catch (e) {
+        return res.status(400).json({ 错误: '解密失败：口令错误或备份文件已损坏' });
+      }
     }
     if (上传.类型 === '租房管家完整备份') {
       if (!上传.数据 || typeof 上传.数据 !== 'object' || !Array.isArray(上传.数据.rooms)) {
@@ -2261,6 +2332,7 @@ app.post('/api/import', (req, res) => {
       if (上传.登录凭据 && typeof 上传.登录凭据 === 'object' && 上传.登录凭据.哈希) {
         const 临时 = 凭据文件 + '.tmp';
         fs.writeFileSync(临时, JSON.stringify(上传.登录凭据, null, 2), 'utf8'); fs.renameSync(临时, 凭据文件);
+        凭据缓存 = null;
       }
       if (Array.isArray(上传.客人档案)) 写客人档案(上传.客人档案);
       res.json({ ok: true, 完整: true });
@@ -2356,15 +2428,20 @@ app.post('/api/update/apply', async (req, res) => {
 
     const 旧版本信息 = { ...读版本() };
 
-    // 备份数据（失败直接中止，不允许跳过）
+    // 备份数据（配置了 BACKUP_KEY 时加密写入，未配置时跳过明文落地）
     const 数据备份目录 = path.join(数据目录, '备份');
     fs.mkdirSync(数据备份目录, { recursive: true });
     const 时间戳 = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15);
-    const 备份文件名 = `更新前_${时间戳}.json`;
-    if (fs.existsSync(数据文件)) {
-      fs.copyFileSync(数据文件, path.join(数据备份目录, 备份文件名));
+    let 备份文件名 = `更新前_${时间戳}.json`;
+    const 备密 = 读自动备份密钥();
+    if (!备密) {
+      备份文件名 = '';
+      日志.push('⏭ 未配置 BACKUP_KEY，已跳过明文更新前备份');
+    } else if (fs.existsSync(数据文件)) {
+      const 完整 = { 类型: '租房管家完整备份', 版本: '1', 导出时间: 时间戳, 数据: 读数据(), 登录凭据: 读凭据(), 客人档案: 读客人档案() };
+      fs.writeFileSync(path.join(数据备份目录, 备份文件名), JSON.stringify(加密备份(完整, 备密), null, 2), 'utf8');
       清理旧备份(数据备份目录);
-      日志.push('✅ 已备份数据：' + 备份文件名);
+      日志.push('✅ 已加密备份数据：' + 备份文件名);
     } else {
       日志.push('⏭ 数据文件不存在，跳过备份');
     }
@@ -2437,15 +2514,20 @@ app.post('/api/update/force-sync', async (req, res) => {
 
     const 旧版本信息 = { ...读版本() };
 
-    // 备份数据（失败直接中止，不允许跳过）
+    // 备份数据（配置了 BACKUP_KEY 时加密写入，未配置时跳过明文落地）
     const 数据备份目录 = path.join(数据目录, '备份');
     fs.mkdirSync(数据备份目录, { recursive: true });
     const 时间戳 = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15);
-    const 备份文件名 = `强制同步前_${时间戳}.json`;
-    if (fs.existsSync(数据文件)) {
-      fs.copyFileSync(数据文件, path.join(数据备份目录, 备份文件名));
+    let 备份文件名 = `强制同步前_${时间戳}.json`;
+    const 备密 = 读自动备份密钥();
+    if (!备密) {
+      备份文件名 = '';
+      日志.push('⏭ 未配置 BACKUP_KEY，已跳过明文强制同步前备份');
+    } else if (fs.existsSync(数据文件)) {
+      const 完整 = { 类型: '租房管家完整备份', 版本: '1', 导出时间: 时间戳, 数据: 读数据(), 登录凭据: 读凭据(), 客人档案: 读客人档案() };
+      fs.writeFileSync(path.join(数据备份目录, 备份文件名), JSON.stringify(加密备份(完整, 备密), null, 2), 'utf8');
       清理旧备份(数据备份目录);
-      日志.push('✅ 已备份数据：' + 备份文件名);
+      日志.push('✅ 已加密备份数据：' + 备份文件名);
     } else {
       日志.push('⏭ 数据文件不存在，跳过备份');
     }
