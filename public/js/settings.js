@@ -1409,8 +1409,8 @@ function 设置_导出() {
   const s = 全局.settings;
   const 上次 = s.上次手动备份 ? `上次手动下载：${转义(s.上次手动备份)}` : '尚未手动下载过完整备份';
   const 自动提示 = s.自动备份已启用
-    ? '<span style="color:var(--绿)">每日自动备份已启用（BACKUP_KEY 加密存储）</span>'
-    : '<span style="color:var(--warn-text)">未配置服务端 BACKUP_KEY 环境变量，每日自动与更新前备份已暂停（不保存明文）</span>';
+    ? '<span style="color:var(--绿)">每日自动备份已启用（密钥已加载到内存，加密存储）</span>'
+    : '<span style="color:var(--warn-text)">未解锁自动备份密钥，每日自动与更新前备份已暂停（不影响任何其它功能）</span> <button type="button" class="btn 小" style="margin-left:6px" onclick="弹出备份密钥解锁(true)">输入密钥解锁</button>';
   return `
     <div class="卡片">
       <h2>数据备份 / 迁移</h2>
@@ -1985,6 +1985,39 @@ window.导出账单 = async function() {
   URL.revokeObjectURL(a.href);
   提示('已导出 ' + 月);
 };
+window.弹出备份密钥解锁 = function(手动点击 = false) {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  if (!手动点击) {
+    try { if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('备份解锁暂隐') === '1') return; } catch (e) {}
+  }
+  打开模态(`
+    <h2>启用每日自动加密备份</h2>
+    <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">服务重启后内存中的自动备份密钥已清空。输入你的备份密钥（≥ 12 位）仅保存在服务器内存中（不写磁盘）；若暂不输入，<b>仅暂停自动备份，其它所有功能正常使用</b>。</p>
+    <div class="表单">
+      <div class="字段"><label>备份密钥（至少 12 位）</label>${密码框HTML('解备密钥', 'current-password')}</div>
+    </div>
+    <div class="模态底部">
+      <button type="button" class="btn 次" onclick="暂隐备份解锁()">稍后再说</button>
+      <button type="button" class="btn" onclick="提交备份密钥解锁()">解锁到内存</button>
+    </div>`);
+};
+
+window.暂隐备份解锁 = function() {
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('备份解锁暂隐', '1'); } catch (e) {}
+  关闭模态();
+};
+
+window.提交备份密钥解锁 = async function() {
+  const 密钥 = ((document.getElementById('解备密钥') || {}).value || '').trim();
+  if (密钥.length < 12) { 提示('备份密钥至少需要 12 位'); return; }
+  const r = await api('/api/backup/unlock', { method: 'POST', body: { 密钥 } });
+  if (r.错误) { 提示(r.错误); return; }
+  if (全局 && 全局.settings) 全局.settings.自动备份已启用 = true;
+  关闭模态();
+  提示('自动备份密钥已加载到内存');
+  if (当前页 === '设置') 刷新设置详情();
+};
+
 window.导出加密备份弹窗 = function() {
   打开模态(`
     <h2>导出加密完整备份</h2>

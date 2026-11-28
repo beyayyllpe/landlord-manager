@@ -97,7 +97,8 @@ function 清理旧备份(目录, 保留 = 20) {
 const 默认用户名 = 'admin';
 const 凭据文件 = path.join(数据目录, '登录凭据.json');
 let 凭据缓存 = null;
-function 读自动备份密钥() { return String(process.env.BACKUP_KEY || '').trim(); }
+let 内存备份密钥 = '';
+function 读自动备份密钥() { return String(内存备份密钥 || process.env.BACKUP_KEY || '').trim(); }
 function 加密备份(obj, 口令) {
   const salt = crypto.randomBytes(16);
   const iv = crypto.randomBytes(12);
@@ -2276,6 +2277,15 @@ app.post('/api/unlock', (req, res) => {
   if (已解锁) 记操作日志(data, 当前操作人(), '解锁月份', 月份, '已解除月度锁定，允许重新编辑');
   写数据(data);
   res.json({ ok: true, 已解锁, 月份 });
+});
+
+// 解锁内存备份密钥（仅存内存，不落盘；未解锁时仅暂停自动备份，不影响任何其它业务）
+app.post('/api/backup/unlock', (req, res) => {
+  const 密钥 = String((req.body && req.body.密钥) || '').trim();
+  if (密钥.length < 12) return res.status(400).json({ 错误: '备份密钥至少需要 12 位' });
+  内存备份密钥 = 密钥;
+  try { 每日自动备份(读数据()); } catch (e) {}
+  res.json({ ok: true, 自动备份已启用: true });
 });
 
 // 导出加密完整备份（POST：口令通过请求体传递，至少 12 位）

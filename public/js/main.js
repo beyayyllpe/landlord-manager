@@ -155,6 +155,9 @@ function 更新备案底栏() {
   if (typeof 应用全局外观 === 'function') 应用全局外观();
   更新备案底栏();
   渲染();
+  if (全局 && 全局.settings && !全局.settings.自动备份已启用 && typeof 弹出备份密钥解锁 === 'function') {
+    弹出备份密钥解锁(false);
+  }
   setInterval(更新顶栏时间, 20000);                    // 顶栏时钟：20 秒刷一次，分钟跳变不会迟到
   setInterval(校准时间, 6 * 3600 * 1000);              // 每 6 小时跟服务器校准一次时钟
 })();

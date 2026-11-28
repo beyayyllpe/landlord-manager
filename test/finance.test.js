@@ -352,6 +352,13 @@ async function main() {
       const okImp = await req('POST', '/api/import', { 备份: okExp.json, 口令: 'StrongPass123456' });
       assert.strictEqual(okImp.status, 200);
       assert.strictEqual(okImp.json.完整, true);
+
+      // 验证内存备份密钥解锁接口
+      const badUnlock = await req('POST', '/api/backup/unlock', { 密钥: 'short' });
+      assert.strictEqual(badUnlock.status, 400);
+      const okUnlock = await req('POST', '/api/backup/unlock', { 密钥: 'test-backup-key-123456' });
+      assert.strictEqual(okUnlock.status, 200);
+      assert.strictEqual(okUnlock.json.自动备份已启用, true);
     });
 
     await test('10. 修改密码：旧会话 Cookie 立即失效，新密码可正常登录', async () => {
