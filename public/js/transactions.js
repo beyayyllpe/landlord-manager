@@ -13,7 +13,7 @@ async function 渲染收支(容器) {
           <span style="font-size:var(--fs-sm);color:var(--次文字)">本月合计 <b style="color:var(--红);font-size:var(--fs-md);font-variant-numeric:tabular-nums">−¥${数字(合计)}</b></span>
         </div>
       </div>
-      ${锁 ? '' : `<div class="工具栏" style="padding:10px 12px;background:var(--surface-muted);border-radius:10px;margin-bottom:14px">
+      ${锁 ? '' : `<div class="工具栏 支出输入栏" style="padding:10px 12px;border-radius:10px;margin-bottom:14px">
         <input id="收日期" type="date" value="${今天()}">
         <input id="收事项" placeholder="支出事项（如：维修水龙头）" style="flex:1;min-width:160px" onkeydown="if(event.key==='Enter')document.getElementById('收金额').focus()">
         <input id="收金额" type="number" placeholder="金额" style="width:110px" onkeydown="if(event.key==='Enter')新增收支()">
@@ -22,7 +22,7 @@ async function 渲染收支(容器) {
       <div class="表格容器"><table>
         <tr><th>日期</th><th>事项</th><th class="数字">金额</th><th class="操作列"></th></tr>
         ${list.map(t => `<tr><td>${转义(t.日期)}</td><td>${转义(t.事项)}</td><td class="数字" style="color:var(--红)">−¥${数字(t.金额)}</td><td class="操作列">${启用删除 && !锁 ? `<button class="文字链 危" onclick="删除收支(${t.id})">删</button>` : ''}</td></tr>`).join('')}
-        ${list.length ? `<tr style="background:var(--surface-muted)"><td colspan="2" style="font-weight:var(--fw-semibold)">合计（${list.length} 笔）</td><td class="数字" style="color:var(--红);font-weight:var(--fw-semibold)">−¥${数字(合计)}</td><td></td></tr>` : '<tr><td colspan="4" class="空">本月无支出记录</td></tr>'}
+        ${list.length ? `<tr class="表格合计行"><td colspan="2" style="font-weight:var(--fw-semibold)">合计（${list.length} 笔）</td><td class="数字" style="color:var(--红);font-weight:var(--fw-semibold)">−¥${数字(合计)}</td><td></td></tr>` : '<tr><td colspan="4" class="空">本月无支出记录</td></tr>'}
       </table></div>
     </div>`;
 }
