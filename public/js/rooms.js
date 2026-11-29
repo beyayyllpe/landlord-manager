@@ -3,6 +3,7 @@ async function 渲染房间(容器) {
   const rooms = await api('/api/rooms');
   const 在租列表 = rooms.filter(r => r.月租金 !== '' && r.月租金 != null);
   容器.innerHTML = `
+    ${硬账目卡片(在租列表)}
     <div class="卡片">
       <div class="工具栏"><span style="color:var(--次文字);font-size:var(--fs-sm);flex:1">共 ${在租列表.length} 间在租</span><button class="btn" onclick="打开房间模态()">+ 添加租户</button></div>
       <div class="表格容器"><table class="固定首列">
@@ -23,8 +24,7 @@ async function 渲染房间(容器) {
         </tr>`).join('')}
         ${在租列表.length ? '' : '<tr><td colspan="8" class="空">暂无在租房间，点右上角「添加租户」录入</td></tr>'}
       </table></div>
-    </div>
-    ${硬账目卡片(在租列表)}`;
+    </div>`;
 }
 // 硬账目：当前在租房间「月租金 + 管理费」的应收总额（满租满月的理论值，不含水电/损耗，也不看实际收没收）
 function 硬账目卡片(在租列表) {
