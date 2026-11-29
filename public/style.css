@@ -649,9 +649,9 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
   background: currentColor;
   flex: 0 0 auto;
 }
-.徽章.已核收 { background: var(--ok-bg); color: var(--ok-text); }
-.徽章.未交 { background: var(--danger-bg); color: var(--danger-text); }
-.徽章.欠款 { background: var(--danger-bg); color: var(--danger-text); }
+.徽章.已核收 { background: linear-gradient(135deg, var(--ok-a) 0%, var(--ok-b) 100%); color: var(--ok-text); }
+.徽章.未交 { background: linear-gradient(135deg, color-mix(in srgb, var(--danger-bg) 94%, #ffffff) 0%, color-mix(in srgb, var(--danger-bg) 72%, var(--danger-text) 28%) 100%); color: var(--danger-text); }
+.徽章.欠款 { background: linear-gradient(135deg, color-mix(in srgb, var(--danger-bg) 94%, #ffffff) 0%, color-mix(in srgb, var(--danger-bg) 72%, var(--danger-text) 28%) 100%); color: var(--danger-text); }
 .徽章.未出租 { background: var(--surface-subtle); color: var(--ink-3); }
 .徽章.已退房 { background: var(--daily-bg); color: var(--daily-text); }
 
@@ -1218,8 +1218,16 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .总详应付数 { font-size: 30px; font-weight: var(--fw-bold); color: var(--ink); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .总详应付数 em { font-style: normal; font-size: 16px; font-weight: var(--fw-semibold); margin-right: 3px; color: var(--ink-3); }
 .总详右卡 { padding: 8px 18px; border-radius: 10px; text-align: center; }
-.总详右卡.红 { background: var(--danger-bg); color: var(--danger-text); }
-.总详右卡.绿 { background: var(--ok-bg); color: var(--ok-text); }
+.总详右卡.红 {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--danger-bg) 94%, #ffffff) 0%, color-mix(in srgb, var(--danger-bg) 72%, var(--danger-text) 28%) 100%);
+  border: 1px solid color-mix(in srgb, var(--danger-text) 30%, transparent);
+  color: var(--danger-text);
+}
+.总详右卡.绿 {
+  background: linear-gradient(135deg, var(--ok-a) 0%, var(--ok-b) 100%);
+  border: 1px solid color-mix(in srgb, var(--ok-text) 22%, transparent);
+  color: var(--ok-text);
+}
 .总详右卡 .小标 { font-size: 11px; opacity: .88; margin-bottom: 2px; }
 .总详右卡 .大数 { font-size: 17px; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
 
