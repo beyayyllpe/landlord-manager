@@ -23,6 +23,7 @@
   --daily-occupied-bg: #D5CCF0;
   --daily-text: #5B4E8C;
   --daily-occupied-text: #47387D;
+  --vacant-stripe: rgba(255, 255, 255, 0.48);
   --ok-bg: #D5EADB;
   --ok-text: #2F6845;
   --focus-ring: 0 0 0 3px rgba(31, 35, 41, 0.16);
@@ -1621,7 +1622,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .房态卡.空闲 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.52) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 22%, transparent) 9px 18px),
+    repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 22%, transparent) 9px 18px),
     color-mix(in srgb, var(--info-bg) 34%, var(--surface));
   border-color: color-mix(in srgb, var(--info-text) 16%, transparent);
   color: var(--info-text);
@@ -1837,6 +1838,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --daily-occupied-bg: rgba(116, 95, 186, .42);
   --daily-text: #B5A8E8;
   --daily-occupied-text: #D6CEF5;
+  --vacant-stripe: rgba(255, 255, 255, 0.045);
   --ok-bg: rgba(107, 191, 138, .16);
   --ok-text: #6BBF8A;
   --focus-ring: 0 0 0 3px rgba(232, 232, 230, 0.22);
@@ -2475,14 +2477,14 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.空置净,
 .全景房格.自住 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.48) 0 9px, color-mix(in srgb, var(--bg-vacant) 55%, transparent) 9px 18px),
+    repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--bg-vacant) 55%, transparent) 9px 18px),
     color-mix(in srgb, var(--bg-vacant) 48%, var(--surface));
   border-color: color-mix(in srgb, var(--text-vacant) 14%, transparent);
   color: var(--text-vacant);
 }
 .全景房格.空置脏 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.50) 0 9px, color-mix(in srgb, var(--warn-bg) 52%, transparent) 9px 18px),
+    repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--warn-bg) 52%, transparent) 9px 18px),
     color-mix(in srgb, var(--warn-bg) 46%, var(--surface));
   border-color: color-mix(in srgb, var(--warn-text) 16%, transparent);
   color: var(--warn-text);
@@ -2517,7 +2519,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .全景房格.日租空闲 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.52) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 22%, transparent) 9px 18px),
+    repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 22%, transparent) 9px 18px),
     color-mix(in srgb, var(--info-bg) 34%, var(--surface));
   border-color: color-mix(in srgb, var(--info-text) 16%, transparent);
   color: var(--info-text);
