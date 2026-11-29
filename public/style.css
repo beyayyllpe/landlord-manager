@@ -3797,7 +3797,6 @@ body.有全站背景 .日志菜单 {
 }
 /* 卡片内部子块 */
 body.有全站背景 .汇总项,
-body.有全站背景 .房态卡.空闲,
 body.有全站背景 .空置房,
 body.有全站背景 .指标小卡:not(.选中),
 body.有全站背景 .总详档项,
@@ -3963,7 +3962,7 @@ body.有全站背景.全透无磨砂 * {
 }
 :root[data-text-mode="light"] body.有全站背景 .btn,
 :root[data-text-mode="light"] body.有全站背景 .全景房格,
-:root[data-text-mode="light"] body.有全站背景 .房态卡:not(.空闲),
+:root[data-text-mode="light"] body.有全站背景 .房态卡,
 :root[data-text-mode="light"] body.有全站背景 .徽章,
 :root[data-text-mode="light"] body.有全站背景 .附件徽章 {
   text-shadow: none;
