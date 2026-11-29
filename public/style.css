@@ -1575,7 +1575,17 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 /* 通用折叠卡片头 */
 .折叠头 { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
 .折叠头 h2 { font-size: 17px; margin-bottom: 0; }
-.折叠标 { margin-left: auto; color: var(--次文字); font-size: 13px; white-space: nowrap; flex: 0 0 auto; }
+.折叠标 {
+  margin-left: auto; flex: 0 0 auto;
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface-muted);
+  color: var(--ink-2); font-size: 12.5px; font-weight: var(--fw-medium);
+  white-space: nowrap; transition: background .14s, border-color .14s, color .14s;
+}
+.折叠头:hover .折叠标 { background: var(--surface); color: var(--ink); }
+.折叠标 svg { transition: transform .2s ease; }
+.折叠标.展开中 svg { transform: rotate(180deg); }
 
 /* 总览备忘录 */
 .备忘待办数 { background: var(--warn-bg); color: var(--warn-text); font-size: var(--fs-xs); font-weight: var(--fw-medium); padding: 2px 10px; border-radius: 999px; }

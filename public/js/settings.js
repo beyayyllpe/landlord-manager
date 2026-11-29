@@ -1884,8 +1884,10 @@ async function 设置_参数() {
             <td><b style="font-variant-numeric:tabular-nums">${转义(k.月份)}</b></td>
             <td style="color:var(--ink-3);font-variant-numeric:tabular-nums">${转义((k.锁定时间 || '').slice(0, 10))}</td>
             <td class="高设操列">
-              <button class="btn 行内 黄" onclick="解锁月('${转义(k.月份)}')">解锁</button>
-              <button class="btn 行内 次" onclick="锁定月('${转义(k.月份)}')">重新锁定</button>
+              <div class="分段操作栏" style="justify-content:flex-end">
+                <button type="button" class="分段钮 黄" onclick="解锁月('${转义(k.月份)}')">解锁</button>
+                <button type="button" class="分段钮" onclick="锁定月('${转义(k.月份)}')">重新锁定</button>
+              </div>
             </td>
           </tr>`).join('')}
         </table></div>`) : ''}`;
@@ -1963,10 +1965,10 @@ async function 设置_参数() {
           <input id="新房号" placeholder="房号，如 1101" style="width:150px">
           <select id="新房型"><option>月租</option><option>日租</option><option>自住房</option></select>
           <button class="btn" onclick="添加房源()">添加房源</button>
-          <button class="btn 次" onclick="切换房源删除模式()">${房源删除模式 ? '退出删除模式' : '删除模式'}</button>
+          <button type="button" class="删除开关 ${房源删除模式 ? '激活' : ''}" onclick="切换房源删除模式()"><i></i>删除模式</button>
         </div>
         <div class="高设表框"><table>
-          <tr><th>房号</th><th>房型</th><th>状态</th>${房源删除模式 ? '<th class="高设操头">选择</th>' : '<th class="高设操头"></th>'}</tr>
+          <tr><th>房号</th><th>房型</th><th>状态</th><th class="高设操头"></th></tr>
           ${房源.map(h => {
             const 在租 = 在租集合.has(h.房号);
             const 房型 = h.房型 || '月租';
@@ -1975,16 +1977,11 @@ async function 设置_参数() {
               <td><b>${转义(h.房号)}</b></td>
               <td><button class="btn 行内 ${房型类}" onclick="切换房型(${h.id},'${房型}')">${房型}</button></td>
               <td>${在租 ? '在租' : '<span style="color:var(--ink-3)">空置</span>'}</td>
-              <td class="高设操列">${房源删除模式 && !在租 ? `<input type="checkbox" data-id="${h.id}" ${房源选中.has(h.id) ? 'checked' : ''} onchange="房源选中切换(${h.id}, this.checked)">` : ''}</td>
+              <td class="高设操列">${房源删除模式 && !在租 ? 行删钮HTML(`删除单个房源(${h.id},'${转义(h.房号)}')`) : ''}</td>
             </tr>`;
           }).join('')}
           ${房源.length ? '' : '<tr><td colspan="4" class="空">暂无房源，请先添加</td></tr>'}
         </table></div>
-        ${房源删除模式 ? `<div class="备忘底栏" style="margin-top:12px">
-          ${房源.length ? `<label class="备忘全选"><input type="checkbox" onchange="房源全选(this.checked)">全选空置</label>` : ''}
-          <button class="btn 小 危险" onclick="批量删除房源()">删除选中（${房源选中.size}）</button>
-          <button class="btn 小 次" onclick="切换房源删除模式()">退出删除模式</button>
-        </div>` : ''}
       </div>`;
   }
 
@@ -2044,6 +2041,12 @@ window.修改密码 = async function() {
 };
 // 设置页里的操作一律只重绘右侧详情（别整页 渲染()，否则目录树跟着重建、页面会跳）
 window.切换房源删除模式 = function() { 房源删除模式 = !房源删除模式; 房源选中.clear(); 刷新设置详情(); };
+window.删除单个房源 = async function(id, 房号) {
+  if (!await 询问确认('删除房源', `确定删除空置房源「${转义(房号)}」？`)) return;
+  const r = await api(`/api/houses/${id}`, { method: 'DELETE' });
+  if (r.错误) { 提示(r.错误); return; }
+  提示(`已删除 ${房号}`); 刷新设置详情();
+};
 window.房源选中切换 = function(id, 选中) { 选中 ? 房源选中.add(id) : 房源选中.delete(id); 刷新设置详情(); };
 window.房源全选 = function(全选) { 房源选中.clear(); if (全选) document.querySelectorAll('#设置详情 input[type="checkbox"][data-id]').forEach(c => 房源选中.add(Number(c.dataset.id))); 刷新设置详情(); };
 window.批量删除房源 = async function() {

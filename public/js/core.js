@@ -276,7 +276,7 @@ function 折叠卡片(键, 标题HTML, 内容HTML, 默认收起) {
   return `<div class="卡片">
     <div class="折叠头" onclick="切换折叠('${键}')">
       ${标题HTML}
-      <span class="折叠标" id="折叠标-${键}">${收起 ? '展开 ▼' : '收起 ▲'}</span>
+      <span class="折叠标 ${收起 ? '' : '展开中'}" id="折叠标-${键}"><span class="折叠字">${收起 ? '展开' : '收起'}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
     </div>
     <div id="折叠体-${键}" style="${收起 ? 'display:none' : ''}">${内容HTML}</div>
   </div>`;
@@ -285,7 +285,11 @@ window.切换折叠 = function(键) {
   折叠状态[键] = !折叠状态[键];
   const 体 = document.getElementById('折叠体-' + 键), 标 = document.getElementById('折叠标-' + 键);
   if (体) 体.style.display = 折叠状态[键] ? 'none' : '';
-  if (标) 标.textContent = 折叠状态[键] ? '展开 ▼' : '收起 ▲';
+  if (标) {
+    标.classList.toggle('展开中', !折叠状态[键]);
+    const 字 = 标.querySelector('.折叠字');
+    if (字) 字.textContent = 折叠状态[键] ? '展开' : '收起';
+  }
 };
 
 let 全局 = { settings: { 当前月份: '' } };
