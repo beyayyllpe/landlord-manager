@@ -32,6 +32,10 @@
   --ok-b: color-mix(in srgb, #BFFFC7 52%, #ffffff);
   --danger-a: #F9957F;
   --danger-b: #F2F5D0;
+  --dirty-a: #F2E6B8;
+  --dirty-b: #F2BFB4;
+  --dirty-c: #F1CCA6;
+  --dirty-d: #F28695;
   --focus-ring: 0 0 0 3px rgba(31, 35, 41, 0.16);
 
   /* 字号与字重阶梯 */
@@ -1626,9 +1630,10 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .房态卡.脏房 {
   background:
-    radial-gradient(circle at var(--g1, 16% 22%), var(--warn-bg) 0%, transparent 64%),
-    radial-gradient(circle at var(--g2, 88% 84%), color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--warn-bg)) 0%, transparent 66%),
-    var(--warn-bg);
+    radial-gradient(circle at var(--g1, 16% 22%), var(--dirty-a) 0%, transparent 64%),
+    radial-gradient(circle at var(--g2, 88% 84%), var(--dirty-d) 0%, transparent 66%),
+    radial-gradient(circle at var(--g3, 82% 18%), var(--dirty-b) 0%, transparent 62%),
+    linear-gradient(135deg, var(--dirty-a) 0%, var(--dirty-c) 55%, var(--dirty-b) 100%);
   border-color: color-mix(in srgb, var(--daily-text) 52%, transparent);
   box-shadow: inset 3px 0 0 var(--daily-text);
   color: var(--warn-text);
@@ -1860,6 +1865,10 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --ok-b: rgba(191, 255, 199, 0.14);
   --danger-a: rgba(249, 149, 127, 0.34);
   --danger-b: rgba(242, 245, 208, 0.18);
+  --dirty-a: rgba(242, 230, 184, 0.16);
+  --dirty-b: rgba(242, 191, 180, 0.20);
+  --dirty-c: rgba(241, 204, 166, 0.18);
+  --dirty-d: rgba(242, 134, 149, 0.26);
   --focus-ring: 0 0 0 3px rgba(232, 232, 230, 0.22);
 
   --accent: var(--ink);
@@ -2509,9 +2518,10 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .全景房格.日租脏房 {
   background:
-    radial-gradient(circle at var(--g1, 16% 22%), var(--warn-bg) 0%, transparent 64%),
-    radial-gradient(circle at var(--g2, 88% 84%), color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--warn-bg)) 0%, transparent 66%),
-    var(--warn-bg);
+    radial-gradient(circle at var(--g1, 16% 22%), var(--dirty-a) 0%, transparent 64%),
+    radial-gradient(circle at var(--g2, 88% 84%), var(--dirty-d) 0%, transparent 66%),
+    radial-gradient(circle at var(--g3, 82% 18%), var(--dirty-b) 0%, transparent 62%),
+    linear-gradient(135deg, var(--dirty-a) 0%, var(--dirty-c) 55%, var(--dirty-b) 100%);
   border-color: color-mix(in srgb, var(--daily-text) 52%, transparent);
   box-shadow: inset 3px 0 0 var(--daily-text);
   color: var(--warn-text);
