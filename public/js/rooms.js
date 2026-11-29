@@ -422,8 +422,7 @@ function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
       </div>
     </section>
 
-    ${预缴开 ? `
-    <section class="房表节">
+    <section class="房表节" id="预缴信息节" style="${预缴开 ? '' : 'display:none'}">
       <div class="房表节头"><span class="条"></span><h2>预缴信息</h2><span class="注">${编辑 ? '填追加金额，不覆盖已有记录' : '预缴金按实际交的总额填写'}</span></div>
       <div class="房表网">
         <div class="房表字段"><label>${编辑 ? '追加预缴（房租）' : '预缴金（房租）'}</label><input id="f预缴金" type="number" value="${r.预缴金 ?? ''}" placeholder="0" oninput="更新预缴试算()"></div>
@@ -435,7 +434,7 @@ function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
         <div class="文" id="预缴试算范围">请填写月租金与预缴金额</div>
         <div class="文 副">能抵月数 = 预缴金 ÷ 月租金，向下取整</div>
       </div>
-    </section>` : ''}
+    </section>
 
     <section class="房表节">
       <div class="房表节头"><span class="条"></span><h2>单价与抄表</h2><span class="注">空白则使用默认单价</span></div>
@@ -482,9 +481,9 @@ function 收集房间数据() {
     // 从客人档案带出来的话记着来源，改了字段就覆盖那条（后端不会把这个字段存进房间）
     档案id: document.getElementById('f租客').dataset.档案id ? Number(document.getElementById('f租客').dataset.档案id) : null,
     身份证: document.getElementById('f身份证')?.value || '',
-    预缴金: document.getElementById('f预缴金')?.value || '',
-    管理费预缴金: document.getElementById('f管理费预缴金')?.value || '',
-    预缴月份: document.getElementById('f预缴月份')?.value || '',
+    预缴金: 房间模式 === '预缴' ? (document.getElementById('f预缴金')?.value || '') : '',
+    管理费预缴金: 房间模式 === '预缴' ? (document.getElementById('f管理费预缴金')?.value || '') : '',
+    预缴月份: 房间模式 === '预缴' ? (document.getElementById('f预缴月份')?.value || '') : '',
     入住日: document.getElementById('f入住').value, 到期日: document.getElementById('f到期').value,
     备注: document.getElementById('f备注').value,
     附件: 待传附件.map(a => ({ pid: a.pid, 类型: a.类型, 名称: a.名称, 大小: a.大小 }))
@@ -525,12 +524,13 @@ window.打开房间模态 = async function(预设房号, 已选房号) {
 };
 window.切房间模式 = function(模式) {
   房间模式 = 模式;
-  const 房号 = document.getElementById('f房号');
-  const 锁定 = 房号 && 房号.disabled;
-  const 值 = 房号 ? 房号.value : '';
-  保留附件标记 = true;
-  关闭模态(); // 先关闭旧模态，避免叠加导致取消失效
-  打开房间模态(锁定 ? 值 : undefined, 锁定 ? undefined : 值);
+  const 预缴节 = document.getElementById('预缴信息节');
+  if (预缴节) 预缴节.style.display = 模式 === '预缴' ? '' : 'none';
+  document.querySelectorAll('.房表分段 button').forEach(btn => {
+    const 是正常 = btn.textContent.trim() === '正常模式';
+    btn.setAttribute('aria-pressed', String((模式 === '正常' && 是正常) || (模式 === '预缴' && !是正常)));
+  });
+  if (模式 === '预缴') 更新预缴试算();
 };
 window.保存房间 = async function() {
   if (附件上传中数 > 0) { 提示('附件上传中，请稍候'); return; }
@@ -576,7 +576,7 @@ window.打开编辑模态 = async function(房号) {
   if (房间模式 === '预缴') 更新预缴试算();
 };
 // 编辑弹窗里切模式：没预缴的租客改成预缴模式，就是在这里切
-window.切编辑模式 = function(模式, 房号) { 房间模式 = 模式; 保留附件标记 = true; 关闭模态(); 打开编辑模态(房号); };
+window.切编辑模式 = function(模式) { 切房间模式(模式); };
 window.保存编辑 = async function(房号) {
   if (附件上传中数 > 0) { 提示('附件上传中，请稍候'); return; }
   const rooms = await api('/api/rooms');
