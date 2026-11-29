@@ -3821,9 +3821,34 @@ body.有全站背景 .表格容器 table.固定首列 tr:nth-child(even) td:firs
 body.有全站背景 table.斑马 tr:nth-child(even) td {
   background: color-mix(in srgb, var(--surface-muted) var(--glass-subtle), transparent);
 }
-.支出输入栏,
 .表格合计行 { background: var(--surface-muted); }
-body.有全站背景 .支出输入栏,
+.支出输入栏 {
+  background: transparent;
+  padding: 0;
+  margin-bottom: 14px;
+  gap: 10px;
+  align-items: center;
+}
+.支出输入栏 > input {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 13.5px;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.支出输入栏 > input:hover { border-color: var(--ink-3); background: var(--surface); }
+.支出输入栏 > input:focus { outline: none; border-color: var(--ink); background: var(--surface); box-shadow: var(--focus-ring); }
+body.有全站背景 .支出输入栏 { background: transparent; }
+body.有全站背景 .支出输入栏 > input {
+  background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 0.72%), transparent);
+  border-color: color-mix(in srgb, var(--border) 85%, transparent);
+}
+body.有全站背景 .支出输入栏 > input:focus {
+  background: color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 18) * 1%), transparent);
+}
 body.有全站背景 .表格合计行 {
   background: color-mix(in srgb, var(--surface-muted) calc(var(--app-glass, 72) * 0.65%), transparent);
 }

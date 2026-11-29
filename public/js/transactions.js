@@ -13,8 +13,12 @@ async function 渲染收支(容器) {
           <span style="font-size:var(--fs-sm);color:var(--次文字)">本月合计 <b style="color:var(--红);font-size:var(--fs-md);font-variant-numeric:tabular-nums">−¥${数字(合计)}</b></span>
         </div>
       </div>
-      ${锁 ? '' : `<div class="工具栏 支出输入栏" style="padding:10px 12px;border-radius:10px;margin-bottom:14px">
-        <input id="收日期" type="date" value="${今天()}">
+      ${锁 ? '' : `<div class="工具栏 支出输入栏">
+        <div class="日期微调">
+          <button type="button" onclick="步进收日期(-1)" title="前一天">‹</button>
+          <span class="日期微调字"><span id="收日期字">${今天()}</span><input id="收日期" type="date" value="${今天()}" onchange="同步收日期字(this.value)"></span>
+          <button type="button" onclick="步进收日期(1)" title="后一天">›</button>
+        </div>
         <input id="收事项" placeholder="支出事项（如：维修水龙头）" style="flex:1;min-width:160px" onkeydown="if(event.key==='Enter')document.getElementById('收金额').focus()">
         <input id="收金额" type="number" placeholder="金额" style="width:110px" onkeydown="if(event.key==='Enter')新增收支()">
         <button class="btn" onclick="新增收支()">记一笔</button>
@@ -26,6 +30,18 @@ async function 渲染收支(容器) {
       </table></div>
     </div>`;
 }
+window.同步收日期字 = function(值) {
+  const el = document.getElementById('收日期字');
+  if (el && 值) el.textContent = 值;
+};
+window.步进收日期 = function(差) {
+  const inp = document.getElementById('收日期');
+  if (!inp) return;
+  const 基 = inp.value || 今天();
+  const 新值 = typeof 加日 === 'function' ? 加日(基, 差) : 基;
+  inp.value = 新值;
+  同步收日期字(新值);
+};
 window.新增收支 = async function() {
   const 日期 = document.getElementById('收日期').value, 事项 = document.getElementById('收事项').value, 金额 = document.getElementById('收金额').value;
   if (!日期 || !事项 || 金额 === '') { 提示('请填完整'); return; }
