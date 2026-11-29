@@ -28,8 +28,8 @@
   --vacant-stripe: rgba(255, 255, 255, 0.48);
   --ok-bg: #D5EADB;
   --ok-text: #2F6845;
-  --ok-a: #EAD6EE;
-  --ok-b: #A0F1EA;
+  --ok-a: color-mix(in srgb, #18A5A7 26%, #ffffff);
+  --ok-b: color-mix(in srgb, #BFFFC7 52%, #ffffff);
   --focus-ring: 0 0 0 3px rgba(31, 35, 41, 0.16);
 
   /* 字号与字重阶梯 */
@@ -1846,8 +1846,8 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --vacant-stripe: rgba(255, 255, 255, 0.045);
   --ok-bg: rgba(107, 191, 138, .16);
   --ok-text: #6BBF8A;
-  --ok-a: rgba(234, 214, 238, 0.14);
-  --ok-b: rgba(160, 241, 234, 0.18);
+  --ok-a: rgba(24, 165, 167, 0.22);
+  --ok-b: rgba(191, 255, 199, 0.14);
   --focus-ring: 0 0 0 3px rgba(232, 232, 230, 0.22);
 
   --accent: var(--ink);
