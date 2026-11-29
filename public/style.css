@@ -3809,17 +3809,18 @@ body.有全站背景 .日志分段,
 body.有全站背景 .日志条:hover {
   background: color-mix(in srgb, var(--surface-muted) calc(var(--app-glass, 72) * 0.65%), transparent);
 }
-body.有全站背景 .表格容器 table th {
-  background: color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 12) * 1%), transparent);
+body.有全站背景 .表格容器 table th,
+body.有全站背景 .表格容器 table.固定首列 th:first-child {
+  background: color-mix(in srgb, var(--surface-muted) calc(min(100, var(--app-glass, 72) + 10) * 1%), transparent);
 }
-body.有全站背景 .表格容器 table.固定首列 th:first-child,
 body.有全站背景 .表格容器 table.固定首列 td:first-child {
   background: transparent;
 }
 body.有全站背景 .表格容器 table tr:nth-child(even) td,
 body.有全站背景 .表格容器 table.固定首列 tr:nth-child(even) td:first-child,
-body.有全站背景 table.斑马 tr:nth-child(even) td {
-  background: color-mix(in srgb, var(--surface-muted) var(--glass-subtle), transparent);
+body.有全站背景 table.斑马 tr:nth-child(even) td,
+body.有全站背景 table.斑马 tr:nth-child(even) td:first-child {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 .表格合计行 { background: var(--surface-muted); }
 .支出输入栏 {
@@ -3852,8 +3853,11 @@ body.有全站背景 .支出输入栏 > input:focus {
 body.有全站背景 .表格合计行 {
   background: color-mix(in srgb, var(--surface-muted) calc(var(--app-glass, 72) * 0.65%), transparent);
 }
-body.有全站背景 .表格容器 table tr:hover td {
-  background: color-mix(in srgb, var(--surface-subtle) calc(var(--app-glass, 72) * 0.65%), transparent);
+body.有全站背景 .表格容器 table tr:hover td,
+body.有全站背景 .表格容器 table.固定首列 tr:hover td:first-child,
+body.有全站背景 table.斑马 tr:hover td,
+body.有全站背景 table.斑马 tr:hover td:first-child {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 body.有全站背景 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 body.有全站背景 select,
