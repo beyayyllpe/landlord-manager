@@ -58,6 +58,9 @@
   --accent: var(--ink);
   --accent-fg: #FFFFFF;
   --accent-soft: var(--surface-subtle);
+  --fill-primary: var(--accent);
+  --surface-popover: var(--surface);
+  --shadow-popover: 0 12px 32px -4px rgba(31, 35, 41, 0.14), 0 2px 8px rgba(31, 35, 41, 0.06);
   --主色: var(--ink);
   --主色深: #373C44;
   --主色浅: var(--surface-subtle);
@@ -1880,6 +1883,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --accent: var(--ink);
   --accent-fg: #131417;
   --accent-soft: var(--surface-subtle);
+  --fill-primary: var(--accent);
+  --surface-popover: #22242A;
+  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --主色: var(--ink);
   --主色深: #FFFFFF;
   --主色浅: var(--surface-subtle);
@@ -3707,6 +3713,9 @@ body.still *, body.still *::before, body.still *::after {
   pointer-events: none;
   overflow: hidden;
   display: none;
+  transform: translateZ(0);
+  will-change: transform;
+  contain: strict;
 }
 body.有全站背景 .全站背景层 { display: block; }
 .全站背景层 img {
@@ -3718,12 +3727,15 @@ body.有全站背景 .全站背景层 { display: block; }
   opacity: 0;
   transition: opacity 0.35s ease;
   filter: brightness(var(--app-bg-brightness, 1)) blur(var(--app-bg-blur, 0px));
-  transform: scale(1.06);
+  transform: translate3d(0, 0, 0) scale(1.06);
   transform-origin: center;
+  backface-visibility: hidden;
+  will-change: transform;
 }
 .全站背景层 img.就绪,
 body.still .全站背景层 img {
   opacity: 1;
+  transition: none;
 }
 body.有全站背景 { background: transparent; }
 /* 底层：顶栏与侧栏带局部微渐变底衬，保持导航文字清晰又不压暗主体画面 */
@@ -4150,4 +4162,170 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
 }
 @media (max-width: 760px) {
   .回顶悬浮钮 { right: 18px; bottom: 24px; }
+}
+
+/* ============ 全局自定义月份/日期弹出选择器（去原生黑框、无滚动条） ============ */
+input[type="month"],
+input[type="date"] {
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+input[type="month"]::-webkit-calendar-picker-indicator,
+input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: 0;
+  width: 22px;
+  cursor: pointer;
+}
+input[type="month"]:not(.透明隐藏),
+input[type="date"]:not(.透明隐藏) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%238B929E' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='3'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+.日期微调字 input[type="month"],
+.日期微调字 input[type="date"],
+.深色月字 input[type="month"],
+.深色月字 input[type="date"] {
+  background-image: none;
+}
+
+.日历浮层 {
+  position: fixed;
+  z-index: calc(var(--z-modal) + 120);
+  width: 268px;
+  padding: 14px 14px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface-popover);
+  color: var(--ink);
+  box-shadow: var(--shadow-popover);
+  user-select: none;
+  overflow: hidden;
+}
+.日历浮层头 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 0 2px;
+}
+.日历浮层标 {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.日历浮层箭 {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background .14s, color .14s;
+}
+.日历浮层箭:hover {
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+.日历浮层月格 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  overflow: hidden;
+}
+.日历浮层周头 {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin-bottom: 6px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.日历浮层日格 {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  overflow: hidden;
+}
+.日历浮层格 {
+  position: relative;
+  height: 34px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background .14s, color .14s;
+}
+.日历浮层日格 .日历浮层格 {
+  height: 32px;
+  font-size: 12.5px;
+}
+.日历浮层格:hover:not(:disabled):not(.选中) {
+  background: var(--surface-muted);
+}
+.日历浮层格.跨月 {
+  opacity: .28;
+}
+.日历浮层格.未来 {
+  color: var(--ink-3);
+  opacity: .42;
+}
+.日历浮层格.今天::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--fill-primary);
+}
+.日历浮层格.选中 {
+  background: var(--fill-primary);
+  color: var(--accent-fg, #FFFFFF);
+  font-weight: 600;
+}
+.日历浮层格.选中.今天::after {
+  background: var(--accent-fg, #FFFFFF);
+}
+.日历浮层底 {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.日历浮层今钮 {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .14s, color .14s, border-color .14s;
+}
+.日历浮层今钮:hover {
+  background: var(--surface-muted);
+  color: var(--ink);
+  border-color: var(--ink-3);
 }

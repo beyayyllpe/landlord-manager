@@ -444,3 +444,162 @@ function 绘制趋势图(区, 配置) {
   }
 }
 
+// ============ 全局自定义月份 / 日期弹出选择器 ============
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  let 当前浮层 = null;
+  let 当前目标 = null;
+  let 视图年 = 2026;
+  let 视图月 = 1;
+
+  const 关日历浮层 = () => {
+    if (当前浮层) { 当前浮层.remove(); 当前浮层 = null; }
+    当前目标 = null;
+  };
+
+  const 触发输入变更 = (inp, 新值) => {
+    inp.value = 新值;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    关日历浮层();
+  };
+
+  const 定位浮层 = (pop, anchor) => {
+    const r = anchor.getBoundingClientRect();
+    const pw = 268;
+    const ph = pop.offsetHeight || 280;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = Math.min(Math.max(8, r.left), vw - pw - 8);
+    let top = r.bottom + 6;
+    if (top + ph > vh - 8 && r.top - ph - 6 >= 8) top = r.top - ph - 6;
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  };
+
+  const 渲染浮层内容 = () => {
+    if (!当前浮层 || !当前目标) return;
+    const 是月 = 当前目标.type === 'month';
+    const 今日 = typeof 今天 === 'function' ? 今天() : new Date().toISOString().slice(0, 10);
+    const 今月 = 今日.slice(0, 7);
+    const 选中值 = 当前目标.value || '';
+
+    if (是月) {
+      const 月网格 = Array.from({ length: 12 }, (_, idx) => {
+        const m = idx + 1;
+        const ym = `${视图年}-${String(m).padStart(2, '0')}`;
+        const 选中 = 选中值 === ym ? ' 选中' : '';
+        const 今天标 = ym === 今月 ? ' 今天' : '';
+        const 未来 = ym > 今月 ? ' 未来' : '';
+        return `<button type="button" class="日历浮层格${选中}${今天标}${未来}" data-pick="${ym}">${m}月</button>`;
+      }).join('');
+      当前浮层.innerHTML = `
+        <div class="日历浮层头">
+          <button type="button" class="日历浮层箭" data-nav="-1" aria-label="上一年">‹</button>
+          <span class="日历浮层标">${视图年}</span>
+          <button type="button" class="日历浮层箭" data-nav="1" aria-label="下一年">›</button>
+        </div>
+        <div class="日历浮层月格">${月网格}</div>
+        <div class="日历浮层底">
+          <button type="button" class="日历浮层今钮" data-pick="${今月}">本月</button>
+        </div>`;
+    } else {
+      const 月首周 = (new Date(视图年, 视图月 - 1, 1).getDay() + 6) % 7;
+      const 本月天数 = new Date(视图年, 视图月, 0).getDate();
+      const 上月天数 = new Date(视图年, 视图月 - 1, 0).getDate();
+      const 格们 = [];
+      for (let i = 月首周 - 1; i >= 0; i--) {
+        const d = 上月天数 - i;
+        const pm = 视图月 === 1 ? 12 : 视图月 - 1;
+        const py = 视图月 === 1 ? 视图年 - 1 : 视图年;
+        const ymd = `${py}-${String(pm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        格们.push(`<button type="button" class="日历浮层格 跨月" data-pick="${ymd}">${d}</button>`);
+      }
+      for (let d = 1; d <= 本月天数; d++) {
+        const ymd = `${视图年}-${String(视图月).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const 选中 = 选中值 === ymd ? ' 选中' : '';
+        const 今天标 = ymd === 今日 ? ' 今天' : '';
+        const 未来 = ymd > 今日 ? ' 未来' : '';
+        格们.push(`<button type="button" class="日历浮层格${选中}${今天标}${未来}" data-pick="${ymd}">${d}</button>`);
+      }
+      const 补尾 = (7 - (格们.length % 7)) % 7;
+      for (let d = 1; d <= 补尾; d++) {
+        const nm = 视图月 === 12 ? 1 : 视图月 + 1;
+        const ny = 视图月 === 12 ? 视图年 + 1 : 视图年;
+        const ymd = `${ny}-${String(nm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        格们.push(`<button type="button" class="日历浮层格 跨月" data-pick="${ymd}">${d}</button>`);
+      }
+      当前浮层.innerHTML = `
+        <div class="日历浮层头">
+          <button type="button" class="日历浮层箭" data-nav="-1" aria-label="上一月">‹</button>
+          <span class="日历浮层标">${视图年}年${视图月}月</span>
+          <button type="button" class="日历浮层箭" data-nav="1" aria-label="下一月">›</button>
+        </div>
+        <div class="日历浮层周头"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div class="日历浮层日格">${格们.join('')}</div>
+        <div class="日历浮层底">
+          <button type="button" class="日历浮层今钮" data-pick="${今日}">今天</button>
+        </div>`;
+    }
+
+    当前浮层.querySelectorAll('[data-nav]').forEach(btn => {
+      btn.onclick = ev => {
+        ev.stopPropagation();
+        const delta = Number(btn.getAttribute('data-nav'));
+        if (当前目标.type === 'month') {
+          视图年 += delta;
+        } else {
+          视图月 += delta;
+          if (视图月 < 1) { 视图月 = 12; 视图年--; }
+          else if (视图月 > 12) { 视图月 = 1; 视图年++; }
+        }
+        渲染浮层内容();
+      };
+    });
+    当前浮层.querySelectorAll('[data-pick]').forEach(btn => {
+      btn.onclick = ev => {
+        ev.stopPropagation();
+        触发输入变更(当前目标, btn.getAttribute('data-pick'));
+      };
+    });
+  };
+
+  const 开日历浮层 = (inp) => {
+    if (当前目标 === inp && 当前浮层) { 关日历浮层(); return; }
+    关日历浮层();
+    当前目标 = inp;
+    const 今日 = typeof 今天 === 'function' ? 今天() : new Date().toISOString().slice(0, 10);
+    const 基准 = inp.value || 今日;
+    const m = 基准.match(/^(\d{4})-(\d{2})/);
+    视图年 = m ? Number(m[1]) : Number(今日.slice(0, 4));
+    视图月 = m ? Number(m[2]) : Number(今日.slice(5, 7));
+
+    当前浮层 = document.createElement('div');
+    当前浮层.className = '日历浮层';
+    当前浮层.onclick = ev => ev.stopPropagation();
+    document.body.appendChild(当前浮层);
+    渲染浮层内容();
+    const 锚点 = inp.closest('.日期微调字, .深色月字') || inp;
+    定位浮层(当前浮层, 锚点);
+  };
+
+  document.addEventListener('mousedown', e => {
+    const inp = e.target && e.target.closest ? e.target.closest('input[type="month"], input[type="date"]') : null;
+    if (inp) e.preventDefault();
+  }, true);
+
+  document.addEventListener('click', e => {
+    const inp = e.target && e.target.closest ? e.target.closest('input[type="month"], input[type="date"]') : null;
+    if (inp) {
+      e.preventDefault();
+      e.stopPropagation();
+      开日历浮层(inp);
+      return;
+    }
+    if (当前浮层 && !当前浮层.contains(e.target)) 关日历浮层();
+  }, true);
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && 当前浮层) 关日历浮层();
+  });
+}
+
