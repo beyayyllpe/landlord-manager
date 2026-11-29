@@ -417,12 +417,14 @@ const 允许背景类型 = {
 function 背景前缀(target) {
   if (target === 'mobile') return 'bg-mobile';
   if (target === 'logo') return 'bg-logo';
+  if (target === 'app') return 'bg-app';
   return 'bg';
 }
 function 解析背景目标(req) {
   const t = req && req.query && req.query.target;
   if (t === 'mobile') return 'mobile';
   if (t === 'logo') return 'logo';
+  if (t === 'app') return 'app';
   return 'desktop';
 }
 function 查当前背景(target = 'desktop') {
@@ -450,6 +452,7 @@ app.get('/api/login-bg/meta', (req, res) => {
   const bg = 查当前背景('desktop');
   const mbg = 查当前背景('mobile');
   const lbg = 查当前背景('logo');
+  const abg = 查当前背景('app');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.json({
     hasBg: Boolean(bg),
@@ -459,7 +462,10 @@ app.get('/api/login-bg/meta', (req, res) => {
     mobileKind: mbg ? mbg.kind : '',
     mobileMime: mbg ? mbg.mime : '',
     logoHasBg: Boolean(lbg),
-    logoMime: lbg ? lbg.mime : ''
+    logoMime: lbg ? lbg.mime : '',
+    appHasBg: Boolean(abg),
+    appKind: abg ? abg.kind : '',
+    appMime: abg ? abg.mime : ''
   });
 });
 app.get('/api/login-bg', (req, res) => {
@@ -524,7 +530,7 @@ app.post('/api/login-bg', express.raw({ type: ['image/*', 'video/*'], limit: '20
   const mime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   const info = 允许背景类型[mime];
   if (!info) return res.status(400).json({ 错误: '仅支持 JPG、PNG、WebP、GIF 图片或 MP4、WebM 短视频' });
-  if (target端 === 'logo' && info.kind !== 'image') return res.status(400).json({ 错误: '标题图仅支持 PNG、WebP、JPG、GIF 图片' });
+  if ((target端 === 'logo' || target端 === 'app') && info.kind !== 'image') return res.status(400).json({ 错误: '该背景仅支持 JPG、PNG、WebP、GIF 图片' });
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ 错误: '文件为空' });
   if (!校验文件魔数(req.body, mime)) return res.status(400).json({ 错误: '文件内容与格式不匹配，上传被拒绝' });
   fs.mkdirSync(登录背景目录, { recursive: true });
@@ -1876,6 +1882,24 @@ app.delete('/api/checkouts/:id', (req, res) => {
   data.退房记录 = data.退房记录.filter(r => r.id != req.params.id);
   if (记录) 记操作日志(data, 当前操作人(), '删除退房记录', `${记录.房号} (${记录.租客 || '—'})`, `退房日:${记录.日期}`);
   写数据(data); res.json({ ok: true });
+});
+// 仅手动删除归档文件夹与附件（完整保留退房结算单与财务流水）
+app.delete('/api/checkouts/:id/archive', (req, res) => {
+  const data = 读数据();
+  const 记录 = data.退房记录.find(r => r.id == req.params.id);
+  if (!记录) return res.status(404).json({ 错误: '退房记录不存在' });
+  const 原目录 = 记录.归档目录 || '';
+  if (原目录) 删除归档目录(原目录);
+  for (const a of (记录.附件 || [])) { const f = 附件绝对路径(a.路径); if (f) fs.rmSync(f, { force: true }); }
+  记录.归档目录 = '';
+  记录.附件 = [];
+  记录.保留至 = '';
+  记录.归档状态 = '已清理';
+  if (记录.房间快照 && 记录.房间快照.附件) 记录.房间快照.附件 = [];
+  data.待归档 = (data.待归档 || []).filter(x => x.记录id != req.params.id);
+  记操作日志(data, 当前操作人(), '手动清理退房归档', `${记录.房号} (${记录.租客 || '—'})`, 原目录 || '待归档');
+  写数据(data);
+  res.json({ ok: true, 记录 });
 });
 
 // 抄表

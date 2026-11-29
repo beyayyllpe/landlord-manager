@@ -41,6 +41,9 @@
   --fw-bold: 700;
 
   /* 兼容旧变量映射 */
+  --accent: var(--ink);
+  --accent-fg: #FFFFFF;
+  --accent-soft: var(--surface-subtle);
   --主色: var(--ink);
   --主色深: #373C44;
   --主色浅: var(--surface-subtle);
@@ -129,8 +132,8 @@ body {
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  background: var(--ink);
-  color: var(--surface);
+  background: var(--accent);
+  color: var(--accent-fg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -182,8 +185,8 @@ body {
   color: var(--ink);
 }
 .导航 button.激活 {
-  background: var(--surface-subtle);
-  color: var(--ink);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
 }
 .菜单图标 { font-size: 16px; width: 22px; text-align: center; flex: 0 0 auto; }
@@ -392,6 +395,11 @@ main[data-page="设置"] {
   max-width: 1480px;
   margin-inline: auto;
 }
+main[data-page="总览"] {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 10px;
+}
 
 /* ============ 卡片 ============ */
 .卡片 {
@@ -482,8 +490,8 @@ td.操作列 .文字链:last-child { padding-right: 0; }
   padding: 7px 14px;
   border: 1px solid transparent;
   border-radius: calc(var(--app-radius, 12px) * 0.62);
-  background: var(--ink);
-  color: var(--filter-active-text);
+  background: var(--accent);
+  color: var(--accent-fg);
   font-family: inherit;
   font-size: 13px;
   font-weight: var(--fw-medium);
@@ -1046,7 +1054,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
   cursor: pointer;
   transition: background .15s, color .15s;
 }
-.房表分段 button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.房表分段 button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
 .房表正文 { padding: 2px 22px 8px; }
 .房表选房 {
   display: flex;
@@ -1150,7 +1158,17 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 
 /* 总览月租房间详情弹窗（档案摘要 + 本月账单进度卡 + 历史累计四卡） */
 .模态框:has(.总详盒) { max-width: 780px; }
-.总详头 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.总详头 {
+  position: sticky;
+  top: -24px;
+  z-index: 5;
+  background: var(--卡片);
+  margin: -24px -24px 14px;
+  padding: 18px 24px 12px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 16px 16px 0 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
 .总详头左 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .总详头左 h2 { margin: 0; font-size: 18px; font-weight: var(--fw-bold); color: var(--ink); }
 .总详头左 .房号淡 { color: var(--ink-3); font-weight: var(--fw-semibold); margin-left: 2px; font-variant-numeric: tabular-nums; }
@@ -1185,7 +1203,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .总详账标 { font-size: 12px; color: var(--ink-3); margin-bottom: 2px; }
 .总详应付数 { font-size: 30px; font-weight: var(--fw-bold); color: var(--ink); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .总详应付数 em { font-style: normal; font-size: 16px; font-weight: var(--fw-semibold); margin-right: 3px; color: var(--ink-3); }
-.总详右卡 { padding: 8px 14px; border-radius: 10px; text-align: right; min-width: 106px; }
+.总详右卡 { padding: 8px 18px; border-radius: 10px; text-align: center; }
 .总详右卡.红 { background: var(--danger-bg); color: var(--danger-text); }
 .总详右卡.绿 { background: var(--ok-bg); color: var(--ok-text); }
 .总详右卡 .小标 { font-size: 11px; opacity: .88; margin-bottom: 2px; }
@@ -1218,6 +1236,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .总详计卡 .数 small { font-size: 12px; font-weight: var(--fw-regular); color: var(--ink-3); }
 
 @media (max-width: 640px) {
+  .总详头 { top: -20px; margin: -20px -16px 14px; padding: 14px 16px 12px; }
   .总详档案, .总详账四格 { grid-template-columns: 1fr; }
   .总详四卡 { grid-template-columns: 1fr 1fr; }
 }
@@ -1244,7 +1263,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
   transition: color .14s, border-color .14s;
 }
 .高设页签:hover { color: var(--ink); }
-.高设页签.激活 { color: var(--ink); border-bottom-color: var(--ink); font-weight: var(--fw-semibold); }
+.高设页签.激活 { color: var(--accent); border-bottom-color: var(--accent); font-weight: var(--fw-semibold); }
 .高设卡 { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px 22px; margin-bottom: 14px; }
 .高设卡头 { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
 .高设卡头 h2 { margin: 0; font-size: 16px; font-weight: var(--fw-bold); color: var(--ink); }
@@ -1281,7 +1300,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
   padding: 6px 14px; border: 0; background: transparent; border-radius: 8px; cursor: pointer;
   display: inline-flex; align-items: center; gap: 6px;
 }
-.分段胶囊 button[aria-selected="true"] { background: var(--ink); color: var(--surface); font-weight: var(--fw-semibold); }
+.分段胶囊 button[aria-selected="true"] { background: var(--accent); color: var(--accent-fg); font-weight: var(--fw-semibold); }
 .分段胶囊 .胶囊数 {
   font-size: 11px; padding: 0 6px; border-radius: 999px;
   background: color-mix(in srgb, currentColor 18%, transparent);
@@ -1579,9 +1598,10 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   color: var(--text-daily-occupied);
 }
 .房态卡.脏房 {
-  background: var(--bg-dirty);
-  border-color: transparent;
-  color: var(--text-dirty);
+  background: linear-gradient(135deg, var(--warn-bg) 58%, color-mix(in srgb, var(--daily-occupied-bg) 85%, var(--warn-bg)));
+  border-color: color-mix(in srgb, var(--daily-text) 52%, transparent);
+  box-shadow: inset 3px 0 0 var(--daily-text);
+  color: var(--warn-text);
 }
 .房态卡.空闲 {
   background: var(--bg-card);
@@ -1803,6 +1823,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --ok-text: #6BBF8A;
   --focus-ring: 0 0 0 3px rgba(232, 232, 230, 0.22);
 
+  --accent: var(--ink);
+  --accent-fg: #131417;
+  --accent-soft: var(--surface-subtle);
   --主色: var(--ink);
   --主色深: #FFFFFF;
   --主色浅: var(--surface-subtle);
@@ -1854,8 +1877,11 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   grid-template-columns: minmax(0, 1fr) 360px;
   gap: 18px;
   align-items: stretch;
+  flex: 1;
+  min-height: 0;
 }
-.总览左栏 { min-width: 0; }
+.总览左栏 { min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+#总览工作台容器 { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .总览右栏 { min-width: 0; display: flex; flex-direction: column; height: 0; min-height: 100%; }
 .总览收支网格 { grid-template-columns: 1fr 1fr; gap: 10px; }
 .总览收支网格 .汇总项 { padding: 12px 14px; }
@@ -2066,7 +2092,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   align-items: center;
   justify-content: center;
   gap: 6px 18px;
-  padding: 12px 24px 20px;
+  padding: 6px 24px 12px;
   font-size: var(--fs-xs);
   color: var(--ink-3);
 }
@@ -2262,7 +2288,12 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .房卡.空置脏 .房卡底 { color: var(--text-vacant); }
 .房卡.空置脏 .状态点标 { color: var(--text-dirty); }
 
-.房卡.日租脏房 { background: var(--bg-dirty); color: var(--text-dirty); }
+.房卡.日租脏房 {
+  background: linear-gradient(135deg, var(--warn-bg) 58%, color-mix(in srgb, var(--daily-occupied-bg) 85%, var(--warn-bg)));
+  border-color: color-mix(in srgb, var(--daily-text) 52%, transparent);
+  box-shadow: inset 3px 0 0 var(--daily-text);
+  color: var(--warn-text);
+}
 .房卡.日租脏房 .房卡底 { color: var(--text-dirty); }
 
 .房卡.日租空闲 { background: var(--bg-card); border-color: var(--border-card); color: var(--text-daily-label); }
@@ -2278,76 +2309,121 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   .总览右栏 { order: -1; height: auto; min-height: 0; }
 }
 
-/* ============ 总览新版：顶部 6 指标卡 + 楼层全景双行卡片 + 待处理联动清单 ============ */
+/* ============ 当月收支新版（SVG环形图 + 收入/支出构成双堆叠条） ============ */
+.收支新卡 {
+  --收支绿: #6a9c85;
+  --收支绿淡: #a9cbb9;
+  --收支绿字: #3f6e58;
+  --收支红: #c98a80;
+  --收支红淡: #e8c4bc;
+  padding: 18px 20px 20px;
+}
+:root[data-theme="dark"] .收支新卡 {
+  --收支绿: #5E9C7E;
+  --收支绿淡: #3D6B55;
+  --收支绿字: #82C9A4;
+  --收支红: #C97D72;
+  --收支红淡: #6E423C;
+}
+.收支环区 { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.收支圆环 { position: relative; width: 108px; height: 108px; flex: none; }
+.收支圆环 svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.收支圆环 .环心 { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.收支圆环 .环心 b { display: block; font-size: 19px; font-weight: 700; color: var(--收支绿字); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.收支圆环 .环心 small { font-size: 11px; color: var(--ink-3); }
+.收支净区 { min-width: 0; flex: 1; }
+.收支净区 .净标 { font-size: 12px; color: var(--ink-2); }
+.收支净区 .净数 { font-size: 28px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 2px; letter-spacing: -0.01em; line-height: 1.1; white-space: nowrap; }
+.收支净区 .净数 small { font-size: 15px; font-weight: 600; color: var(--ink-2); margin-right: 2px; }
+.收支净区 .净比 { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 11.5px; color: var(--ink-2); }
+.收支净区 .净比 span { display: inline-flex; align-items: center; gap: 5px; }
+.收支净区 .净比 i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+.收支构成节 { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.构成头 { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.构成头 .t { font-size: 13px; font-weight: 600; color: var(--ink); }
+.构成头 .s { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.堆叠条 { display: flex; height: 9px; border-radius: 99px; overflow: hidden; gap: 3px; }
+.堆叠条 i { display: block; height: 100%; border-radius: 99px; }
+.构成项组 { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.构成项 { display: grid; grid-template-columns: 10px 1fr auto auto; gap: 9px; align-items: center; font-size: 12.5px; }
+.构成项 .色块 { width: 10px; height: 10px; border-radius: 3px; }
+.构成项 .名 { color: var(--ink-2); }
+.构成项 .比 { color: var(--ink-3); font-size: 11.5px; font-variant-numeric: tabular-nums; width: 36px; text-align: right; }
+.构成项 .值 { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; min-width: 62px; }
+
+/* ============ 总览新版：楼层全景内嵌 6 紧凑指标卡 + 双行房格 + 待处理联动清单 ============ */
 .总览指标六格 {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 18px;
+  gap: 6px;
+  margin: 0 4px 12px 48px;
 }
 .指标小卡 {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
-  padding: 14px 16px;
+  gap: 1px;
+  padding: 4px 7px 4px 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: 7px;
   text-align: left;
   font-family: inherit;
   cursor: pointer;
   box-shadow: var(--阴影);
-  transition: border-color .15s, transform .1s, box-shadow .15s;
+  transition: border-color .15s, transform .1s, box-shadow .15s, background .15s;
 }
-.指标小卡:hover { transform: translateY(-1px); filter: brightness(0.98); }
-.指标小卡.红 { background: var(--danger-bg); border-color: transparent; }
-.指标小卡.浅红 { background: color-mix(in srgb, var(--danger-bg) 60%, var(--surface)); border-color: transparent; }
-.指标小卡.灰 { background: var(--bg-vacant); border-color: transparent; }
-.指标小卡.黄 { background: var(--warn-bg); border-color: transparent; }
-.指标小卡.绿 { background: var(--ok-bg); border-color: transparent; }
-.指标小卡.蓝 { background: color-mix(in srgb, var(--info-bg) 70%, var(--surface)); border-color: transparent; }
+.指标小卡:hover { transform: translateY(-1px); background: var(--surface-muted); }
+.指标小卡.红 { border-color: var(--border); box-shadow: inset 3px 0 0 var(--danger-text), var(--阴影); }
+.指标小卡.浅红 { border-color: var(--border); box-shadow: inset 3px 0 0 var(--danger-border), var(--阴影); }
+.指标小卡.灰 { border-color: var(--border); box-shadow: inset 3px 0 0 var(--text-vacant), var(--阴影); }
+.指标小卡.黄 { border-color: var(--border); box-shadow: inset 3px 0 0 var(--warn-text), var(--阴影); }
+.指标小卡.绿 { border-color: var(--border); box-shadow: inset 3px 0 0 var(--ok-text), var(--阴影); }
+.指标小卡.蓝 { border-color: var(--border); box-shadow: inset 3px 0 0 var(--info-text), var(--阴影); }
 .指标小卡.选中 { transform: translateY(-1px); }
-.指标小卡.红.选中 { box-shadow: 0 0 0 1.5px var(--danger-text); }
-.指标小卡.浅红.选中 { box-shadow: 0 0 0 1.5px var(--danger-border); }
-.指标小卡.灰.选中 { box-shadow: 0 0 0 1.5px var(--text-vacant); }
-.指标小卡.黄.选中 { box-shadow: 0 0 0 1.5px var(--warn-text); }
-.指标小卡.绿.选中 { box-shadow: 0 0 0 1.5px var(--ok-text); }
-.指标小卡.蓝.选中 { box-shadow: 0 0 0 1.5px var(--info-text); }
-.指标主 { display: flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.指标主 b { font-size: 22px; font-weight: var(--fw-semibold); color: var(--ink); letter-spacing: -0.3px; }
+.指标小卡.红.选中 { background: var(--danger-bg); border-color: var(--danger-text); box-shadow: inset 3px 0 0 var(--danger-text); }
+.指标小卡.浅红.选中 { background: color-mix(in srgb, var(--danger-bg) 60%, var(--surface)); border-color: var(--danger-border); box-shadow: inset 3px 0 0 var(--danger-border); }
+.指标小卡.灰.选中 { background: var(--bg-vacant); border-color: var(--text-vacant); box-shadow: inset 3px 0 0 var(--text-vacant); }
+.指标小卡.黄.选中 { background: var(--warn-bg); border-color: var(--warn-text); box-shadow: inset 3px 0 0 var(--warn-text); }
+.指标小卡.绿.选中 { background: var(--ok-bg); border-color: var(--ok-text); box-shadow: inset 3px 0 0 var(--ok-text); }
+.指标小卡.蓝.选中 { background: color-mix(in srgb, var(--info-bg) 70%, var(--surface)); border-color: var(--info-text); box-shadow: inset 3px 0 0 var(--info-text); }
+.指标主 { display: flex; align-items: baseline; gap: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.指标主 b { font-size: 13px; font-weight: var(--fw-semibold); color: var(--ink); letter-spacing: -0.2px; }
 .指标主 b.红 { color: var(--danger-text); }
-.指标主 b .币 { font-size: 14px; font-weight: var(--fw-regular); margin-right: 1px; opacity: .8; color: inherit; }
-.指标主 span { font-size: var(--fs-xs); color: var(--ink-3); }
-.指标标 { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--ink-3); }
-.指标标 i, .全景图例 i { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
-.指标标 i.红, .全景图例 i.红 { background: var(--danger-text); }
-.指标标 i.浅红, .全景图例 i.浅红 { background: var(--danger-border); }
-.指标标 i.灰, .全景图例 i.灰 { background: var(--text-vacant); }
-.指标标 i.黄, .全景图例 i.黄 { background: var(--warn-text); }
-.指标标 i.绿, .全景图例 i.绿 { background: var(--ok-text); }
-.指标标 i.蓝, .全景图例 i.蓝 { background: var(--info-text); }
+.指标主 b .币 { font-size: 10px; font-weight: var(--fw-regular); margin-right: 1px; opacity: .8; color: inherit; }
+.指标主 span { font-size: 10px; color: var(--ink-3); }
+.指标标 { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: var(--ink-3); }
+.指标标 i { width: 5px; height: 5px; border-radius: 1.5px; display: inline-block; }
+.指标标 i.红 { background: var(--danger-text); }
+.指标标 i.浅红 { background: var(--danger-border); }
+.指标标 i.灰 { background: var(--text-vacant); }
+.指标标 i.黄 { background: var(--warn-text); }
+.指标标 i.绿 { background: var(--ok-text); }
+.指标标 i.蓝 { background: var(--info-text); }
 
 .总览全景双栏 {
   display: grid;
-  grid-template-columns: minmax(0, 1.38fr) minmax(260px, 0.85fr);
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
   align-items: stretch;
+  flex: 1;
+  min-height: 0;
 }
-.全景卡, .待处理卡 { margin-bottom: 0; padding: 20px 22px; border-radius: 14px; }
+.全景卡, .待处理卡 { margin-bottom: 0; padding: 18px 20px; border-radius: 14px; display: flex; flex-direction: column; min-height: 0; }
 .全景卡头 { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
 .全景卡头 h3 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
 .全景卡头 span { font-size: var(--fs-xs); color: var(--ink-3); }
 .全景图例 { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; font-size: 12px; color: var(--ink-3); }
 .全景图例 span { display: inline-flex; align-items: center; gap: 5px; }
 
-.全景楼层表 { display: flex; flex-direction: column; gap: 10px; }
+.全景楼层表 { display: flex; flex-direction: column; flex: 1; justify-content: space-between; gap: 10px; }
 .全景楼层行 { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 10px; padding: 2px 4px; }
 .全景层标 { font-size: var(--fs-xs); color: var(--ink-3); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
-.全景房格行 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.全景房格行 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; }
 .全景房格 {
-  min-height: 54px;
-  padding: 7px 10px;
+  min-height: 58px;
+  padding: 8px 11px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -2359,12 +2435,12 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   text-align: left;
   transition: transform .1s, border-color .14s, box-shadow .14s, opacity .15s;
 }
-.全景房格 .格号 { font-size: 14px; font-weight: var(--fw-bold); line-height: 1.15; }
-.全景房格 .格副 { font-size: 11px; font-weight: var(--fw-medium); line-height: 1.15; opacity: .88; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.全景房格 .格号 { font-size: 15px; font-weight: var(--fw-bold); line-height: 1.15; }
+.全景房格 .格副 { font-size: 11.5px; font-weight: var(--fw-medium); line-height: 1.15; opacity: .88; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .全景房格:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); }
 .全景房格.联动高亮 { opacity: 1 !important; filter: none !important; transform: translateY(-2px) scale(1.03); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1), 0 0 0 2px color-mix(in srgb, currentColor 48%, transparent); z-index: 2; }
 .全景房格.淡化 { opacity: .14; filter: grayscale(75%); }
@@ -2373,7 +2449,12 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.空置净,
 .全景房格.自住 { background: var(--bg-vacant); border-color: transparent; color: var(--text-vacant); }
 .全景房格.空置脏 { background: var(--warn-bg); border-color: transparent; color: var(--warn-text); }
-.全景房格.日租脏房 { background: var(--warn-bg); border-color: color-mix(in srgb, var(--info-text) 48%, transparent); color: var(--warn-text); }
+.全景房格.日租脏房 {
+  background: linear-gradient(135deg, var(--warn-bg) 58%, color-mix(in srgb, var(--daily-occupied-bg) 85%, var(--warn-bg)));
+  border-color: color-mix(in srgb, var(--daily-text) 52%, transparent);
+  box-shadow: inset 3px 0 0 var(--daily-text);
+  color: var(--warn-text);
+}
 .全景房格.欠费,
 .全景房格.未交 { background: var(--danger-bg); border-color: transparent; color: var(--danger-text); }
 .全景房格.未抄,
@@ -2381,7 +2462,20 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.日租空闲 { background: color-mix(in srgb, var(--info-bg) 55%, var(--surface)); border-color: transparent; color: var(--info-text); }
 .全景房格.日租在住 { background: var(--daily-occupied-bg); border-color: transparent; color: var(--daily-occupied-text); }
 
-.待办组 + .待办组 { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.待办组 + .待办组 { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.待收汇总 { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.待收汇总标 { font-size: var(--fs-xs); color: var(--ink-3); margin-bottom: 2px; }
+.待收汇总数 { display: flex; align-items: baseline; gap: 3px; line-height: 1.08; font-variant-numeric: tabular-nums; }
+.待收汇总数 .币 { font-size: 16px; color: var(--danger-text); font-weight: var(--fw-medium); }
+.待收汇总数 b { font-size: 28px; font-weight: var(--fw-bold); color: var(--danger-text); letter-spacing: -0.4px; }
+.待收比例条 { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-subtle); margin: 10px 0 8px; }
+.待收比例条 .段红 { background: var(--danger-text); opacity: .72; }
+.待收比例条 .段浅红 { background: var(--warn-text); opacity: .62; }
+.待收比例注 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.待收比例注 span { display: inline-flex; align-items: center; gap: 5px; }
+.待收比例注 i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.待收比例注 i.红 { background: var(--danger-text); opacity: .78; }
+.待收比例注 i.浅红 { background: var(--warn-text); opacity: .78; }
 .待办组头 { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: var(--fs-xs); }
 .待办组名 { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--fw-medium); color: var(--ink-2); }
 .待办组名 i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
@@ -2446,7 +2540,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   .总览全景双栏 { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
-  .总览指标六格 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .总览指标六格 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-left: 0; margin-right: 0; }
   .全景房格行 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
@@ -2519,7 +2613,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   cursor: pointer;
   transition: background .15s, color .15s, border-color .15s;
 }
-.待办底输 button:hover { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.待办底输 button:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 
 /* ============ 高级设置 · 日志 v3（分页） ============ */
 .日志概览四格 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
@@ -2619,7 +2713,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .日志页钮:hover:not(:disabled) { background: var(--surface-muted); }
 .日志页钮:disabled { opacity: .4; cursor: default; }
-.日志页钮.选中 { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 600; }
+.日志页钮.选中 { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
 
 @media (max-width: 720px) {
   .日志概览四格 { grid-template-columns: 1fr 1fr; }
@@ -2674,24 +2768,20 @@ body.still *, body.still *::before, body.still *::after {
   gap: 16px;
 }
 .外设顶栏 {
-  position: sticky;
-  top: 56px;
-  z-index: 20;
-  background: var(--bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
 }
 .外设预览区 {
-  top: 136px;
+  top: 76px;
 }
-.外设顶栏标题 h2 { margin: 0 0 2px; font-size: 18px; }
-.外设顶栏标题 p { margin: 0; font-size: 12.5px; color: var(--ink-2); }
-.外设顶栏操作 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.外设顶栏标题 h2 { margin: 0; font-size: 22px; font-weight: var(--fw-bold); color: var(--ink); }
+.外设顶栏标题 p { margin: 4px 0 0; font-size: 13px; color: var(--ink-3); }
+.外设顶栏操作,
+.外设底操作 { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
 .外设状态 { font-size: 12px; color: var(--ink-2); margin-right: 4px; }
 .外设状态.脏 { color: var(--warn-text); font-weight: 600; }
 
@@ -2730,8 +2820,8 @@ body.still *, body.still *::before, body.still *::after {
   transition: background .15s, color .15s;
 }
 .外设页签.选中 {
-  background: var(--ink);
-  color: var(--filter-active-text);
+  background: var(--accent);
+  color: var(--accent-fg);
   font-weight: 600;
 }
 .外设面板 {
@@ -2752,9 +2842,9 @@ body.still *, body.still *::before, body.still *::after {
   letter-spacing: .04em;
 }
 .外设滑块 { display: flex; align-items: center; gap: 10px; width: 100%; }
-.外设滑块 input[type="range"] { flex: 1; accent-color: var(--ink); cursor: pointer; }
-.外设开关 input:checked + .外设开关轨 { background: var(--ink); border-color: var(--ink); }
-[data-theme="dark"] .外设开关 input:checked + .外设开关轨::after { background: var(--filter-active-text, #141414); }
+.外设滑块 input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+.外设开关 input:checked + .外设开关轨 { background: var(--accent); border-color: var(--accent); }
+[data-theme="dark"] .外设开关 input:checked + .外设开关轨::after { background: var(--accent-fg, #141414); }
 .外设预览操作 { display: flex; align-items: center; gap: 6px; }
 .外设文卡 {
   margin-top: 10px;
@@ -3466,6 +3556,213 @@ body.still *, body.still *::before, body.still *::after {
 }
 .附件灯箱图 { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45); }
 .附件灯箱框 { width: min(960px, 100%); height: 100%; border: none; border-radius: 8px; background: #fff; }
+
+/* ============ 全站整体背景图（工作台通用背景 + 明暗与模糊调节） ============ */
+.全站背景层 {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+}
+body.有全站背景 .全站背景层 { display: block; }
+.全站背景层 img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: brightness(var(--app-bg-brightness, 1)) blur(var(--app-bg-blur, 0px));
+  transform: scale(1.06);
+  transform-origin: center;
+}
+body.有全站背景 { background: transparent; }
+body.有全站背景 .应用壳 { position: relative; z-index: 1; }
+body.有全站背景 .顶栏 {
+  background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 1%), transparent);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+body.有全站背景 .侧边栏 {
+  background: color-mix(in srgb, var(--侧边背景) calc(var(--app-glass, 72) * 1%), transparent);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+body.有全站背景 .卡片,
+body.有全站背景 .高设卡,
+body.有全站背景 .高设表框,
+body.有全站背景 .外设面板,
+body.有全站背景 .外设预览栏,
+body.有全站背景 .外设预览卡,
+body.有全站背景 .外设底栏,
+body.有全站背景 .模态框,
+body.有全站背景 .预订抽屉,
+body.有全站背景 .总账单主卡,
+body.有全站背景 .日租概览条,
+body.有全站背景 .水位卡,
+body.有全站背景 .日历卡,
+body.有全站背景 .日租空窗卡,
+body.有全站背景 .日志主卡,
+body.有全站背景 .日志概卡,
+body.有全站背景 .日志菜单,
+body.有全站背景 .账单卡 {
+  background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 1%), transparent);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+body.有全站背景 .汇总项,
+body.有全站背景 .房态卡.空闲,
+body.有全站背景 .空置房,
+body.有全站背景 .指标小卡:not(.选中),
+body.有全站背景 .总详档项,
+body.有全站背景 .总详小盒,
+body.有全站背景 .总详计卡,
+body.有全站背景 .日志分页,
+body.有全站背景 .日志搜索盒,
+body.有全站背景 .日志分段 button.选中,
+body.有全站背景 .日志页钮:not(.选中),
+body.有全站背景 .日志原文,
+body.有全站背景 .日历表头行,
+body.有全站背景 .外设小钮,
+body.有全站背景 .渠道钮:not([aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 10) * 1%), transparent);
+}
+body.有全站背景 .总账单左,
+body.有全站背景 .抽屉试算,
+body.有全站背景 .日志日分,
+body.有全站背景 .日志详情,
+body.有全站背景 .日志贴,
+body.有全站背景 .日志分段,
+body.有全站背景 .日志条:hover {
+  background: color-mix(in srgb, var(--surface-muted) calc(var(--app-glass, 72) * 0.65%), transparent);
+}
+body.有全站背景 .表格容器 table th,
+body.有全站背景 .表格容器 table.固定首列 th:first-child,
+body.有全站背景 .表格容器 table.固定首列 td:first-child {
+  background: color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 12) * 1%), transparent);
+}
+body.有全站背景 .表格容器 table tr:nth-child(even) td,
+body.有全站背景 .表格容器 table.固定首列 tr:nth-child(even) td:first-child,
+body.有全站背景 table.斑马 tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--surface-muted) calc(var(--app-glass, 72) * 0.45%), transparent);
+}
+body.有全站背景 .表格容器 table tr:hover td {
+  background: color-mix(in srgb, var(--surface-subtle) calc(var(--app-glass, 72) * 0.65%), transparent);
+}
+body.有全站背景 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+body.有全站背景 select,
+body.有全站背景 textarea {
+  background: color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 14) * 1%), transparent);
+}
+body.有全站背景 .高设页头,
+body.有全站背景 .外设顶栏,
+body.有全站背景 .主站备案底栏 {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+
+/* 全局字体加深模式（适配亮/暗自定义背景图） */
+:root[data-text-mode="dark"] {
+  --ink: #090B0E;
+  --ink-2: #111827;
+  --ink-3: #1F2329;
+  --文字: #090B0E;
+  --次文字: #1F2329;
+  --text-main: #090B0E;
+  --text-sub: #1F2329;
+}
+:root[data-text-mode="dark"] body {
+  font-weight: 500;
+}
+:root[data-text-mode="light"] {
+  --ink: #FFFFFF;
+  --ink-2: #F3F4F6;
+  --ink-3: #E5E7EB;
+  --文字: #FFFFFF;
+  --次文字: #E5E7EB;
+  --text-main: #FFFFFF;
+  --text-sub: #E5E7EB;
+}
+:root[data-text-mode="light"] body {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.52);
+}
+:root[data-text-mode="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-text-mode="light"] select,
+:root[data-text-mode="light"] textarea {
+  color: #1F2329;
+  text-shadow: none;
+}
+:root[data-text-mode="light"] .btn,
+:root[data-text-mode="light"] .全景房格,
+:root[data-text-mode="light"] .房态卡:not(.空闲),
+:root[data-text-mode="light"] .徽章,
+:root[data-text-mode="light"] .附件徽章 {
+  text-shadow: none;
+}
+
+/* ============ 亮/暗模式各自独立的主色调（仅影响按钮、高亮、进度条、选中态，不混用） ============ */
+:root[data-theme="light"][data-accent="靛蓝"] {
+  --accent: #25539C; --accent-fg: #FFFFFF; --accent-soft: #EBF2FC;
+  --主色: #25539C; --主色深: #1B3F78; --主色浅: #EBF2FC;
+  --filter-active-bg: #25539C; --filter-active-text: #FFFFFF;
+  --focus-ring: 0 0 0 3px rgba(37, 83, 156, 0.22);
+}
+:root[data-theme="light"][data-accent="松绿"] {
+  --accent: #236143; --accent-fg: #FFFFFF; --accent-soft: #EAF5EF;
+  --主色: #236143; --主色深: #194731; --主色浅: #EAF5EF;
+  --filter-active-bg: #236143; --filter-active-text: #FFFFFF;
+  --focus-ring: 0 0 0 3px rgba(35, 97, 67, 0.22);
+}
+:root[data-theme="light"][data-accent="焦糖棕"] {
+  --accent: #8A531E; --accent-fg: #FFFFFF; --accent-soft: #F9F1E7;
+  --主色: #8A531E; --主色深: #683E15; --主色浅: #F9F1E7;
+  --filter-active-bg: #8A531E; --filter-active-text: #FFFFFF;
+  --focus-ring: 0 0 0 3px rgba(138, 83, 30, 0.22);
+}
+:root[data-theme="light"][data-accent="紫罗兰"] {
+  --accent: #5B459E; --accent-fg: #FFFFFF; --accent-soft: #F1EDFA;
+  --主色: #5B459E; --主色深: #43327A; --主色浅: #F1EDFA;
+  --filter-active-bg: #5B459E; --filter-active-text: #FFFFFF;
+  --focus-ring: 0 0 0 3px rgba(91, 69, 158, 0.22);
+}
+:root[data-theme="dark"][data-accent="靛蓝"] {
+  --accent: #60A5FA; --accent-fg: #0F172A; --accent-soft: rgba(96, 165, 250, 0.16);
+  --主色: #60A5FA; --主色深: #93C5FD; --主色浅: rgba(96, 165, 250, 0.16);
+  --filter-active-bg: #60A5FA; --filter-active-text: #0F172A;
+  --focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.25);
+}
+:root[data-theme="dark"][data-accent="松绿"] {
+  --accent: #4ADE80; --accent-fg: #0B1912; --accent-soft: rgba(74, 222, 128, 0.15);
+  --主色: #4ADE80; --主色深: #86EFAC; --主色浅: rgba(74, 222, 128, 0.15);
+  --filter-active-bg: #4ADE80; --filter-active-text: #0B1912;
+  --focus-ring: 0 0 0 3px rgba(74, 222, 128, 0.25);
+}
+:root[data-theme="dark"][data-accent="焦糖棕"] {
+  --accent: #F59E0B; --accent-fg: #1A1205; --accent-soft: rgba(245, 158, 11, 0.16);
+  --主色: #F59E0B; --主色深: #FBBF24; --主色浅: rgba(245, 158, 11, 0.16);
+  --filter-active-bg: #F59E0B; --filter-active-text: #1A1205;
+  --focus-ring: 0 0 0 3px rgba(245, 158, 11, 0.25);
+}
+:root[data-theme="dark"][data-accent="紫罗兰"] {
+  --accent: #A78BFA; --accent-fg: #140F24; --accent-soft: rgba(167, 139, 250, 0.18);
+  --主色: #A78BFA; --主色深: #C4B5FD; --主色浅: rgba(167, 139, 250, 0.18);
+  --filter-active-bg: #A78BFA; --filter-active-text: #140F24;
+  --focus-ring: 0 0 0 3px rgba(167, 139, 250, 0.25);
+}
+
+/* 设置页主色调色卡选择器 */
+.主色调组 { display: flex; flex-wrap: wrap; gap: 8px; }
+.主色调钮 {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 11px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+  font-size: 13px; font-weight: 500; transition: border-color .15s, background .15s;
+}
+.主色调钮:hover { border-color: var(--ink-3); background: var(--surface-muted); }
+.主色调钮.选中 { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.主色调点 { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(128, 128, 128, 0.25); }
 
 /* 退房详情与列表：归档状态条与到期标红 */
 .归档条 {

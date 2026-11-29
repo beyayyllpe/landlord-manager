@@ -4,9 +4,10 @@ async function 渲染退房(容器) {
   容器.innerHTML = `
     <div class="卡片">
       <h2>退房记录</h2>
-      <div class="工具栏"><input id="退房搜房号" placeholder="按房号搜索" style="width:140px"><label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label><span id="退房计数" style="color:var(--次文字);font-size:13px"></span></div>
-      <div class="表格容器"><table id="退房记录表">
-        <tr><th>日期</th><th>房号</th><th class="数字">总押金</th><th class="数字">水电总额</th><th class="数字">卫生费</th><th class="数字">退还金额</th><th></th></tr>
+      <div class="工具栏"><input id="退房搜房号" placeholder="按房号或姓名搜索" style="width:170px"><label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label><span id="退房计数" style="color:var(--次文字);font-size:13px"></span></div>
+      <div class="表格容器"><table id="退房记录表" style="table-layout:fixed">
+        <colgroup><col style="width:14%"><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:14%"><col style="width:7%"></colgroup>
+        <tr><th>日期</th><th>房号</th><th>姓名</th><th>总押金</th><th>水电总额</th><th>卫生费</th><th>退还金额</th><th></th></tr>
       </table></div>
     </div>`;
   window.退房数据 = list;
@@ -19,20 +20,22 @@ function 归档已到期(r) {
   return String(r.保留至) < 今日;
 }
 window.过滤退房 = function() {
-  const 房号词 = (document.getElementById('退房搜房号')?.value || '').trim().toLowerCase();
-  const 列表 = (window.退房数据 || []).filter(r => (!房号词 || String(r.房号).toLowerCase().includes(房号词)));
+  const 关键词 = (document.getElementById('退房搜房号')?.value || '').trim().toLowerCase();
+  const 列表 = (window.退房数据 || []).filter(r => (!关键词 || String(r.房号 || '').toLowerCase().includes(关键词) || String(r.租客 || '').toLowerCase().includes(关键词)));
   const 表 = document.getElementById('退房记录表');
-  表.innerHTML = `<tr><th>日期</th><th>房号</th><th class="数字">总押金</th><th class="数字">水电总额</th><th class="数字">卫生费</th><th class="数字">退还金额</th><th></th></tr>` +
+  表.innerHTML = `<colgroup><col style="width:14%"><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:14%"><col style="width:7%"></colgroup>` +
+    `<tr><th>日期</th><th>房号</th><th>姓名</th><th>总押金</th><th>水电总额</th><th>卫生费</th><th>退还金额</th><th></th></tr>` +
     (列表.length ? 列表.map(r => `<tr${归档已到期(r) ? ' class="归档过期行"' : ''}>
       <td>${转义(r.日期)}${归档已到期(r) ? ' <span class="归档过期标" title="已超过资料保留期限，可按需人工清理">已到期</span>' : ''}</td><td><b>${转义(r.房号)}</b></td>
-      <td class="数字">¥${数字((Number(r.押金)||0)+(Number(r.房卡押金)||0))}</td>
-      <td class="数字">¥${数字(r.水电总额)}</td>
-      <td class="数字">¥${数字(r.退房卫生费)}</td>
-      <td class="数字" style="color:var(--红);font-weight:var(--fw-semibold)">¥${数字(r.退入金额)}</td>
+      <td>${转义(r.租客 || '—')}</td>
+      <td>¥${数字((Number(r.押金)||0)+(Number(r.房卡押金)||0))}</td>
+      <td>¥${数字(r.水电总额)}</td>
+      <td>¥${数字(r.退房卫生费)}</td>
+      <td style="color:var(--红);font-weight:var(--fw-semibold)">¥${数字(r.退入金额)}</td>
       <td class="操作列"><button class="文字链 主" onclick="打开退房详情(${r.id})">详细</button></td>
-    </tr>`).join('') : '<tr><td colspan="7" class="空">暂无退房记录</td></tr>');
+    </tr>`).join('') : '<tr><td colspan="8" class="空">暂无退房记录</td></tr>');
   const 计数 = document.getElementById('退房计数');
-  if (计数) 计数.textContent = 房号词 ? `匹配 ${列表.length} 条` : '';
+  if (计数) 计数.textContent = 关键词 ? `匹配 ${列表.length} 条` : '';
 };
 window.打开退租快照 = function(id) {
   if (全局 && 全局.settings && !全局.settings.自动备份已启用) {
@@ -48,20 +51,35 @@ function 归档条HTML(r) {
   const 附件html = 附件.length
     ? 附件.map(a => `<span class="归档附件项"><a href="javascript:void(0)" onclick="查看附件('${a.pid}','${转义(a.名称 || '')}')">${转义(a.类型)}：${转义(a.名称)}</a> <button type="button" class="文字链" onclick="下载附件('${a.pid}','${转义(a.名称 || '')}')">下载</button></span>`).join('　')
     : '<span style="color:var(--次文字)">无附件</span>';
+  const 可清归档 = r.归档状态 === '已归档' || r.归档状态 === '待归档' || !!r.归档目录 || 附件.length > 0;
+  const 删档钮 = 可清归档
+    ? `<button type="button" class="btn 危险 小" onclick="删除退房归档(${Number(r.id)})">删除归档</button>`
+    : '';
   let 状态;
   if (r.归档状态 === '已归档') {
-    状态 = `<span>已归档（${转义(r.归档目录)}）</span> <button type="button" class="btn 次 小" onclick="打开退租快照(${Number(r.id)})">查看退租快照</button>`;
+    状态 = `<span>已归档（${转义(r.归档目录)}）</span> <button type="button" class="btn 次 小" onclick="打开退租快照(${Number(r.id)})">查看退租快照</button> ${删档钮}`;
   } else if (r.归档状态 === '待归档') {
-    状态 = '<span style="color:var(--warn-text, #8a5a00)">待归档：请先在「设置」里解锁备份密钥，解锁后自动完成</span>';
+    状态 = `<span style="color:var(--warn-text, #8a5a00)">待归档：请先在「设置」里解锁备份密钥，解锁后自动完成</span> ${删档钮}`;
+  } else if (r.归档状态 === '已清理') {
+    状态 = '<span style="color:var(--次文字)">归档文件已手动删除（退房结算记录已保留）</span>';
   } else {
     状态 = '<span style="color:var(--次文字)">旧版本记录，未归档</span>';
   }
   const 过期 = 归档已到期(r);
-  const 保留文案 = 过期
-    ? `<div style="color:var(--红);font-weight:500">资料保留至 ${转义(r.保留至)}（已超过保留期限，如需清理请人工删除）</div>`
-    : `<div style="color:var(--次文字)">资料保留至 ${转义(r.保留至 || '—')}</div>`;
-  return `<div class="归档条"><div>${状态}</div><div>附件：${附件html}</div>${保留文案}</div>`;
+  const 保留文案 = r.归档状态 === '已清理' ? '' : (过期
+    ? `<div style="color:var(--红);font-weight:500">资料保留至 ${转义(r.保留至)}（已超过保留期限，可点击上方「删除归档」清理）</div>`
+    : `<div style="color:var(--次文字)">资料保留至 ${转义(r.保留至 || '—')}（到期仅提醒，不会自动删除）</div>`);
+  return `<div class="归档条"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${状态}</div><div>附件：${附件html}</div>${保留文案}</div>`;
 }
+window.删除退房归档 = async function(id) {
+  const r = (window.退房数据 || []).find(x => x.id === id);
+  if (!await 询问确认('手动删除归档', `确定删除「${转义(r?.房号 || '')}」的归档文件夹和加密附件？删除后不可恢复，但会保留退房结算单记录。`)) return;
+  const res = await api(`/api/checkouts/${id}/archive`, { method: 'DELETE' });
+  if (res.错误) { 提示(res.错误); return; }
+  提示('已删除归档文件（退房记录已保留）');
+  关闭模态();
+  渲染();
+};
 window.打开退房详情 = function(id) {
   const r = (window.退房数据 || []).find(x => x.id === id);
   if (!r) return;

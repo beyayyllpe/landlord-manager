@@ -39,8 +39,31 @@ function 更新顶栏主题图标() {
     ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>'
     : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
 }
+const 主色调清单 = [
+  { 名: '墨黑', 亮色: '#1F2329', 暗色: '#E8E8E6' },
+  { 名: '靛蓝', 亮色: '#25539C', 暗色: '#60A5FA' },
+  { 名: '松绿', 亮色: '#236143', 暗色: '#4ADE80' },
+  { 名: '焦糖棕', 亮色: '#8A531E', 暗色: '#F59E0B' },
+  { 名: '紫罗兰', 亮色: '#5B459E', 暗色: '#A78BFA' },
+];
+function 取实际模式键() { return 解析实际暗黑() ? 'dark' : 'light'; }
+function 取当前主色调(模式 = 取实际模式键()) {
+  const 存 = localStorage.getItem('主色调_' + 模式) || '墨黑';
+  return 主色调清单.some(x => x.名 === 存) ? 存 : '墨黑';
+}
+function 主色调选择器HTML() {
+  const 暗 = 解析实际暗黑();
+  const 模式 = 暗 ? 'dark' : 'light';
+  const 当前 = 取当前主色调(模式);
+  return `<div class="主色调组" role="group" aria-label="主色调">
+    ${主色调清单.map(c => `<button type="button" class="主色调钮${c.名 === 当前 ? ' 选中' : ''}" aria-pressed="${c.名 === 当前}" onclick="切换主色调('${c.名}')"><span class="主色调点" style="background:${暗 ? c.暗色 : c.亮色}"></span>${c.名}</button>`).join('')}
+  </div>`;
+}
 function 应用主题() {
-  document.documentElement.setAttribute('data-theme', 解析实际暗黑() ? 'dark' : 'light');
+  const 模式 = 取实际模式键();
+  const 色 = 取当前主色调(模式);
+  document.documentElement.setAttribute('data-theme', 模式);
+  document.documentElement.setAttribute('data-accent', 色 || '墨黑');
   更新顶栏主题图标();
 }
 if (window.matchMedia) {
@@ -253,8 +276,9 @@ const 外设强调色列表 = ['#18181b', '#2563eb', '#0d9488', '#d97706', '#e11
 let 外设草稿 = null;
 let 外设快照 = null;
 let 外设预览设备 = 'phone';
-let 外设meta = { hasBg: false, mobileHasBg: false, logoHasBg: false, kind: 'image', mobileKind: 'image' };
+let 外设meta = { hasBg: false, mobileHasBg: false, logoHasBg: false, appHasBg: false, kind: 'image', mobileKind: 'image', appKind: 'image' };
 let 外设图版本 = Date.now();
+let 全站背景已探测 = false;
 
 function 默认外观配置() {
   return {
@@ -263,8 +287,13 @@ function 默认外观配置() {
     reduceMotion: false,
     cardRadius: 12,
     fontScale: 100,
+    appBrightness: 100,
+    appBlur: 0,
+    appGlass: 72,
+    appTextMode: 'auto',
     bgFit: 'fill',
     overlay: 35,
+    bgBlur: 0,
     blur: 10,
     autoContrast: true,
     logoSize: 100,
@@ -301,16 +330,58 @@ function 读外观配置() {
   return Object.assign(默认外观配置(), 深拷贝外观(saved));
 }
 
+function 同步全站背景DOM() {
+  if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') return;
+  const 有 = Boolean(外设meta && 外设meta.appHasBg);
+  document.body.classList.toggle('有全站背景', 有);
+  let 层 = document.getElementById('全站背景层');
+  if (!有) {
+    if (层) 层.style.display = 'none';
+    return;
+  }
+  if (!层) {
+    层 = document.createElement('div');
+    层.id = '全站背景层';
+    层.className = '全站背景层';
+    层.setAttribute('aria-hidden', 'true');
+    层.innerHTML = '<img alt="">';
+    document.body.insertBefore(层, document.body.firstChild);
+  }
+  层.style.display = '';
+  const img = 层.querySelector('img');
+  const url = `/api/login-bg?target=app&t=${外设图版本}`;
+  if (img && img.getAttribute('src') !== url) img.src = url;
+}
+
 function 应用全局外观(cfg) {
   const c = Object.assign(默认外观配置(), cfg || 读外观配置());
   const root = typeof document !== 'undefined' ? document.documentElement : null;
   if (root && root.style && typeof root.style.setProperty === 'function') {
+    const 亮度 = c.appBrightness != null && !Number.isNaN(Number(c.appBrightness)) ? Number(c.appBrightness) : 100;
+    const 模糊 = c.appBlur != null && !Number.isNaN(Number(c.appBlur)) ? Number(c.appBlur) : 0;
+    const 透明 = c.appGlass != null && !Number.isNaN(Number(c.appGlass)) ? Number(c.appGlass) : 72;
     root.style.setProperty('--app-radius', `${c.cardRadius ?? 12}px`);
+    root.style.setProperty('--app-bg-brightness', (Math.max(0, 亮度) / 100).toFixed(2));
+    root.style.setProperty('--app-bg-blur', `${Math.max(0, 模糊)}px`);
+    root.style.setProperty('--app-glass', String(Math.max(0, Math.min(100, 透明))));
     root.style.zoom = ((Number(c.fontScale) || 100) / 100).toFixed(2);
+    if (typeof root.setAttribute === 'function') {
+      root.setAttribute('data-text-mode', c.appTextMode || 'auto');
+    }
   }
   if (typeof document !== 'undefined' && document.body && document.body.classList) {
     document.body.classList.toggle('compact', Boolean(c.compact));
     document.body.classList.toggle('still', Boolean(c.reduceMotion));
+    同步全站背景DOM();
+    if (!全站背景已探测 && typeof fetch === 'function') {
+      全站背景已探测 = true;
+      fetch('/api/login-bg/meta').then(r => r.json()).then(m => {
+        if (m && typeof m === 'object') {
+          外设meta = Object.assign({}, 外设meta, m);
+          同步全站背景DOM();
+        }
+      }).catch(() => {});
+    }
   }
 }
 
@@ -389,6 +460,9 @@ function 渲染预览舞台到(后缀) {
       if (imgMain.getAttribute('src') !== 底图地址) imgMain.src = 底图地址;
       if (imgBlur.getAttribute('src') !== 底图地址) imgBlur.src = 底图地址;
       imgMain.style.display = 'block';
+      const bgPx = Math.max(0, Number(c.bgBlur) || 0);
+      imgMain.style.filter = bgPx > 0 ? `blur(${bgPx}px)` : '';
+      imgMain.style.transform = bgPx > 0 ? 'scale(1.06)' : '';
     } else {
       imgMain.style.display = 'none';
       imgBlur.style.display = 'none';
@@ -638,7 +712,7 @@ function 外设选(键, 值, 按钮El) {
   if (!外设草稿) return;
   外设草稿[键] = 值;
   if (键 === 'theme') 切换主题(值);
-  if (['accent', 'radius', 'card', 'density'].includes(键)) 应用全局外观(外设草稿);
+  if (['accent', 'radius', 'card', 'density', 'appTextMode'].includes(键)) 应用全局外观(外设草稿);
   if (按钮El && 按钮El.parentElement) {
     Array.from(按钮El.parentElement.children).forEach(el => el.classList.remove('选中'));
     按钮El.classList.add('选中');
@@ -657,7 +731,7 @@ function 外设滑(键, 值, 来源) {
   const inp = document.getElementById(`外设数_${键}`);
   if (来源 !== 'range' && rng) rng.value = num;
   if (来源 !== 'num' && inp) inp.value = num;
-  if (['cardRadius', 'fontScale'].includes(键)) 应用全局外观(外设草稿);
+  if (['cardRadius', 'fontScale', 'appBrightness', 'appBlur', 'appGlass'].includes(键)) 应用全局外观(外设草稿);
   更新外设预览();
 }
 
@@ -867,13 +941,13 @@ function 外设线删(i) {
 }
 
 function 外设显示值(键, 值) {
-  if (['blur', 'logoStroke', 'logoShadow', 'textStroke', 'textShadow', 'subSize', 'formWidth', 'inputRadius', 'cardRadius'].includes(键)) return `${值}px`;
+  if (['blur', 'bgBlur', 'appBlur', 'logoStroke', 'logoShadow', 'textStroke', 'textShadow', 'subSize', 'formWidth', 'inputRadius', 'cardRadius'].includes(键)) return `${值}px`;
   if (键 === 'subTracking') return `${(Number(值) / 100).toFixed(2)}em`;
   return `${值}%`;
 }
 
 function 外设滑块HTML(键, 最小, 最大, 步长, 当前) {
-  const 单位 = ['blur', 'formWidth', 'inputRadius', 'cardRadius'].includes(键) ? 'px' : '%';
+  const 单位 = ['blur', 'bgBlur', 'appBlur', 'formWidth', 'inputRadius', 'cardRadius'].includes(键) ? 'px' : '%';
   return `
     <div class="外设滑块">
       <input id="外设滑_${键}" type="range" min="${最小}" max="${最大}" step="${步长}" value="${当前}" oninput="外设滑('${键}',this.value,'range')">
@@ -993,9 +1067,12 @@ async function 设置_主题() {
   const 面板 = (键, 内容) =>
     `<section class="外设面板" data-面板="${键}" ${键 === 外设当前标签 ? '' : 'hidden'}>${内容}</section>`;
 
+  const 实际暗 = 解析实际暗黑();
   const 外观面板 = 面板('look', [
     外设行HTML('主题模式', '明亮黑底白字 / 暗黑模式白底黑字，本设备独立记忆',
       外设分段HTML('theme', [['明亮', '明亮'], ['暗黑', '暗黑'], ['跟随系统', '跟随系统']], c.theme)),
+    外设行HTML(`主色调（${实际暗 ? '暗黑' : '明亮'}模式独立）`, `仅对当前「${实际暗 ? '暗黑' : '明亮'}」模式生效，切换明暗互不影响；决定按钮、高亮与选中态`,
+      主色调选择器HTML()),
     外设行HTML('紧凑模式', '减少卡片内边距，适合小屏或信息多的页面',
       外设开关HTML('compact', c.compact)),
     外设行HTML('减少动效', '关掉过渡和动画，对动效敏感的人会更舒服',
@@ -1004,6 +1081,19 @@ async function 设置_主题() {
       外设滑块HTML('cardRadius', 0, 32, 1, c.cardRadius ?? 12)),
     外设行HTML('界面字号缩放', '照顾不同分辨率屏幕',
       外设滑块HTML('fontScale', 75, 150, 1, c.fontScale ?? 100)),
+    外设分组HTML('整体背景（工作台全站）'),
+    外设行HTML('整体背景图', '登录后主界面全站背景，支持 JPG/PNG/WebP/GIF',
+      `<div class="外设磁贴列 单格">
+        ${外设磁贴HTML('工作台背景', 'app', Boolean(外设meta.appHasBg), 'image', '')}
+      </div>`, '顶对齐'),
+    外设行HTML('整体背景明暗', '调暗或提亮工作台整体背景图（0% 为纯黑）',
+      外设滑块HTML('appBrightness', 0, 200, 1, c.appBrightness ?? 100)),
+    外设行HTML('整体背景模糊', '给工作台整体背景图添加柔和模糊',
+      外设滑块HTML('appBlur', 0, 30, 1, c.appBlur ?? 0)),
+    外设行HTML('卡片与侧栏不透明度', '0% 为全透明，100% 为纯实色不透明',
+      外设滑块HTML('appGlass', 0, 100, 1, c.appGlass ?? 72)),
+    外设行HTML('全局字体加深', '有背景图时提升文字清晰度（深色图选提亮纯白，浅色图选加深纯黑）',
+      外设分段HTML('appTextMode', [['auto', '默认'], ['dark', '加深纯黑'], ['light', '提亮纯白']], c.appTextMode || 'auto')),
   ].join(''));
 
   const 背景面板 = 面板('bg', [
@@ -1016,6 +1106,8 @@ async function 设置_主题() {
       外设分段HTML('bgFit', [['fill', '铺满裁切'], ['fit', '完整显示']], c.bgFit)),
     外设行HTML('遮罩强度', '压暗背景，提升文字可读性',
       外设滑块HTML('overlay', 0, 100, 1, c.overlay)),
+    外设行HTML('背景模糊', '给登录页背景图添加高斯模糊效果',
+      外设滑块HTML('bgBlur', 0, 30, 1, c.bgBlur ?? 0)),
   ].join(''));
 
   const Logo面板 = 面板('logo', [
@@ -1114,12 +1206,6 @@ async function 设置_主题() {
         <h2>个性设置</h2>
         <p>调整后台主题与登录页视觉，右侧实时预览</p>
       </div>
-      <div class="外设顶栏操作">
-        <span id="外设状态条" class="外设状态">${外设是否未保存() ? '有未保存的更改' : '已同步'}</span>
-        <button type="button" class="btn 次" onclick="外设撤销()">撤销</button>
-        <button type="button" class="btn 次" onclick="外设恢复默认()">恢复默认</button>
-        <button type="button" class="btn" onclick="外设保存()">保存设置</button>
-      </div>
     </div>
 
     <div class="外设双栏">
@@ -1131,6 +1217,12 @@ async function 设置_主题() {
         ${表单面板}
         ${控件面板}
         ${高级面板}
+        <div class="外设底操作">
+          <span id="外设状态条" class="外设状态">${外设是否未保存() ? '有未保存的更改' : '已同步'}</span>
+          <button type="button" class="btn 次" onclick="外设撤销()">撤销</button>
+          <button type="button" class="btn 次" onclick="外设恢复默认()">恢复默认</button>
+          <button type="button" class="btn" onclick="外设保存()">保存设置</button>
+        </div>
       </div>
 
       <aside class="外设预览区">
@@ -1204,17 +1296,30 @@ window.上传登录背景 = async function(input, target = 'desktop') {
     if (r.status === 413) { 提示('文件超过服务器 Nginx 上传限制（413），请在反代配置添加 client_max_body_size 25m;'); return; }
     const res = await r.json().catch(() => ({}));
     if (!r.ok || res.错误) { 提示(res.错误 || '上传失败'); return; }
-    const 名 = target === 'logo' ? '登录页标题图' : ((target === 'mobile' ? '手机端' : '电脑端') + '登录背景');
+    if (target === 'app' && res.target !== 'app') {
+      提示('后端服务尚未重启，请先重启租房管家服务后再上传整体背景');
+      return;
+    }
+    const 名 = target === 'logo' ? '登录页标题图' : (target === 'app' ? '工作台整体背景' : ((target === 'mobile' ? '手机端' : '电脑端') + '登录背景'));
+    外设图版本 = Date.now();
+    if (target === 'app') {
+      外设meta.appHasBg = true;
+      应用全局外观(外设草稿 || 读外观配置());
+    }
     提示(名 + '已更新');
     刷新设置详情();
   } catch (e) { 提示('上传失败：' + e.message); }
 };
 window.恢复默认登录背景 = async function(target = 'desktop') {
-  const 文 = target === 'logo' ? '登录页标题图' : (target === 'mobile' ? '手机端背景' : '电脑端背景');
+  const 文 = target === 'logo' ? '登录页标题图' : (target === 'app' ? '工作台整体背景' : (target === 'mobile' ? '手机端背景' : '电脑端背景'));
   if (!await 询问确认(`恢复${文}默认`, `确定要移除自定义${文}吗？`)) return;
   const url = target === 'desktop' ? '/api/login-bg' : `/api/login-bg?target=${target}`;
   const r = await api(url, { method: 'DELETE' });
   if (r.错误) { 提示(r.错误); return; }
+  if (target === 'app') {
+    外设meta.appHasBg = false;
+    应用全局外观(外设草稿 || 读外观配置());
+  }
   提示(`已移除自定义${文}`);
   刷新设置详情();
 };
@@ -1886,6 +1991,12 @@ async function 设置_关于() {
     <div data-关于面板="backup" ${关于页签 === 'backup' ? '' : 'hidden'}>${设置_导出()}</div>
     <div data-关于面板="update" ${关于页签 === 'update' ? '' : 'hidden'}>${在线更新卡片()}</div>`;
 }
+window.切换主色调 = function(色调) {
+  if (!主色调清单.some(x => x.名 === 色调)) return;
+  localStorage.setItem('主色调_' + 取实际模式键(), 色调);
+  应用主题();
+  刷新设置详情();
+};
 window.切换主题 = function(新主题) {
   主题 = 新主题; localStorage.setItem('主题', 主题); 应用主题();
   if (typeof 外设草稿 === 'object' && 外设草稿) 外设草稿.theme = 新主题;

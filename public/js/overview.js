@@ -145,7 +145,7 @@ function 渲染楼层工作台HTML(卡片列表) {
   const 欠款们 = 卡片列表.filter(x => x.样式类 === '欠费').sort(按日期排房卡);
   const 未交们 = 卡片列表.filter(x => x.样式类 === '未交').sort(按日期排房卡);
   const 待发们 = 卡片列表.filter(x => x.样式类 === '待发').sort(按日期排房卡);
-  const 空净们 = 卡片列表.filter(x => x.样式类 === '空置净');
+  const 空房们 = 卡片列表.filter(x => x.分类 === '空置');
   const 脏房们 = 卡片列表.filter(x => x.样式类 === '空置脏' || x.样式类 === '日租脏房');
   const 月租们 = 卡片列表.filter(x => x.分类 === '月租');
   const 日租们 = 卡片列表.filter(x => x.分类 === '日租');
@@ -165,7 +165,7 @@ function 渲染楼层工作台HTML(卡片列表) {
     if (总览筛选集.size === 0) return true;
     if (总览筛选集.has('欠款') && c.样式类 === '欠费') return true;
     if (总览筛选集.has('未交') && c.样式类 === '未交') return true;
-    if (总览筛选集.has('空房') && c.样式类 === '空置净') return true;
+    if (总览筛选集.has('空房') && c.分类 === '空置') return true;
     if (总览筛选集.has('脏房') && (c.样式类 === '空置脏' || c.样式类 === '日租脏房')) return true;
     if (总览筛选集.has('月租') && c.分类 === '月租') return true;
     if (总览筛选集.has('日租') && c.分类 === '日租') return true;
@@ -210,52 +210,48 @@ function 渲染楼层工作台HTML(卡片列表) {
       </div>`;
   };
 
+  const 待收合计 = 欠款总额 + 未交总额;
+  const 待收间数 = 欠款们.length + 未交们.length;
+  const 欠款比 = 待收合计 > 0 ? Math.round((欠款总额 / 待收合计) * 100) : 0;
+  const 未交比 = 待收合计 > 0 ? Math.max(0, 100 - 欠款比) : 0;
+
   const 待处理内容 =
     渲染待处理组('欠款', '红', 欠款们, 欠款总额) +
     渲染待处理组('未交', '浅红', 未交们, 未交总额) +
     渲染待处理组('待发单', '蓝', 待发们, 0);
 
   return `
-    <div class="总览指标六格">
-      <button type="button" class="指标小卡 红${总览筛选集.has('欠款') ? ' 选中' : ''}" onclick="切换总览筛选('欠款')">
-        <div class="指标主"><b class="红"><span class="币">¥</span>${千分位(欠款总额)}</b><span>${欠款们.length} 间</span></div>
-        <div class="指标标"><i class="红"></i>欠款</div>
-      </button>
-      <button type="button" class="指标小卡 浅红${总览筛选集.has('未交') ? ' 选中' : ''}" onclick="切换总览筛选('未交')">
-        <div class="指标主"><b><span class="币">¥</span>${千分位(未交总额)}</b><span>${未交们.length} 间</span></div>
-        <div class="指标标"><i class="浅红"></i>未交</div>
-      </button>
-      <button type="button" class="指标小卡 灰${总览筛选集.has('空房') ? ' 选中' : ''}" onclick="切换总览筛选('空房')">
-        <div class="指标主"><b>${空净们.length}</b><span>间</span></div>
-        <div class="指标标"><i class="灰"></i>空房</div>
-      </button>
-      <button type="button" class="指标小卡 黄${总览筛选集.has('脏房') ? ' 选中' : ''}" onclick="切换总览筛选('脏房')">
-        <div class="指标主"><b>${脏房们.length}</b><span>间</span></div>
-        <div class="指标标"><i class="黄"></i>待保洁</div>
-      </button>
-      <button type="button" class="指标小卡 绿${总览筛选集.has('月租') ? ' 选中' : ''}" onclick="切换总览筛选('月租')">
-        <div class="指标主"><b>${月租们.length}</b><span>间</span></div>
-        <div class="指标标"><i class="绿"></i>月租</div>
-      </button>
-      <button type="button" class="指标小卡 蓝${总览筛选集.has('日租') ? ' 选中' : ''}" onclick="切换总览筛选('日租')">
-        <div class="指标主"><b>${日租们.length}</b><span>间</span></div>
-        <div class="指标标"><i class="蓝"></i>日租</div>
-      </button>
-    </div>
-
     <div class="总览全景双栏">
       <div class="卡片 全景卡">
         <div class="全景卡头">
           <h3>楼层全景</h3>
           ${总览筛选集.size === 0 ? '' : `<span><button type="button" class="淡操作链" onclick="切换总览筛选('全部')">清除筛选</button></span>`}
         </div>
-        <div class="全景图例">
-          <span><i class="红"></i>欠款</span>
-          <span><i class="浅红"></i>未交</span>
-          <span><i class="绿"></i>在住</span>
-          <span><i class="黄"></i>待保洁</span>
-          <span><i class="灰"></i>空房</span>
-          <span><i class="蓝"></i>日租</span>
+        <div class="总览指标六格">
+          <button type="button" class="指标小卡 红${总览筛选集.has('欠款') ? ' 选中' : ''}" onclick="切换总览筛选('欠款')">
+            <div class="指标主"><b class="红"><span class="币">¥</span>${千分位(欠款总额)}</b><span>${欠款们.length}间</span></div>
+            <div class="指标标"><i class="红"></i>欠款</div>
+          </button>
+          <button type="button" class="指标小卡 浅红${总览筛选集.has('未交') ? ' 选中' : ''}" onclick="切换总览筛选('未交')">
+            <div class="指标主"><b><span class="币">¥</span>${千分位(未交总额)}</b><span>${未交们.length}间</span></div>
+            <div class="指标标"><i class="浅红"></i>未交</div>
+          </button>
+          <button type="button" class="指标小卡 灰${总览筛选集.has('空房') ? ' 选中' : ''}" onclick="切换总览筛选('空房')">
+            <div class="指标主"><b>${空房们.length}</b><span>间</span></div>
+            <div class="指标标"><i class="灰"></i>空房</div>
+          </button>
+          <button type="button" class="指标小卡 黄${总览筛选集.has('脏房') ? ' 选中' : ''}" onclick="切换总览筛选('脏房')">
+            <div class="指标主"><b>${脏房们.length}</b><span>间</span></div>
+            <div class="指标标"><i class="黄"></i>待保洁</div>
+          </button>
+          <button type="button" class="指标小卡 绿${总览筛选集.has('月租') ? ' 选中' : ''}" onclick="切换总览筛选('月租')">
+            <div class="指标主"><b>${月租们.length}</b><span>间</span></div>
+            <div class="指标标"><i class="绿"></i>月租</div>
+          </button>
+          <button type="button" class="指标小卡 蓝${总览筛选集.has('日租') ? ' 选中' : ''}" onclick="切换总览筛选('日租')">
+            <div class="指标主"><b>${日租们.length}</b><span>间</span></div>
+            <div class="指标标"><i class="蓝"></i>日租</div>
+          </button>
         </div>
         <div class="全景楼层表">
           ${排序层.map(([层, 房们]) => `
@@ -278,6 +274,16 @@ function 渲染楼层工作台HTML(卡片列表) {
       <div class="卡片 待处理卡">
         <div class="全景卡头">
           <h3>待处理</h3>
+          <span>${待收间数} 间待收</span>
+        </div>
+        <div class="待收汇总">
+          <div class="待收汇总标">待收合计</div>
+          <div class="待收汇总数"><span class="币">¥</span><b>${千分位(待收合计)}</b></div>
+          <div class="待收比例条"><span class="段红" style="width:${欠款比}%"></span><span class="段浅红" style="width:${未交比}%"></span></div>
+          <div class="待收比例注">
+            <span><i class="红"></i>欠款 ¥${千分位(欠款总额)}</span>
+            <span><i class="浅红"></i>未交 ¥${千分位(未交总额)}</span>
+          </div>
         </div>
         <div class="待处理表">
           ${待处理内容 || '<div class="空" style="padding:36px 0">本月账单已全部处理完毕</div>'}
@@ -416,7 +422,7 @@ window.点工作台房间 = async function(房号) {
           <h2>房间详情 <span class="房号淡">${转义(房号)}</span></h2>
           ${状态徽章(b.状态 || '未交')}
         </div>
-        <button type="button" class="btn 次 小" onclick="请求关闭模态()">关闭</button>
+        <button type="button" class="btn 小" onclick="请求关闭模态()">关闭</button>
       </div>
 
       <div class="总详档案">
@@ -533,10 +539,23 @@ async function 渲染总览(容器) {
   const 不齐条 = s.数据不齐.length ? 折叠卡片('数据不齐', `<h3 style="margin:0;font-size:var(--fs-base);color:var(--红)">数据不齐（${s.数据不齐.length} 间）</h3>`, `
     <div class="表格容器" style="margin-top:10px"><table><tr><th>房号</th><th>缺失项</th></tr>${s.数据不齐.map(x => `<tr><td><b>${转义(x.房号)}</b></td><td style="color:var(--红)">缺：${x.缺失.join('、')}</td></tr>`).join('')}</table></div>`, true) : '';
 
-  const 总收入 = (Number(s.月租已收) || 0) + (Number(s.日租已收) || 0);
-  const 总支出 = (Number(s.支出) || 0) + (Number(s.工资) || 0);
+  const 月租收 = Number(s.月租已收) || 0;
+  const 日租收 = Number(s.日租已收) || 0;
+  const 杂项支 = Number(s.支出) || 0;
+  const 工资支 = Number(s.工资) || 0;
+  const 总收入 = 月租收 + 日租收;
+  const 总支出 = 杂项支 + 工资支;
   const 支出比 = 总收入 > 0 ? Math.min(100, Math.round(总支出 / 总收入 * 100)) : (总支出 > 0 ? 100 : 0);
   const 结余比 = Math.max(0, 100 - 支出比);
+  const 月租占比 = 总收入 > 0 ? Math.round(月租收 / 总收入 * 100) : 0;
+  const 日租占比 = 总收入 > 0 ? Math.max(0, 100 - 月租占比) : 0;
+  const 杂支占比 = 总支出 > 0 ? Math.round(杂项支 / 总支出 * 100) : 0;
+  const 工资占比 = 总支出 > 0 ? Math.max(0, 100 - 杂支占比) : 0;
+  const 周长 = 314.16;
+  const 隙 = (结余比 > 0 && 支出比 > 0) ? 4 : 0;
+  const 绿弧 = 结余比 > 0 ? Math.max(0, (结余比 / 100) * 周长 - 隙) : 0;
+  const 红弧 = 支出比 > 0 ? Math.max(0, (支出比 / 100) * 周长 - 隙) : 0;
+  const 红偏 = -(绿弧 + 隙);
 
   const 上次备份 = String((全局.settings && 全局.settings.上次手动备份) || '').slice(0, 10);
   const 距今 = 上次备份 ? 距今天数(上次备份) : 999;
@@ -558,22 +577,50 @@ async function 渲染总览(容器) {
         <div id="总览工作台容器">${渲染楼层工作台HTML(卡片列表)}</div>
       </div>
       <div class="总览右栏">
-        <div class="卡片">
+        <div class="卡片 收支新卡">
           <div class="收支卡头"><h2>当月收支</h2><span>${月份}</span></div>
-          <div class="净收支主数"><span class="币">¥</span><b>${千分位(s.合计)}</b></div>
-          <div class="净收支副标">净收支</div>
-          <div class="收支比例条"><span class="段绿" style="width:${结余比}%"></span><span class="段红" style="width:${支出比}%"></span></div>
-          <div class="收支比例注"><span>净结余 ${结余比}%</span><span>支出占收入 ${支出比}%</span></div>
-          <div class="收支两列">
-            <div>
-              <div class="收支列头"><span class="列名"><i class="绿"></i>收入</span><b>${千分位(总收入)}</b></div>
-              <div class="收支明细行"><span>月租已收</span><span>${千分位(s.月租已收)}</span></div>
-              <div class="收支明细行"><span>日租已收</span><span>${千分位(s.日租已收)}</span></div>
+          <div class="收支环区">
+            <div class="收支圆环" role="img" aria-label="净结余 ${结余比}%，支出占收入 ${支出比}%">
+              <svg viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="50" fill="none" stroke="var(--surface-subtle)" stroke-width="12"/>
+                ${绿弧 > 0 ? `<circle cx="60" cy="60" r="50" fill="none" stroke="var(--收支绿)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${绿弧.toFixed(1)} ${周长}"/>` : ''}
+                ${红弧 > 0 ? `<circle cx="60" cy="60" r="50" fill="none" stroke="var(--收支红)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${红弧.toFixed(1)} ${周长}" stroke-dashoffset="${红偏.toFixed(1)}"/>` : ''}
+              </svg>
+              <div class="环心"><div><b>${结余比}%</b><small>净结余</small></div></div>
             </div>
-            <div>
-              <div class="收支列头"><span class="列名"><i class="红"></i>支出</span><b>${千分位(总支出)}</b></div>
-              <div class="收支明细行"><span>支出</span><span>${千分位(s.支出)}</span></div>
-              <div class="收支明细行"><span>工资</span><span>${千分位(s.工资)}</span></div>
+            <div class="收支净区">
+              <div class="净标">净收支</div>
+              <div class="净数"><small>¥</small>${千分位(s.合计)}</div>
+              <div class="净比">
+                <span><i style="background:var(--收支绿)"></i>净结余 ${结余比}%</span>
+                <span><i style="background:var(--收支红)"></i>支出 ${支出比}%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="收支构成节">
+            <div class="构成头"><span class="t">收入来源</span><span class="s">¥${千分位(总收入)}</span></div>
+            <div class="堆叠条" aria-hidden="true">
+              ${总收入 > 0
+                ? `${月租收 > 0 ? `<i style="width:${(月租收 / 总收入 * 100).toFixed(1)}%;background:var(--收支绿)"></i>` : ''}${日租收 > 0 ? `<i style="width:${(日租收 / 总收入 * 100).toFixed(1)}%;background:var(--收支绿淡)"></i>` : ''}`
+                : `<i style="width:100%;background:var(--surface-subtle)"></i>`}
+            </div>
+            <div class="构成项组">
+              <div class="构成项"><span class="色块" style="background:var(--收支绿)"></span><span class="名">月租已收</span><span class="比">${月租占比}%</span><span class="值">${千分位(月租收)}</span></div>
+              <div class="构成项"><span class="色块" style="background:var(--收支绿淡)"></span><span class="名">日租已收</span><span class="比">${日租占比}%</span><span class="值">${千分位(日租收)}</span></div>
+            </div>
+          </div>
+
+          <div class="收支构成节">
+            <div class="构成头"><span class="t">支出构成</span><span class="s">¥${千分位(总支出)}</span></div>
+            <div class="堆叠条" aria-hidden="true">
+              ${总支出 > 0
+                ? `${杂项支 > 0 ? `<i style="width:${(杂项支 / 总支出 * 100).toFixed(1)}%;background:var(--收支红)"></i>` : ''}${工资支 > 0 ? `<i style="width:${(工资支 / 总支出 * 100).toFixed(1)}%;background:var(--收支红淡)"></i>` : ''}`
+                : `<i style="width:100%;background:var(--surface-subtle)"></i>`}
+            </div>
+            <div class="构成项组">
+              <div class="构成项"><span class="色块" style="background:var(--收支红)"></span><span class="名">支出</span><span class="比">${杂支占比}%</span><span class="值">${千分位(杂项支)}</span></div>
+              <div class="构成项"><span class="色块" style="background:var(--收支红淡)"></span><span class="名">工资</span><span class="比">${工资占比}%</span><span class="值">${千分位(工资支)}</span></div>
             </div>
           </div>
         </div>

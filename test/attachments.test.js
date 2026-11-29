@@ -242,14 +242,22 @@ async function 场景A_已配置密钥() {
       assert.ok(房 && 房.附件 && 房.附件.length === 2, '房间应恢复两份附件');
     });
 
-    await 用例('A17 再次退房后删除退房记录：归档文件夹与残留附件一并删除', async () => {
-      const r = await 请求(ctx, 'POST', '/api/checkout', { 房号, 日期: 北京日期(), 上月水底: 12, 退房水底: 12, 上月电底: 25, 退房电底: 25, 退押金: false, 退房卡押金: false });
-      assert.strictEqual(r.status, 200, r.text);
-      const 目录 = path.join(dir, '归档', r.json.归档目录);
-      assert.ok(fs.existsSync(目录));
-      const d = await 请求(ctx, 'DELETE', `/api/checkouts/${r.json.id}`);
+    await 用例('A17 手动删除归档（保留退房结算单），以及删除整条退房记录', async () => {
+      // 先测试仅删除归档文件，保留退房结算记录
+      const r1 = await 请求(ctx, 'POST', '/api/checkout', { 房号, 日期: 北京日期(), 上月水底: 12, 退房水底: 12, 上月电底: 25, 退房电底: 25, 退押金: false, 退房卡押金: false });
+      assert.strictEqual(r1.status, 200, r1.text);
+      const 目录1 = path.join(dir, '归档', ...r1.json.归档目录.split('/'));
+      assert.ok(fs.existsSync(目录1));
+      const 清 = await 请求(ctx, 'DELETE', `/api/checkouts/${r1.json.id}/archive`);
+      assert.strictEqual(清.status, 200, 清.text);
+      assert.ok(!fs.existsSync(目录1), '手动删除归档后文件夹应删除');
+      const 列 = (await 请求(ctx, 'GET', '/api/checkouts')).json;
+      const 条 = 列.find(x => x.id === r1.json.id);
+      assert.ok(条, '退房结算记录应保留');
+      assert.strictEqual(条.归档状态, '已清理');
+      // 再删除整条退房记录
+      const d = await 请求(ctx, 'DELETE', `/api/checkouts/${r1.json.id}`);
       assert.strictEqual(d.status, 200);
-      assert.ok(!fs.existsSync(目录), '归档文件夹应删除');
     });
 
     await 用例('A18 无附件且异常入住日退房归档：不建附件空目录，快照注明逐月账单缺失', async () => {

@@ -552,6 +552,10 @@
           if (typeof wg.blur === 'number') {
             baseCss.push(`:root { --login-blur: ${wg.blur}px; }`);
           }
+          if (typeof wg.bgBlur === 'number' && wg.bgBlur > 0) {
+            const px = Math.max(0, Math.min(40, wg.bgBlur));
+            baseCss.push(`#背景层 .背景主层 { filter: blur(${px}px); transform: scale(1.06); }`);
+          }
           if (typeof wg.overlay === 'number') {
             baseCss.push(`body.有背景 .背景遮罩 { background: rgba(10, 12, 14, ${Math.max(0, Math.min(80, wg.overlay)) / 100}); }`);
           }
