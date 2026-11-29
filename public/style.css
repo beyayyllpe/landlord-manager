@@ -20,9 +20,9 @@
   --info-bg: #D8E6F5;
   --info-text: #3A6AA3;
   --daily-bg: #E2DCF0;
-  --daily-occupied-bg: #CCC2EB;
+  --daily-occupied-bg: #B5A5E3;
   --daily-text: #5B4E8C;
-  --daily-occupied-text: #4A3D7A;
+  --daily-occupied-text: #352766;
   --ok-bg: #D5EADB;
   --ok-text: #2F6845;
   --focus-ring: 0 0 0 3px rgba(31, 35, 41, 0.16);
@@ -1602,20 +1602,30 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .房态卡:hover { transform: translateY(-2px); box-shadow: var(--阴影浮); }
 .房态卡.在住 {
-  background: var(--bg-daily-occupied);
-  border-color: transparent;
+  background:
+    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--daily-bg)) 0%, transparent 60%),
+    radial-gradient(circle at 88% 86%, color-mix(in srgb, var(--daily-occupied-bg) 78%, var(--daily-occupied-text) 22%) 0%, transparent 64%),
+    radial-gradient(circle at 82% 18%, color-mix(in srgb, var(--info-bg) 32%, var(--daily-occupied-bg)) 0%, transparent 56%),
+    var(--daily-occupied-bg);
+  border-color: color-mix(in srgb, var(--daily-occupied-text) 30%, transparent);
   color: var(--text-daily-occupied);
 }
 .房态卡.脏房 {
-  background: linear-gradient(135deg, var(--warn-bg) 58%, color-mix(in srgb, var(--daily-occupied-bg) 85%, var(--warn-bg)));
+  background:
+    radial-gradient(circle at 16% 22%, var(--warn-bg) 0%, transparent 64%),
+    radial-gradient(circle at 88% 84%, color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--warn-bg)) 0%, transparent 66%),
+    var(--warn-bg);
   border-color: color-mix(in srgb, var(--daily-text) 52%, transparent);
   box-shadow: inset 3px 0 0 var(--daily-text);
   color: var(--warn-text);
 }
 .房态卡.空闲 {
-  background: var(--bg-card);
-  border-color: var(--border-card);
-  color: var(--text-daily-label);
+  background:
+    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--info-bg) 88%, #ffffff) 0%, transparent 60%),
+    radial-gradient(circle at 88% 86%, color-mix(in srgb, var(--daily-occupied-bg) 82%, var(--info-bg)) 0%, transparent 64%),
+    var(--info-bg);
+  border-color: color-mix(in srgb, var(--info-text) 24%, transparent);
+  color: var(--info-text);
 }
 .房态卡头 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .房态卡头 b { font-size: 16px; font-weight: var(--fw-medium); letter-spacing: .2px; color: inherit; }
@@ -1825,9 +1835,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --info-bg: rgba(96, 148, 214, .14);
   --info-text: #8DB4E8;
   --daily-bg: rgba(124, 107, 184, .14);
-  --daily-occupied-bg: rgba(124, 107, 184, .30);
+  --daily-occupied-bg: rgba(116, 95, 186, .42);
   --daily-text: #B5A8E8;
-  --daily-occupied-text: #C9BFF0;
+  --daily-occupied-text: #D6CEF5;
   --ok-bg: rgba(107, 191, 138, .16);
   --ok-text: #6BBF8A;
   --focus-ring: 0 0 0 3px rgba(232, 232, 230, 0.22);
@@ -2519,11 +2529,11 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .全景房格.日租在住 {
   background:
-    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--daily-occupied-bg) 90%, #ffffff) 0%, transparent 60%),
-    radial-gradient(circle at 88% 86%, color-mix(in srgb, var(--danger-bg) 52%, var(--daily-occupied-bg)) 0%, transparent 64%),
-    radial-gradient(circle at 82% 18%, color-mix(in srgb, var(--info-bg) 45%, var(--daily-occupied-bg)) 0%, transparent 56%),
+    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--daily-bg)) 0%, transparent 60%),
+    radial-gradient(circle at 88% 86%, color-mix(in srgb, var(--daily-occupied-bg) 78%, var(--daily-occupied-text) 22%) 0%, transparent 64%),
+    radial-gradient(circle at 82% 18%, color-mix(in srgb, var(--info-bg) 32%, var(--daily-occupied-bg)) 0%, transparent 56%),
     var(--daily-occupied-bg);
-  border-color: color-mix(in srgb, var(--daily-occupied-text) 28%, transparent);
+  border-color: color-mix(in srgb, var(--daily-occupied-text) 30%, transparent);
   color: var(--daily-occupied-text);
 }
 
