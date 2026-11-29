@@ -1603,17 +1603,17 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .房态卡:hover { transform: translateY(-2px); box-shadow: var(--阴影浮); }
 .房态卡.在住 {
   background:
-    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--daily-bg)) 0%, transparent 60%),
-    radial-gradient(circle at 88% 86%, color-mix(in srgb, var(--daily-occupied-bg) 78%, var(--daily-occupied-text) 22%) 0%, transparent 64%),
-    radial-gradient(circle at 82% 18%, color-mix(in srgb, var(--info-bg) 32%, var(--daily-occupied-bg)) 0%, transparent 56%),
+    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--daily-bg)) 0%, transparent 62%),
+    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--daily-occupied-bg) 78%, var(--daily-occupied-text) 22%) 0%, transparent 66%),
+    radial-gradient(circle at var(--g3, 82% 18%), color-mix(in srgb, var(--info-bg) 32%, var(--daily-occupied-bg)) 0%, transparent 58%),
     var(--daily-occupied-bg);
   border-color: color-mix(in srgb, var(--daily-occupied-text) 30%, transparent);
   color: var(--text-daily-occupied);
 }
 .房态卡.脏房 {
   background:
-    radial-gradient(circle at 16% 22%, var(--warn-bg) 0%, transparent 64%),
-    radial-gradient(circle at 88% 84%, color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--warn-bg)) 0%, transparent 66%),
+    radial-gradient(circle at var(--g1, 16% 22%), var(--warn-bg) 0%, transparent 64%),
+    radial-gradient(circle at var(--g2, 88% 84%), color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--warn-bg)) 0%, transparent 66%),
     var(--warn-bg);
   border-color: color-mix(in srgb, var(--daily-text) 52%, transparent);
   box-shadow: inset 3px 0 0 var(--daily-text);
@@ -2465,9 +2465,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.淡化:hover { opacity: .5; filter: none; }
 .全景房格.已核收 {
   background:
-    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--ok-bg) 92%, #ffffff) 0%, transparent 60%),
-    radial-gradient(circle at 88% 86%, color-mix(in srgb, var(--info-bg) 82%, var(--ok-bg)) 0%, transparent 64%),
-    radial-gradient(circle at 82% 16%, color-mix(in srgb, var(--ok-bg) 74%, var(--ok-text) 16%) 0%, transparent 56%),
+    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--ok-bg) 92%, #ffffff) 0%, transparent 62%),
+    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--info-bg) 82%, var(--ok-bg)) 0%, transparent 66%),
+    radial-gradient(circle at var(--g3, 82% 16%), color-mix(in srgb, var(--ok-bg) 74%, var(--ok-text) 16%) 0%, transparent 58%),
     var(--ok-bg);
   border-color: color-mix(in srgb, var(--ok-text) 24%, transparent);
   color: var(--ok-text);
@@ -2489,8 +2489,8 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .全景房格.日租脏房 {
   background:
-    radial-gradient(circle at 16% 22%, var(--warn-bg) 0%, transparent 64%),
-    radial-gradient(circle at 88% 84%, color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--warn-bg)) 0%, transparent 66%),
+    radial-gradient(circle at var(--g1, 16% 22%), var(--warn-bg) 0%, transparent 64%),
+    radial-gradient(circle at var(--g2, 88% 84%), color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--warn-bg)) 0%, transparent 66%),
     var(--warn-bg);
   border-color: color-mix(in srgb, var(--daily-text) 52%, transparent);
   box-shadow: inset 3px 0 0 var(--daily-text);
@@ -2499,9 +2499,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.欠费,
 .全景房格.未交 {
   background:
-    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--danger-bg) 90%, #ffffff) 0%, transparent 60%),
-    radial-gradient(circle at 88% 86%, color-mix(in srgb, var(--warn-bg) 80%, var(--danger-bg)) 0%, transparent 64%),
-    radial-gradient(circle at 80% 18%, color-mix(in srgb, var(--danger-bg) 80%, var(--danger-text) 14%) 0%, transparent 55%),
+    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--danger-bg) 90%, #ffffff) 0%, transparent 62%),
+    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--warn-bg) 80%, var(--danger-bg)) 0%, transparent 66%),
+    radial-gradient(circle at var(--g3, 80% 18%), color-mix(in srgb, var(--danger-bg) 80%, var(--danger-text) 14%) 0%, transparent 58%),
     var(--danger-bg);
   border-color: color-mix(in srgb, var(--danger-text) 26%, transparent);
   color: var(--danger-text);
@@ -2509,8 +2509,8 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.未抄,
 .全景房格.待发 {
   background:
-    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--info-bg) 90%, #ffffff) 0%, transparent 60%),
-    radial-gradient(circle at 88% 86%, color-mix(in srgb, var(--ok-bg) 68%, var(--info-bg)) 0%, transparent 64%),
+    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--info-bg) 90%, #ffffff) 0%, transparent 62%),
+    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--ok-bg) 68%, var(--info-bg)) 0%, transparent 66%),
     var(--info-bg);
   border-color: color-mix(in srgb, var(--info-text) 26%, transparent);
   color: var(--info-text);
@@ -2524,13 +2524,24 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .全景房格.日租在住 {
   background:
-    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--daily-bg)) 0%, transparent 60%),
-    radial-gradient(circle at 88% 86%, color-mix(in srgb, var(--daily-occupied-bg) 78%, var(--daily-occupied-text) 22%) 0%, transparent 64%),
-    radial-gradient(circle at 82% 18%, color-mix(in srgb, var(--info-bg) 32%, var(--daily-occupied-bg)) 0%, transparent 56%),
+    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--daily-bg)) 0%, transparent 62%),
+    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--daily-occupied-bg) 78%, var(--daily-occupied-text) 22%) 0%, transparent 66%),
+    radial-gradient(circle at var(--g3, 82% 18%), color-mix(in srgb, var(--info-bg) 32%, var(--daily-occupied-bg)) 0%, transparent 58%),
     var(--daily-occupied-bg);
   border-color: color-mix(in srgb, var(--daily-occupied-text) 30%, transparent);
   color: var(--daily-occupied-text);
 }
+
+/* 每张渐变房卡错落不同的色团分布（横向+纵向奇偶交错，告别千篇一律） */
+.全景房格:nth-child(6n+1), .房态卡:nth-child(6n+1) { --g1: 12% 18%; --g2: 88% 85%; --g3: 82% 14%; }
+.全景房格:nth-child(6n+2), .房态卡:nth-child(6n+2) { --g1: 86% 20%; --g2: 14% 84%; --g3: 24% 16%; }
+.全景房格:nth-child(6n+3), .房态卡:nth-child(6n+3) { --g1: 20% 82%; --g2: 84% 18%; --g3: 78% 86%; }
+.全景房格:nth-child(6n+4), .房态卡:nth-child(6n+4) { --g1: 80% 82%; --g2: 18% 20%; --g3: 16% 78%; }
+.全景房格:nth-child(6n+5), .房态卡:nth-child(6n+5) { --g1: 48% 14%; --g2: 88% 72%; --g3: 12% 76%; }
+.全景房格:nth-child(6n+6), .房态卡:nth-child(6n+6) { --g1: 52% 86%; --g2: 14% 28%; --g3: 88% 22%; }
+.全景楼层行:nth-child(even) .全景房格:nth-child(3n+1) { --g1: 76% 16%; --g2: 16% 80%; --g3: 86% 76%; }
+.全景楼层行:nth-child(even) .全景房格:nth-child(3n+2) { --g1: 16% 74%; --g2: 86% 26%; --g3: 45% 18%; }
+.全景楼层行:nth-child(even) .全景房格:nth-child(3n+3) { --g1: 84% 78%; --g2: 24% 16%; --g3: 14% 52%; }
 
 .待办组 + .待办组 { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 .待收汇总 { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
