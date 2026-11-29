@@ -1621,7 +1621,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .房态卡.空闲 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.38) 0 5px, color-mix(in srgb, var(--daily-occupied-bg) 42%, transparent) 5px 10px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.38) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 42%, transparent) 9px 18px),
     color-mix(in srgb, var(--info-bg) 55%, var(--surface));
   border-color: color-mix(in srgb, var(--info-text) 24%, transparent);
   color: var(--info-text);
@@ -2475,16 +2475,14 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.空置净,
 .全景房格.自住 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.34) 0 5px, rgba(0, 0, 0, 0.045) 5px 10px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.34) 0 9px, rgba(0, 0, 0, 0.045) 9px 18px),
     var(--bg-vacant);
   border-color: color-mix(in srgb, var(--text-vacant) 20%, transparent);
   color: var(--text-vacant);
 }
 .全景房格.空置脏 {
   background:
-    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--warn-bg) 90%, #ffffff) 0%, transparent 60%),
-    radial-gradient(circle at 88% 86%, color-mix(in srgb, var(--danger-bg) 58%, var(--warn-bg)) 0%, transparent 64%),
-    radial-gradient(circle at 80% 18%, color-mix(in srgb, var(--warn-bg) 80%, var(--warn-text) 14%) 0%, transparent 55%),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.34) 0 9px, color-mix(in srgb, var(--warn-text) 10%, transparent) 9px 18px),
     var(--warn-bg);
   border-color: color-mix(in srgb, var(--warn-text) 26%, transparent);
   color: var(--warn-text);
@@ -2519,7 +2517,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .全景房格.日租空闲 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.38) 0 5px, color-mix(in srgb, var(--daily-occupied-bg) 42%, transparent) 5px 10px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.38) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 42%, transparent) 9px 18px),
     color-mix(in srgb, var(--info-bg) 55%, var(--surface));
   border-color: color-mix(in srgb, var(--info-text) 24%, transparent);
   color: var(--info-text);
