@@ -3,6 +3,7 @@
 let 房态数据 = null;   // 最近一次 /api/roomstatus 的结果，弹窗里要用
 let 预订缓存 = { 今日: '', 列表: [] };
 let 日租趋势月 = '';
+let 日租记录日期 = ''; // 空表示默认看今日（d.今日）
 let 日租页视图 = '状态'; // '状态' | '预订'
 const 回看天数 = 3;
 let 时间线起点偏移 = -回看天数; // 默认从今天往前 3 天开始，完整看见已住与剩余
@@ -79,25 +80,60 @@ async function 渲染日租(容器) {
       ${d.房间.length ? `<div class="房态网格">${d.房间.map(房态卡).join('')}</div>`
         : '<p class="空">还没有日租房间。去「设置 → 高级设置 → 房源信息」把房间的房型切成「日租」。</p>'}
     </div>
-    <div class="卡片">
-      <div class="工具栏"><h2 style="margin:0;flex:1">今日入住记录（${中文日期(d.今日)}）　合计 ${金额HTML(概.今日收入)}</h2>
-        ${删除模式开关HTML()}
-      </div>
-      <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">按<b>营业日</b>统计：早上 6 点换日，${短日期(d.今日)} 6:00 到次日 5:59 记的都算这一天。房费 0 元的入住只占房、不入账，不会出现在这里。</p>
-      <div class="表格容器"><table>
-        <tr><th>房号</th><th>客人</th><th>晚数</th><th class="数字">金额</th>${启用删除 ? '<th class="操作列"></th>' : ''}</tr>
-        ${d.今日入住.map(x => `<tr>
-          <td><b>${转义(x.房号 || '—')}</b></td>
-          <td>${转义(x.客人 || '—')}</td>
-          <td>${x.入住天数} 晚</td>
-          <td class="数字">¥${数字(x.金额)}</td>
-          ${启用删除 ? `<td class="操作列">${行删钮HTML(`删除入住记录(${x.id},'${转义(x.房号 || '')}',${x.金额})`)}</td>` : ''}
-        </tr>`).join('')}
-        ${d.今日入住.length ? '' : `<tr><td colspan="${启用删除?5:4}" class="空">今天还没有入住记录</td></tr>`}
-      </table></div>
-    </div>`;
+    <div class="卡片" id="日租入住记录卡"></div>`;
+  const 记录月 = (日租记录日期 || d.今日).slice(0, 7);
+  const 月表 = (记录月 === 日租趋势月 && Array.isArray(月流水))
+    ? 月流水
+    : await api(`/api/daily?month=${记录月}`).catch(() => []);
+  渲染入住记录卡(日租记录日期 || d.今日, d.今日, 月表);
   渲染日租本月趋势(日租趋势月, d.今日, Array.isArray(月流水) ? 月流水 : []);
 }
+function 渲染入住记录卡(查询日, 今日, 月流水) {
+  const 卡 = document.getElementById('日租入住记录卡');
+  if (!卡) return;
+  const 列表 = (月流水 || []).filter(x => x.日期 === 查询日);
+  const 当日收入 = 列表.reduce((s, x) => s + (Number(x.金额) || 0), 0);
+  const 是今天 = 查询日 === 今日;
+  const 昨天 = 日租加天(今日, -1);
+  const 可删 = 启用删除 && (typeof 月份锁定 !== 'function' || !月份锁定(查询日));
+  卡.innerHTML = `
+    <div class="工具栏" style="flex-wrap:wrap;gap:10px">
+      <h2 style="margin:0">${是今天 ? '今日入住记录' : '入住记录'}</h2>
+      <div class="日期微调">
+        <button type="button" onclick="步进入住记录日(-1)" title="前一天">‹</button>
+        <span class="日期微调字"><span>${中文日期(查询日)}</span><input type="date" value="${查询日}" onchange="切入住记录日(this.value)"></span>
+        <button type="button" onclick="步进入住记录日(1)" title="后一天">›</button>
+      </div>
+      ${查询日 !== 昨天 ? `<button type="button" class="淡操作链" onclick="切入住记录日('${昨天}')">昨天</button>` : ''}
+      ${!是今天 ? `<button type="button" class="淡操作链" onclick="切入住记录日('${今日}')">回今天</button>` : ''}
+      <span style="color:var(--次文字);font-size:14px;flex:1">合计 ${金额HTML(当日收入)}</span>
+      ${删除模式开关HTML()}
+    </div>
+    <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">按<b>营业日</b>统计：早上 6 点换日，${短日期(查询日)} 6:00 到次日 5:59 记的都算这一天。房费 0 元的入住只占房、不入账，不会出现在这里。</p>
+    <div class="表格容器"><table>
+      <tr><th>房号</th><th>客人</th><th>晚数</th><th class="数字">金额</th>${可删 ? '<th class="操作列"></th>' : ''}</tr>
+      ${列表.map(x => `<tr>
+        <td><b>${转义(x.房号 || '—')}</b></td>
+        <td>${转义(x.客人 || '—')}</td>
+        <td>${x.入住天数} 晚</td>
+        <td class="数字">¥${数字(x.金额)}</td>
+        ${可删 ? `<td class="操作列">${行删钮HTML(`删除入住记录(${x.id},'${转义(x.房号 || '')}',${x.金额})`)}</td>` : ''}
+      </tr>`).join('')}
+      ${列表.length ? '' : `<tr><td colspan="${可删?5:4}" class="空">${是今天 ? '今天还没有入住记录' : `${短日期(查询日)} 没有入住记录`}</td></tr>`}
+    </table></div>`;
+}
+window.切入住记录日 = async function(目标日) {
+  if (!目标日) return;
+  const 今日 = (房态数据 && 房态数据.今日) || 营业日();
+  日租记录日期 = (目标日 === 今日) ? '' : 目标日;
+  const 月表 = await api(`/api/daily?month=${目标日.slice(0, 7)}`).catch(() => []);
+  渲染入住记录卡(目标日, 今日, Array.isArray(月表) ? 月表 : []);
+};
+window.步进入住记录日 = function(偏移) {
+  const 今日 = (房态数据 && 房态数据.今日) || 营业日();
+  const 当前 = 日租记录日期 || 今日;
+  切入住记录日(日租加天(当前, 偏移));
+};
 window.切日租视图 = function(视图) {
   日租页视图 = 视图;
   渲染();
