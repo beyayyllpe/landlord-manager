@@ -953,7 +953,18 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
 .汇总行 .应付 .金额词 { width: auto; font-weight: var(--fw-medium); color: var(--ink-2); }
 .汇总行 .应付 b.钱数 { width: auto; color: var(--ink); font-size: var(--fs-2xl); font-weight: var(--fw-semibold); }
 .汇总行 .已追缴 { color: var(--绿); font-weight: 600; }
-.账单备注 { margin-top: 10px; padding: 9px 14px; background: var(--surface-muted); border: 0; border-left: 3px solid var(--ink-3); border-radius: 8px; font-size: 13.5px; color: var(--ink-2); line-height: 1.55; }
+.账单备注 {
+  margin-top: 10px;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--warn-bg) 70%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warn-text) 20%, transparent);
+  border-left: 3px solid var(--warn-text);
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: var(--fw-medium);
+  color: var(--warn-text);
+  line-height: 1.55;
+}
 .账单日期 { color: var(--次文字); font-size: 14px; margin-left: auto; }
 
 /* 房间详情弹框 */

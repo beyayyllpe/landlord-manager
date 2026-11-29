@@ -34,9 +34,8 @@ function 硬账目卡片(在租列表) {
   const 房租比 = 总额 > 0 ? Math.round(房租 / 总额 * 1000) / 10 : 0;
   const 管理费比 = 总额 > 0 ? Math.round((100 - 房租比) * 10) / 10 : 0;
   return `<div class="卡片 利润总览卡">
-    <div class="利润总览头" style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <div class="利润总览头">
       <span>硬账目（${在租列表.length} 间在租）</span>
-      <span style="font-size:var(--fs-xs);font-weight:var(--fw-regular);color:var(--ink-3)">满月固定应收（房租 + 管理费，不含水电损耗）</span>
     </div>
     <div class="利润三栏">
       <div class="利润栏">
@@ -405,7 +404,7 @@ function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
     </section>
 
     <section class="房表节">
-      <div class="房表节头"><span class="条"></span><h2>租期</h2><span class="注">几号入住 = 每月几号交租</span></div>
+      <div class="房表节头"><span class="条"></span><h2>租期</h2></div>
       <div class="房表网">
         <div class="房表字段"><label>入住日</label><input id="f入住" type="date" value="${r.入住日 || ''}"></div>
         <div class="房表字段"><label>到期日</label><input id="f到期" type="date" value="${r.到期日 || ''}"></div>
