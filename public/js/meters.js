@@ -37,8 +37,8 @@ async function 渲染抄表(容器) {
       <h2>抄表记录（搜索）</h2>
       <div class="工具栏">
         <input id="抄表搜房号" placeholder="按房号搜索" style="width:140px">
-        <div class="日期微调"><button type="button" onclick="步进抄表月(-1)" title="上月">‹</button><span class="日期微调字"><span id="抄表搜日期字">全部月份</span><input type="month" id="抄表搜日期" data-allow-empty="1" onchange="同步抄表月字(this.value);抄表页=1;过滤抄表()"></span><button type="button" onclick="步进抄表月(1)" title="下月">›</button></div>
-        <button type="button" id="抄表清月钮" class="淡操作链" style="display:none" onclick="清空抄表月()">× 返回全部</button>
+        <div class="日期微调"><button type="button" onclick="步进抄表月(-1)" title="上月">‹</button><span class="日期微调字"><span id="抄表搜日期字">${月份 ? 中文年月(月份) : '全部月份'}</span><input type="month" id="抄表搜日期" value="${月份 || ''}" data-allow-empty="1" onchange="同步抄表月字(this.value);抄表页=1;过滤抄表()"></span><button type="button" onclick="步进抄表月(1)" title="下月">›</button></div>
+        <button type="button" id="抄表清月钮" class="淡操作链" style="${月份 ? '' : 'display:none'}" onclick="清空抄表月()">× 返回全部</button>
         <select id="抄表每页选" onchange="抄表每页=Number(this.value)||50;localStorage.setItem('抄表每页',String(抄表每页));抄表页=1;过滤抄表()" title="每页显示条数">
           ${[20, 50, 100, 500].map(n => `<option value="${n}" ${抄表每页===n?'selected':''}>${n} 条/页</option>`).join('')}
         </select>
