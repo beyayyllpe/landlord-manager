@@ -189,6 +189,7 @@ function 渲染汇总对比图() {
   });
 }
 let 账单月份筛选 = ''; let 账单盈亏筛选 = '全部'; let 账单排序字段 = ''; let 全部趋势模式 = '累计';
+let 账单页 = 1; let 账单每页 = 50;
 window.显示全部账单 = async function() {
   const el = document.getElementById('账单tab内容');
   if (!el) return;
@@ -216,12 +217,15 @@ window.显示全部账单 = async function() {
             <button type="button" onclick="步进全部账单月(1)" title="下月">›</button>
           </div>
           <button type="button" id="账单清月钮" class="淡操作链" style="${账单月份筛选 ? '' : 'display:none'}" onclick="设置全部账单月('')">× 返回全部</button>
-          <select id="账单盈亏筛" class="账单选框" onchange="账单盈亏筛选=this.value;渲染全部账单表()">
+          <select id="账单每页选" class="账单选框" onchange="账单每页=Number(this.value)||50;账单页=1;渲染全部账单表()" title="每页显示条数">
+            ${[20, 50, 100, 500].map(n => `<option value="${n}" ${账单每页===n?'selected':''}>${n} 条/页</option>`).join('')}
+          </select>
+          <select id="账单盈亏筛" class="账单选框" onchange="账单盈亏筛选=this.value;账单页=1;渲染全部账单表()">
             <option value="全部" ${账单盈亏筛选==='全部'?'selected':''}>全部</option>
             <option value="盈利" ${账单盈亏筛选==='盈利'?'selected':''}>盈利</option>
             <option value="亏本" ${账单盈亏筛选==='亏本'?'selected':''}>亏本</option>
           </select>
-          <select id="账单排序选" class="账单选框" onchange="账单排序字段=this.value;渲染全部账单表()">
+          <select id="账单排序选" class="账单选框" onchange="账单排序字段=this.value;账单页=1;渲染全部账单表()">
             <option value="" ${账单排序字段===''?'selected':''}>默认排序</option>
             <option value="净利润" ${账单排序字段==='净利润'?'selected':''}>按净利润</option>
             <option value="日租" ${账单排序字段==='日租'?'selected':''}>按日租</option>
@@ -231,11 +235,13 @@ window.显示全部账单 = async function() {
         </div>
       </div>
       <div id="全部账单表区"></div>
+      <div id="全部账单分页" class="抄表分页"></div>
     </div>`;
   渲染全部账单表();
 };
 window.设置全部账单月 = function(v) {
   账单月份筛选 = v || '';
+  账单页 = 1;
   const inp = document.getElementById('账单月份搜');
   const z = document.getElementById('账单月份搜字');
   const q = document.getElementById('账单清月钮');
@@ -248,6 +254,10 @@ window.步进全部账单月 = function(差) {
   const 基 = 账单月份筛选 || (全局.settings && 全局.settings.当前月份) || 今天().slice(0, 7);
   设置全部账单月(typeof 加月 === 'function' ? 加月(基, 差) : 基);
 };
+window.切全部账单页 = function(目标) {
+  账单页 = Math.max(1, Number(目标) || 1);
+  渲染全部账单表();
+};
 window.渲染全部账单表 = function() {
   const 数据 = window.全部账单数据 || [];
   let 列表 = 数据;
@@ -258,13 +268,30 @@ window.渲染全部账单表 = function() {
     const 字段 = { '净利润': '净利润', '日租': '日租总收', '月租': '月租总收', '支出': '支出' }[账单排序字段];
     列表 = [...列表].sort((a, b) => (b[字段] || 0) - (a[字段] || 0));
   }
+  const 总数 = 列表.length;
+  const 总页 = Math.max(1, Math.ceil(总数 / 账单每页));
+  if (账单页 > 总页) 账单页 = 总页;
+  const 页列表 = 列表.slice((账单页 - 1) * 账单每页, 账单页 * 账单每页);
   const 表区 = document.getElementById('全部账单表区');
   if (表区) {
     表区.innerHTML = `<div class="表格容器"><table class="斑马">
       <tr><th>月份</th><th class="数字">月租总收</th><th class="数字">日租总收</th><th class="数字">支出</th><th class="数字">工资</th><th class="数字">利润</th><th class="数字">房租支出</th><th class="数字">净利润</th></tr>
-      ${列表.map(r => `<tr><td><b>${r.月份}</b></td><td class="数字">¥${数字(r.月租总收)}</td><td class="数字">¥${数字(r.日租总收)}</td><td class="数字">¥${数字(r.支出)}</td><td class="数字">¥${数字(r.工资)}</td><td class="数字">¥${数字(r.利润)}</td><td class="数字">¥${数字(r.房租支出)}</td><td class="数字">¥${数字(r.净利润)}</td></tr>`).join('')}
-      ${列表.length?'':'<tr><td colspan="8" class="空">无匹配数据</td></tr>'}
+      ${页列表.map(r => `<tr><td><b>${r.月份}</b></td><td class="数字">¥${数字(r.月租总收)}</td><td class="数字">¥${数字(r.日租总收)}</td><td class="数字">¥${数字(r.支出)}</td><td class="数字">¥${数字(r.工资)}</td><td class="数字">¥${数字(r.利润)}</td><td class="数字">¥${数字(r.房租支出)}</td><td class="数字">¥${数字(r.净利润)}</td></tr>`).join('')}
+      ${页列表.length?'':'<tr><td colspan="8" class="空">无匹配数据</td></tr>'}
     </table></div>`;
+  }
+  const 分页区 = document.getElementById('全部账单分页');
+  if (分页区) {
+    if (总页 <= 1) {
+      分页区.innerHTML = '';
+    } else {
+      分页区.innerHTML = `
+        <span class="抄表分页信息">共 ${总数} 条 · 第 ${账单页} / ${总页} 页</span>
+        <div class="抄表分页钮组">
+          <button type="button" class="btn 次 小" ${账单页<=1?'disabled':''} onclick="切全部账单页(${账单页-1})">上一页</button>
+          <button type="button" class="btn 次 小" ${账单页>=总页?'disabled':''} onclick="切全部账单页(${账单页+1})">下一页</button>
+        </div>`;
+    }
   }
   const 透视区 = document.getElementById('全部账单透视区');
   if (透视区) {

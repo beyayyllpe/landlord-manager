@@ -30,13 +30,36 @@ async function 渲染房间(容器) {
 function 硬账目卡片(在租列表) {
   const 合计 = (键) => 在租列表.reduce((和, r) => 和 + (Number(r[键]) || 0), 0);
   const 房租 = 合计('月租金'), 管理费 = 合计('管理费');
-  return `<div class="卡片">
-    <h2>硬账目（${在租列表.length} 间在租）</h2>
-    <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">当前在租房间的<b>房租 + 管理费</b>应收总额，即满月满租的固定月收入。不含水电、损耗、补缴，也与实际收没收无关。</p>
-    <div class="汇总网格">
-      <div class="汇总项"><div class="标签">房租合计</div><div class="数值">¥${数字(房租)}</div></div>
-      <div class="汇总项"><div class="标签">管理费合计</div><div class="数值">¥${数字(管理费)}</div></div>
-      <div class="汇总项 收入"><div class="标签">硬账目合计</div><div class="数值">¥${数字(房租 + 管理费)}</div></div>
+  const 总额 = 房租 + 管理费;
+  const 房租比 = 总额 > 0 ? Math.round(房租 / 总额 * 1000) / 10 : 0;
+  const 管理费比 = 总额 > 0 ? Math.round((100 - 房租比) * 10) / 10 : 0;
+  return `<div class="卡片 利润总览卡">
+    <div class="利润总览头" style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <span>硬账目（${在租列表.length} 间在租）</span>
+      <span style="font-size:var(--fs-xs);font-weight:var(--fw-regular);color:var(--ink-3)">满月固定应收（房租 + 管理费，不含水电损耗）</span>
+    </div>
+    <div class="利润三栏">
+      <div class="利润栏">
+        <div class="利润栏标">硬账目合计</div>
+        <div class="利润主数"><span class="币">¥</span><b>${千分位(总额)}</b></div>
+        <div class="利润占比字">均摊 ¥${在租列表.length ? 千分位(总额 / 在租列表.length) : 0} / 间</div>
+      </div>
+      <div class="利润栏">
+        <div class="利润栏标"><i class="深"></i>房租合计</div>
+        <div class="利润副数"><span class="币">¥</span><b>${千分位(房租)}</b></div>
+      </div>
+      <div class="利润栏">
+        <div class="利润栏标"><i class="浅"></i>管理费合计</div>
+        <div class="利润副数"><span class="币">¥</span><b>${千分位(管理费)}</b></div>
+      </div>
+    </div>
+    <div class="通栏比例条">
+      <span class="主段" style="width:${房租比}%"></span>
+      <span class="副段" style="width:${管理费比}%"></span>
+    </div>
+    <div class="通栏图例">
+      <span class="项" style="width:${Math.max(18, Math.min(82, 房租比))}%"><i class="深"></i>房租 ${房租比.toFixed(1)}%</span>
+      <span class="项"><i class="浅"></i>管理费 ${管理费比.toFixed(1)}%</span>
     </div>
   </div>`;
 }

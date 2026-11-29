@@ -1341,12 +1341,14 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .日租顶栏 { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
 .日租副标 { font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
 .日租顶右 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.分段胶囊 { display: inline-flex; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 11px; }
+.日租顶右 .btn { border-radius: 999px; height: 36px; padding: 0 16px; }
+.分段胶囊 { display: inline-flex; gap: 2px; padding: 3px; background: rgba(255, 255, 255, .65); border: 1px solid var(--border); border-radius: 999px; }
 .分段胶囊 button {
   font: inherit; font-size: 13px; font-weight: var(--fw-medium); color: var(--ink-3);
-  padding: 6px 14px; border: 0; background: transparent; border-radius: 8px; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 14px; border: 0; background: transparent; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; transition: background .14s, color .14s;
 }
+.分段胶囊 button:hover:not([aria-selected="true"]) { color: var(--ink); background: rgba(0, 0, 0, .04); }
 .分段胶囊 button[aria-selected="true"] { background: var(--accent); color: var(--accent-fg); font-weight: var(--fw-semibold); }
 .分段胶囊 .胶囊数 {
   font-size: 11px; padding: 0 6px; border-radius: 999px;
