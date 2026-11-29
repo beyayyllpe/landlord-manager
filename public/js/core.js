@@ -583,23 +583,80 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   };
 
   document.addEventListener('mousedown', e => {
-    const inp = e.target && e.target.closest ? e.target.closest('input[type="month"], input[type="date"]') : null;
-    if (inp) e.preventDefault();
+    const inp = e.target && e.target.closest ? e.target.closest('input[type="month"], input[type="date"], select:not([multiple])') : null;
+    if (inp && !inp.disabled) e.preventDefault();
   }, true);
 
+  let 当前选框浮层 = null;
+  let 当前选框目标 = null;
+  const 关选框浮层 = () => {
+    if (当前选框浮层) { 当前选框浮层.remove(); 当前选框浮层 = null; }
+    当前选框目标 = null;
+  };
+  const 开选框浮层 = (sel) => {
+    if (当前选框目标 === sel && 当前选框浮层) { 关选框浮层(); return; }
+    关日历浮层();
+    关选框浮层();
+    当前选框目标 = sel;
+    const pop = document.createElement('div');
+    pop.className = '选框浮层';
+    pop.onclick = ev => ev.stopPropagation();
+    const opts = Array.from(sel.options || []);
+    pop.innerHTML = opts.map((o, idx) => {
+      const 选中 = o.selected ? ' 选中' : '';
+      return `<button type="button" class="选框项${选中}" data-idx="${idx}" ${o.disabled ? 'disabled' : ''}><span>${转义(o.textContent)}</span>${o.selected ? '<span style="font-size:12px">✓</span>' : ''}</button>`;
+    }).join('');
+    pop.querySelectorAll('.选框项').forEach(btn => {
+      btn.onclick = ev => {
+        ev.stopPropagation();
+        const opt = opts[Number(btn.getAttribute('data-idx'))];
+        if (!opt || opt.disabled) return;
+        sel.value = opt.value;
+        sel.dispatchEvent(new Event('input', { bubbles: true }));
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        关选框浮层();
+      };
+    });
+    document.body.appendChild(pop);
+    当前选框浮层 = pop;
+    const r = sel.getBoundingClientRect();
+    pop.style.minWidth = Math.max(120, Math.round(r.width)) + 'px';
+    const pw = pop.offsetWidth || 140;
+    const ph = pop.offsetHeight || 200;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = Math.min(Math.max(8, r.left), vw - pw - 8);
+    let top = r.bottom + 6;
+    if (top + ph > vh - 8 && r.top - ph - 6 >= 8) top = r.top - ph - 6;
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  };
+
   document.addEventListener('click', e => {
+    const sel = e.target && e.target.closest ? e.target.closest('select:not([multiple])') : null;
+    if (sel && !sel.disabled) {
+      e.preventDefault();
+      e.stopPropagation();
+      开选框浮层(sel);
+      return;
+    }
     const inp = e.target && e.target.closest ? e.target.closest('input[type="month"], input[type="date"]') : null;
     if (inp) {
       e.preventDefault();
       e.stopPropagation();
+      关选框浮层();
       开日历浮层(inp);
       return;
     }
     if (当前浮层 && !当前浮层.contains(e.target)) 关日历浮层();
+    if (当前选框浮层 && !当前选框浮层.contains(e.target)) 关选框浮层();
   }, true);
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && 当前浮层) 关日历浮层();
+    if (e.key === 'Escape') {
+      if (当前浮层) 关日历浮层();
+      if (当前选框浮层) 关选框浮层();
+    }
   });
 }
 
