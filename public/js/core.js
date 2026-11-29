@@ -463,11 +463,29 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     当前目标 = null;
   };
 
+  const 保持滚动 = (fn) => {
+    const y = typeof window !== 'undefined' ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
+    const 内容 = document.getElementById('内容');
+    if (内容 && y > 0) 内容.style.minHeight = 内容.offsetHeight + 'px';
+    try { fn(); } finally {
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          if (内容) 内容.style.minHeight = '';
+          if (y > 0 && typeof window.scrollTo === 'function') window.scrollTo(0, y);
+        });
+      } else {
+        if (内容) 内容.style.minHeight = '';
+      }
+    }
+  };
+
   const 触发输入变更 = (inp, 新值) => {
-    inp.value = 新值;
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-    inp.dispatchEvent(new Event('change', { bubbles: true }));
     关日历浮层();
+    保持滚动(() => {
+      inp.value = 新值;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    });
   };
 
   const 定位浮层 = (pop, anchor) => {
@@ -620,10 +638,12 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
         ev.stopPropagation();
         const opt = opts[Number(btn.getAttribute('data-idx'))];
         if (!opt || opt.disabled) return;
-        sel.value = opt.value;
-        sel.dispatchEvent(new Event('input', { bubbles: true }));
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
         关选框浮层();
+        保持滚动(() => {
+          sel.value = opt.value;
+          sel.dispatchEvent(new Event('input', { bubbles: true }));
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        });
       };
     });
     document.body.appendChild(pop);
