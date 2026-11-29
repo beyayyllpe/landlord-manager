@@ -40,16 +40,16 @@ function 硬账目卡片(在租列表) {
     <div class="利润三栏">
       <div class="利润栏">
         <div class="利润栏标">硬账目合计</div>
-        <div class="利润主数"><span class="币">¥</span><b>${千分位(总额)}</b></div>
-        <div class="利润占比字">均摊 ¥${在租列表.length ? 千分位(总额 / 在租列表.length) : 0} / 间</div>
+        <div class="利润主数"><span class="币">¥</span><b>${数字(总额)}</b></div>
+        <div class="利润占比字">均摊 ¥${在租列表.length ? 数字(总额 / 在租列表.length) : 0} / 间</div>
       </div>
       <div class="利润栏">
         <div class="利润栏标"><i class="深"></i>房租合计</div>
-        <div class="利润副数"><span class="币">¥</span><b>${千分位(房租)}</b></div>
+        <div class="利润副数"><span class="币">¥</span><b>${数字(房租)}</b></div>
       </div>
       <div class="利润栏">
         <div class="利润栏标"><i class="浅"></i>管理费合计</div>
-        <div class="利润副数"><span class="币">¥</span><b>${千分位(管理费)}</b></div>
+        <div class="利润副数"><span class="币">¥</span><b>${数字(管理费)}</b></div>
       </div>
     </div>
     <div class="通栏比例条">

@@ -675,10 +675,11 @@ async function main() {
         { 房号: '201', 月租金: 1500, 管理费: 80 },
         { 房号: '202', 月租金: 2200, 管理费: 120 },
       ]);
-      assert.ok(html.includes('2 间在租'));
-      assert.ok(html.includes('¥3700'));
-      assert.ok(html.includes('¥200'));
-      assert.ok(html.includes('¥3900'));
+      const text = html.replace(/<[^>]+>/g, '');
+      assert.ok(text.includes('2 间在租'));
+      assert.ok(text.includes('¥3700'));
+      assert.ok(text.includes('¥200'));
+      assert.ok(text.includes('¥3900'));
     });
 
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);

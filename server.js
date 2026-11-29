@@ -1171,9 +1171,15 @@ app.post('/api/settings', (req, res) => {
       delete 补丁.外观;
     }
   }
+  const 敏感或复合 = new Set(['TurnstileSecretKey', 'TurnstileSiteKey', '工资分段', '外观']);
   const 变更项 = Object.keys(补丁).map(k => k === 'TurnstileSecretKey' ? 'TurnstileSecretKey(已更新)' : k);
+  const 变更明细 = Object.keys(补丁).map(k => {
+    if (敏感或复合.has(k)) return `${k}: 已更新`;
+    const 旧 = data.settings[k]; const 新 = 补丁[k];
+    return String(旧 ?? '') !== String(新 ?? '') ? `${k}: ${旧 ?? '空'} → ${新 ?? '空'}` : `${k}: ${新 ?? '空'}`;
+  });
   Object.assign(data.settings, 补丁);
-  记操作日志(data, 当前操作人(), '修改系统设置', 变更项.join('、'), '');
+  记操作日志(data, 当前操作人(), '修改系统设置', 变更项.join('、'), 变更明细.join('；'));
   写数据(data);
   res.json(脱敏设置(data.settings, data));
 });
@@ -1313,6 +1319,7 @@ app.put('/api/rooms/:id', (req, res) => {
   let 附件新增;
   try { 附件新增 = 认领附件(req.body.附件); } catch (e) { return res.status(400).json({ 错误: e.message }); }
   delete req.body.附件;
+  const 原房 = { ...data.rooms[i] };
   data.rooms[i] = { ...data.rooms[i], ...req.body, id: data.rooms[i].id };
   delete data.rooms[i].档案id;   // 同上：不存进房间档案
   // 编辑时填了预缴金 = 追加一笔预缴（不是覆盖）。月份取表单里的「哪个月交的」，没填才用当前月份。
@@ -1329,7 +1336,12 @@ app.put('/api/rooms/:id', (req, res) => {
   // 编辑保存时统一按最新规则（房号_类型_姓名[_序号].扩展名）同步重命名，改姓名或清理旧命名都能自动对齐
   const 已有名称 = new Set();
   for (const a of data.rooms[i].附件) a.名称 = 附件库.生成附件规范名(data.rooms[i], a, 已有名称);
-  记操作日志(data, 当前操作人(), '修改房间档案', `${data.rooms[i].房号} (${data.rooms[i].租客姓名 || '—'})`, '');
+  const 变更字段 = ['租客姓名', '电话', '身份证', '月租金', '管理费', '押金', '房卡押金', '水费单价', '电费单价', '入住日', '到期日', '备注']
+    .filter(k => String(原房[k] ?? '') !== String(data.rooms[i][k] ?? ''))
+    .map(k => `${k}: ${原房[k] ?? '空'} → ${data.rooms[i][k] ?? '空'}`);
+  if (附件新增.length) 变更字段.push(`新增附件 ${附件新增.length} 条`);
+  if ((Number(req.body.预缴金) || 0) > 0 || (Number(req.body.管理费预缴金) || 0) > 0) 变更字段.push(`追加预缴 房租¥${Number(req.body.预缴金) || 0}/管理费¥${Number(req.body.管理费预缴金) || 0}`);
+  记操作日志(data, 当前操作人(), '修改房间档案', `${data.rooms[i].房号} (${data.rooms[i].租客姓名 || '—'})`, 变更字段.join('；') || '无字段变化');
   写数据(data);
   记客人(data.rooms[i].租客姓名, data.rooms[i].身份证, data.rooms[i].电话, '', 档案id);   // 编辑时补填的也存档
   res.json(data.rooms[i]);
@@ -1359,8 +1371,10 @@ app.post('/api/houses', (req, res) => {
 app.put('/api/houses/:id', (req, res) => {
   const data = 读数据(); const i = data.房源.findIndex(h => h.id == req.params.id);
   if (i < 0) return res.status(404).json({ 错误: '房源不存在' });
+  const 旧房型 = data.房源[i].房型 || '月租';
   data.房源[i] = { ...data.房源[i], ...req.body, id: data.房源[i].id };
-  记操作日志(data, 当前操作人(), '修改房源', data.房源[i].房号, `房型:${data.房源[i].房型 || '月租'}`);
+  const 新房型 = data.房源[i].房型 || '月租';
+  记操作日志(data, 当前操作人(), '修改房源', data.房源[i].房号, 旧房型 !== 新房型 ? `房型: ${旧房型} → ${新房型}` : `房型:${新房型}`);
   写数据(data); res.json(data.房源[i]);
 });
 app.delete('/api/houses/:id', (req, res) => {
@@ -2290,6 +2304,7 @@ app.post('/api/roomstatus/extend', (req, res) => {
   const 天数 = 钟点 ? 1 : Math.max(1, Number(req.body.天数) || 1);
   const 金额 = 读金额(req.body.金额);
   if (金额 === null) return res.status(400).json({ 错误: '请填写房费金额' });
+  const 旧天数 = 态.天数 || 1; const 旧金额 = 态.金额 || 0;
   态.天数 = 天数; 态.金额 = 金额;
   // 钟点房改时长：从「入住时刻」重算到点时间（不是从现在起算，否则每改一次就白送一段）
   if (钟点 && req.body.时长小时 != null) {
@@ -2324,7 +2339,7 @@ app.post('/api/roomstatus/extend', (req, res) => {
     账单 = null; 态.日租id = null;
     提示 = '房费改成 0，已撤掉那条日租账单';
   }
-  记操作日志(data, 当前操作人(), '日租续住/改价', `${态.房号} (${态.客人 || '—'})`, `${天数}天 ¥${金额}`);
+  记操作日志(data, 当前操作人(), '日租续住/改价', `${态.房号} (${态.客人 || '—'})`, `${旧天数}天 ¥${旧金额} → ${天数}天 ¥${金额}`);
   写数据(data);
   res.json({ ok: true, 房态: 态, 账单, 提示 });
 });
@@ -2334,7 +2349,7 @@ app.post('/api/roomstatus/checkout', (req, res) => {
   const 态 = 取房态(data, String(req.body.房号 || '').trim());
   if (!态 || 态.状态 !== '在住') return res.status(400).json({ 错误: '该房间当前没有在住客人' });
   态.状态 = '脏房'; 态.退房时间 = new Date().toISOString();
-  记操作日志(data, 当前操作人(), '日租退房', `${态.房号} (${态.客人 || '—'})`, '已转脏房');
+  记操作日志(data, 当前操作人(), '日租退房', `${态.房号} (${态.客人 || '—'})`, '状态: 在住 → 脏房');
   写数据(data);
   res.json({ ok: true, 房态: 态 });
 });
@@ -2453,10 +2468,11 @@ app.put('/api/bookings/:id', (req, res) => {
     const 冲突 = 预订冲突检查(data, { 房号: 记录.房号, 入住日: 记录.入住日, 离店日: 记录.离店日, 排除id: id });
     if (冲突) return res.status(400).json({ 错误: 冲突 });
   }
+  const 旧状态 = 记录.状态;
   if (目标状态) 记录.状态 = 目标状态;
   if (req.body.备注 !== undefined) 记录.备注 = String(req.body.备注 || '').trim();
   if (req.body.定金 !== undefined) 记录.定金 = 舍入(Math.max(0, Number(req.body.定金) || 0));
-  记操作日志(data, 当前操作人(), '更新日租预订', `${记录.房号} (${记录.客户})`, 目标状态 ? `状态→${目标状态}` : '修改预订信息');
+  记操作日志(data, 当前操作人(), '更新日租预订', `${记录.房号} (${记录.客户})`, 目标状态 ? `状态: ${旧状态} → ${目标状态}` : '修改预订备注/定金');
   写数据(data);
   res.json({ ok: true, 记录 });
 });
