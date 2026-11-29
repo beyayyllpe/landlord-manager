@@ -1,5 +1,5 @@
 // ============ 总览（左侧楼层房态工作台 + 右侧总收支与备忘录） ============
-let 总览筛选集 = new Set();
+let 总览筛选集 = new Set(读状态('总览筛选集', []));
 let 总览待办缓存 = { 房源列表: [], 账单Map: new Map(), 日租Map: new Map(), 空置Map: new Map() };
 
 function 房号归层(房号) {
@@ -296,6 +296,7 @@ window.切换总览筛选 = function(筛选) {
   } else {
     总览筛选集.add(筛选);
   }
+  写状态('总览筛选集', [...总览筛选集]);
   const 区 = document.getElementById('总览工作台容器');
   if (区) 区.innerHTML = 渲染楼层工作台HTML(总览待办缓存.房源列表);
 };

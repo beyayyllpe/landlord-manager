@@ -291,6 +291,12 @@ window.切换折叠 = function(键) {
 let 全局 = { settings: { 当前月份: '' } };
 let 当前页 = '总览';
 let 启用删除 = false; // 删除模式开关：开启后各页面的删除/撤销按钮才显示
+function 读状态(键, 默认) {
+  try { const v = sessionStorage.getItem('ui_' + 键); return v === null ? 默认 : JSON.parse(v); } catch (e) { return 默认; }
+}
+function 写状态(键, 值) {
+  try { sessionStorage.setItem('ui_' + 键, JSON.stringify(值)); } catch (e) {}
+}
 window.切换删除模式 = function() { 启用删除 = !启用删除; 渲染(); };
 function 删除模式开关HTML() {
   return `<button type="button" class="删模胶囊${启用删除 ? ' 开' : ''}" onclick="切换删除模式()" title="${启用删除 ? '点击退出删除模式' : '开启后可删除记录'}"><span class="删模点"></span><span>删除模式</span></button>`;

@@ -1,12 +1,12 @@
 // ============ 设置（左侧目录树 + 右侧详情） ============
 let 设置节点 = '主题';   // 当前选中的目录项，本次会话内保留（刷新页面回到主题模式）
 let 高级设置页签 = '账单与月份';
-let 安全设置页签 = 'pwd';
-let 关于页签 = 'backup';
-let 日志筛选 = '全部';
-let 日志搜索 = '';
-let 日志每页 = 50;
-let 日志页码 = 1;
+let 安全设置页签 = 读状态('安全设置页签', 'pwd');
+let 关于页签 = 读状态('关于页签', 'backup');
+let 日志筛选 = 读状态('日志筛选', '全部');
+let 日志搜索 = 读状态('日志搜索', '');
+let 日志每页 = Number(localStorage.getItem('日志每页')) || 50;
+let 日志页码 = 读状态('日志页码', 1);
 const 日志展开集 = new Set();
 let 日志原始缓存 = { 操作日志: [], 系统错误日志: [], 用户名: '管理员' };
 let 主题 = localStorage.getItem('主题') || '跟随系统';   // 明亮 / 暗黑 / 跟随系统（每台设备各自记）
@@ -1352,12 +1352,14 @@ function 清理TS密钥定时() {
 }
 function 切安全页签(键) {
   安全设置页签 = 键;
+  写状态('安全设置页签', 键);
   document.querySelectorAll('[data-安全面板]').forEach(el => { el.hidden = el.dataset.安全面板 !== 键; });
   document.querySelectorAll('[data-安全页签]').forEach(el => el.classList.toggle('激活', el.dataset.安全页签 === 键));
 }
 
 function 切关于页签(键) {
   关于页签 = 键;
+  写状态('关于页签', 键);
   document.querySelectorAll('[data-关于面板]').forEach(el => { el.hidden = el.dataset.关于面板 !== 键; });
   document.querySelectorAll('[data-关于页签]').forEach(el => el.classList.toggle('激活', el.dataset.关于页签 === 键));
 }
@@ -1618,12 +1620,14 @@ function 过滤后日志(all) {
     return [e.action, e.target, e.summary, e.t, ...(e.chips || []), ...Object.values(e.detail || {}), e.raw].join(' ').toLowerCase().includes(q);
   });
 }
-window.切日志筛选 = function(类) { 日志筛选 = 类; 日志页码 = 1; 重绘日志视图(); };
-window.搜日志 = function(val) { 日志搜索 = val || ''; 日志页码 = 1; 重绘日志视图(); };
+window.切日志筛选 = function(类) { 日志筛选 = 类; 日志页码 = 1; 写状态('日志筛选', 日志筛选); 写状态('日志页码', 日志页码); 重绘日志视图(); };
+window.搜日志 = function(val) { 日志搜索 = val || ''; 日志页码 = 1; 写状态('日志搜索', 日志搜索); 写状态('日志页码', 日志页码); 重绘日志视图(); };
 window.改日志每页 = function(sz) {
   const firstIdx = (日志页码 - 1) * 日志每页;
   日志每页 = Number(sz) || 50;
+  localStorage.setItem('日志每页', String(日志每页));
   日志页码 = Math.floor(firstIdx / 日志每页) + 1;
+  写状态('日志页码', 日志页码);
   重绘日志视图();
 };
 window.跳日志页 = function(p) {

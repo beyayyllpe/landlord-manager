@@ -1,8 +1,11 @@
 // ============ 水电抄表 ============
-let 抄表页 = 1;
+let 抄表页 = 读状态('抄表页', 1);
 let 抄表每页 = Number(localStorage.getItem('抄表每页')) || 50;
+let 抄表月筛选 = 读状态('抄表月筛选', null); // null=首次默认当月; ''=全部月份
+let 抄表房号筛选 = 读状态('抄表房号筛选', '');
 async function 渲染抄表(容器) {
   const 月份 = 全局.settings.当前月份;
+  const 初始月 = 抄表月筛选 === null ? (月份 || '') : 抄表月筛选;
   const [所有抄表, 未抄, rooms] = await Promise.all([api('/api/meters'), api(`/api/meters/missing?month=${月份}`), api('/api/rooms')]);
   // 未抄表只显示「未来两天要抄」+「今天及之前已到期未抄」，按交租日升序（无交租日排最后）
   const 今天 = new Date();
@@ -36,9 +39,9 @@ async function 渲染抄表(容器) {
     <div class="卡片">
       <h2>抄表记录（搜索）</h2>
       <div class="工具栏">
-        <input id="抄表搜房号" placeholder="按房号搜索" style="width:140px">
-        <div class="日期微调"><button type="button" onclick="步进抄表月(-1)" title="上月">‹</button><span class="日期微调字"><span id="抄表搜日期字">${月份 ? 中文年月(月份) : '全部月份'}</span><input type="month" id="抄表搜日期" value="${月份 || ''}" data-allow-empty="1" onchange="同步抄表月字(this.value);抄表页=1;过滤抄表()"></span><button type="button" onclick="步进抄表月(1)" title="下月">›</button></div>
-        <button type="button" id="抄表清月钮" class="淡操作链" style="${月份 ? '' : 'display:none'}" onclick="清空抄表月()">× 返回全部</button>
+        <input id="抄表搜房号" placeholder="按房号搜索" value="${转义(抄表房号筛选)}" style="width:140px">
+        <div class="日期微调"><button type="button" onclick="步进抄表月(-1)" title="上月">‹</button><span class="日期微调字"><span id="抄表搜日期字">${初始月 ? 中文年月(初始月) : '全部月份'}</span><input type="month" id="抄表搜日期" value="${初始月}" data-allow-empty="1" onchange="同步抄表月字(this.value);抄表页=1;过滤抄表()"></span><button type="button" onclick="步进抄表月(1)" title="下月">›</button></div>
+        <button type="button" id="抄表清月钮" class="淡操作链" style="${初始月 ? '' : 'display:none'}" onclick="清空抄表月()">× 返回全部</button>
         <select id="抄表每页选" onchange="抄表每页=Number(this.value)||50;localStorage.setItem('抄表每页',String(抄表每页));抄表页=1;过滤抄表()" title="每页显示条数">
           ${[20, 50, 100, 500].map(n => `<option value="${n}" ${抄表每页===n?'selected':''}>${n} 条/页</option>`).join('')}
         </select>
@@ -88,6 +91,11 @@ window.切抄表页 = function(目标) {
 window.过滤抄表 = function() {
   const 房号词 = (document.getElementById('抄表搜房号')?.value || '').trim().toLowerCase();
   const 日期词 = (document.getElementById('抄表搜日期')?.value || '').trim();
+  抄表房号筛选 = document.getElementById('抄表搜房号')?.value || '';
+  抄表月筛选 = 日期词;
+  写状态('抄表房号筛选', 抄表房号筛选);
+  写状态('抄表月筛选', 抄表月筛选);
+  写状态('抄表页', 抄表页);
   const 数据 = window.所有抄表数据 || [];
   const 底度 = window.房间底度 || {};
   // 计算每房每条记录的「上月底度」：同房按日期排序后，上月底度 = 前一条读数（无前条则用房间底度）

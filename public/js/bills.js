@@ -1,11 +1,12 @@
 // ============ 租客账单 ============
-let 账单日期 = 今天(); let 账单搜索房号 = ''; let 账单搜索范围 = '本月'; let 账单指定月 = '';
+let 账单日期 = 读状态('账单日期', 今天()); let 账单搜索房号 = 读状态('账单搜索房号', ''); let 账单搜索范围 = 读状态('账单搜索范围', '本月'); let 账单指定月 = 读状态('账单指定月', '');
 function 加日(日期, 偏移) {
   const [y, m, d] = String(日期).split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + 偏移));
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
 }
 async function 渲染租客账单(容器) {
+  写状态('账单日期', 账单日期); 写状态('账单搜索房号', 账单搜索房号); 写状态('账单搜索范围', 账单搜索范围); 写状态('账单指定月', 账单指定月);
   const 全部 = 账单搜索范围 === '全部';
   const 查询月 = 账单搜索范围 === '指定' ? (账单指定月 || 全局.settings.当前月份) : 全局.settings.当前月份;
   const 非今天 = 账单日期 !== 今天();
@@ -26,7 +27,7 @@ async function 渲染租客账单(容器) {
         </div>
         <div class="账单筛选右">
           <div class="搜房盒">
-            <input id="账单搜房号" placeholder="搜房号（跨日直达）" value="${转义(账单搜索房号)}" oninput="clearTimeout(window._搜防抖);window._搜防抖=setTimeout(()=>{账单搜索房号=this.value;加载租客账单列表();更新搜房UI();},220)">
+            <input id="账单搜房号" placeholder="搜房号（跨日直达）" value="${转义(账单搜索房号)}" oninput="clearTimeout(window._搜防抖);window._搜防抖=setTimeout(()=>{账单搜索房号=this.value;写状态('账单搜索房号',账单搜索房号);加载租客账单列表();更新搜房UI();},220)">
             <button type="button" id="搜房清除钮" class="搜房清" style="${账单搜索房号?'':'display:none'}" onclick="账单搜索房号='';渲染()" title="清空">×</button>
           </div>
         </div>

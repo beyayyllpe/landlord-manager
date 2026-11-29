@@ -1,10 +1,11 @@
 // ============ 退房 ============
+let 退房搜索词 = 读状态('退房搜索词', '');
 async function 渲染退房(容器) {
   const list = await api('/api/checkouts');
   容器.innerHTML = `
     <div class="卡片">
       <h2>退房记录</h2>
-      <div class="工具栏"><input id="退房搜房号" placeholder="按房号或姓名搜索" style="width:170px"><span id="退房计数" style="color:var(--次文字);font-size:13px"></span></div>
+      <div class="工具栏"><input id="退房搜房号" placeholder="按房号或姓名搜索" value="${转义(退房搜索词)}" style="width:170px"><span id="退房计数" style="color:var(--次文字);font-size:13px"></span></div>
       <div class="表格容器"><table id="退房记录表" style="table-layout:fixed">
         <colgroup><col style="width:14%"><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:14%"><col style="width:7%"></colgroup>
         <tr><th>日期</th><th>房号</th><th>姓名</th><th>总押金</th><th>水电总额</th><th>卫生费</th><th>退还金额</th><th></th></tr>
@@ -20,7 +21,9 @@ function 归档已到期(r) {
   return String(r.保留至) < 今日;
 }
 window.过滤退房 = function() {
-  const 关键词 = (document.getElementById('退房搜房号')?.value || '').trim().toLowerCase();
+  退房搜索词 = document.getElementById('退房搜房号')?.value || '';
+  写状态('退房搜索词', 退房搜索词);
+  const 关键词 = 退房搜索词.trim().toLowerCase();
   const 列表 = (window.退房数据 || []).filter(r => (!关键词 || String(r.房号 || '').toLowerCase().includes(关键词) || String(r.租客 || '').toLowerCase().includes(关键词)));
   const 表 = document.getElementById('退房记录表');
   表.innerHTML = `<colgroup><col style="width:14%"><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:14%"><col style="width:7%"></colgroup>` +
