@@ -291,6 +291,7 @@ function 默认外观配置() {
     appBlur: 0,
     appGlass: 72,
     appTextMode: 'auto',
+    appBgPos: 'center',
     bgFit: 'fill',
     overlay: 35,
     bgBlur: 0,
@@ -350,7 +351,36 @@ function 同步全站背景DOM() {
   层.style.display = '';
   const img = 层.querySelector('img');
   const url = `/api/login-bg?target=app&t=${外设图版本}`;
-  if (img && img.getAttribute('src') !== url) img.src = url;
+  if (img && img.getAttribute('src') !== url) {
+    img.classList.remove('就绪');
+    img.onload = () => img.classList.add('就绪');
+    img.src = url;
+    if (img.complete) img.classList.add('就绪');
+  }
+}
+
+function 分析图片亮度(file) {
+  return new Promise(resolve => {
+    try {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = 24; c.height = 24;
+          const g = c.getContext('2d');
+          g.drawImage(img, 0, 0, 24, 24);
+          const d = g.getImageData(0, 0, 24, 24).data;
+          let sum = 0;
+          for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          resolve(Math.round(sum / (d.length / 4)));
+        } catch (e) { resolve(null); }
+        finally { URL.revokeObjectURL(url); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    } catch (e) { resolve(null); }
+  });
 }
 
 function 应用全局外观(cfg) {
@@ -360,9 +390,11 @@ function 应用全局外观(cfg) {
     const 亮度 = c.appBrightness != null && !Number.isNaN(Number(c.appBrightness)) ? Number(c.appBrightness) : 100;
     const 模糊 = c.appBlur != null && !Number.isNaN(Number(c.appBlur)) ? Number(c.appBlur) : 0;
     const 透明 = c.appGlass != null && !Number.isNaN(Number(c.appGlass)) ? Number(c.appGlass) : 72;
+    const 焦点映射 = { top: '50% 15%', center: '50% 50%', bottom: '50% 85%' };
     root.style.setProperty('--app-radius', `${c.cardRadius ?? 12}px`);
     root.style.setProperty('--app-bg-brightness', (Math.max(0, 亮度) / 100).toFixed(2));
     root.style.setProperty('--app-bg-blur', `${Math.max(0, 模糊)}px`);
+    root.style.setProperty('--app-bg-pos', 焦点映射[c.appBgPos] || '50% 50%');
     root.style.setProperty('--app-glass', String(Math.max(0, Math.min(100, 透明))));
     root.style.zoom = ((Number(c.fontScale) || 100) / 100).toFixed(2);
     if (typeof root.setAttribute === 'function') {
@@ -714,7 +746,7 @@ function 外设选(键, 值, 按钮El) {
   if (!外设草稿) return;
   外设草稿[键] = 值;
   if (键 === 'theme') 切换主题(值);
-  if (['accent', 'radius', 'card', 'density', 'appTextMode'].includes(键)) 应用全局外观(外设草稿);
+  if (['accent', 'radius', 'card', 'density', 'appTextMode', 'appBgPos'].includes(键)) 应用全局外观(外设草稿);
   if (按钮El && 按钮El.parentElement) {
     Array.from(按钮El.parentElement.children).forEach(el => el.classList.remove('选中'));
     按钮El.classList.add('选中');
@@ -750,6 +782,25 @@ function 外设字(键, 值) {
   更新外设预览();
 }
 
+window.套用外观预设 = function(方案) {
+  if (!外设草稿) return;
+  const 预设表 = {
+    glass: { appGlass: 65, appBlur: 8, appBrightness: 95, cardRadius: 14 },
+    paper: { appGlass: 88, appBlur: 18, appBrightness: 100, cardRadius: 12 },
+    solid: { appGlass: 100, appBlur: 0, appBrightness: 100, cardRadius: 10 },
+  };
+  const p = 预设表[方案];
+  if (!p) return;
+  Object.assign(外设草稿, p);
+  应用全局外观(外设草稿);
+  刷新设置详情();
+};
+function 当前风格预设名(c) {
+  if (Number(c.appGlass) === 100 && Number(c.appBlur) === 0) return 'solid';
+  if (Number(c.appGlass) <= 70 && Number(c.appBlur) <= 10) return 'glass';
+  if (Number(c.appGlass) >= 82 && Number(c.appBlur) >= 14) return 'paper';
+  return '';
+}
 function 外设切预览(设备, 保持放大) {
   外设预览设备 = 设备 === 'desktop' ? 'desktop' : 'phone';
   const btnP = document.getElementById('外设切手机钮');
@@ -1070,16 +1121,26 @@ async function 设置_主题() {
     `<section class="外设面板" data-面板="${键}" ${键 === 外设当前标签 ? '' : 'hidden'}>${内容}</section>`;
 
   const 实际暗 = 解析实际暗黑();
+  const 预设命中 = 当前风格预设名(c);
+  const 推荐字色提示 = 外设meta.appLuma != null
+    ? (外设meta.appLuma < 125 ? '（检测到背景偏暗，推荐「提亮纯白」）' : '（检测到背景偏亮，推荐「加深纯黑」）')
+    : '（深色图选提亮纯白，浅色图选加深纯黑）';
   const 外观面板 = 面板('look', [
     外设行HTML('主题模式', '明亮黑底白字 / 暗黑模式白底黑字，本设备独立记忆',
       外设分段HTML('theme', [['明亮', '明亮'], ['暗黑', '暗黑'], ['跟随系统', '跟随系统']], c.theme)),
     外设行HTML(`主色调（${实际暗 ? '暗黑' : '明亮'}模式独立）`, `仅对当前「${实际暗 ? '暗黑' : '明亮'}」模式生效，切换明暗互不影响；决定按钮、高亮与选中态`,
       主色调选择器HTML()),
+    外设行HTML('风格预设', '一键套用常用透明度、模糊与圆角搭配',
+      `<div class="外设分段">
+        <button type="button" class="外设分段钮 ${预设命中 === 'glass' ? '选中' : ''}" onclick="套用外观预设('glass')">通透玻璃</button>
+        <button type="button" class="外设分段钮 ${预设命中 === 'paper' ? '选中' : ''}" onclick="套用外观预设('paper')">温润纸感</button>
+        <button type="button" class="外设分段钮 ${预设命中 === 'solid' ? '选中' : ''}" onclick="套用外观预设('solid')">纯色简约</button>
+      </div>`),
     外设行HTML('紧凑模式', '减少卡片内边距，适合小屏或信息多的页面',
       外设开关HTML('compact', c.compact)),
-    外设行HTML('减少动效', '关掉过渡和动画，对动效敏感的人会更舒服',
+    外设行HTML('减少动效', '关掉过渡、动画与移动端背景模糊，提升流畅度',
       外设开关HTML('reduceMotion', c.reduceMotion)),
-    外设行HTML('卡片圆角', '全局统一调整',
+    外设行HTML('卡片圆角', '全局统一按比例缩放大卡片与小控件圆角',
       外设滑块HTML('cardRadius', 0, 32, 1, c.cardRadius ?? 12)),
     外设行HTML('界面字号缩放', '照顾不同分辨率屏幕',
       外设滑块HTML('fontScale', 75, 150, 1, c.fontScale ?? 100)),
@@ -1088,13 +1149,15 @@ async function 设置_主题() {
       `<div class="外设磁贴列 单格">
         ${外设磁贴HTML('工作台背景', 'app', Boolean(外设meta.appHasBg), 'image', '')}
       </div>`, '顶对齐'),
+    外设行HTML('背景焦点位置', '控制主体保留位置，避免人物头部或关键区域被裁切',
+      外设分段HTML('appBgPos', [['top', '偏上'], ['center', '居中'], ['bottom', '偏下']], c.appBgPos || 'center')),
     外设行HTML('整体背景明暗', '调暗或提亮工作台整体背景图（0% 为纯黑）',
       外设滑块HTML('appBrightness', 0, 200, 1, c.appBrightness ?? 100)),
     外设行HTML('整体背景模糊', '给工作台整体背景图添加柔和模糊',
       外设滑块HTML('appBlur', 0, 30, 1, c.appBlur ?? 0)),
     外设行HTML('卡片与侧栏不透明度', '0% 为全透明，100% 为纯实色不透明',
       外设滑块HTML('appGlass', 0, 100, 1, c.appGlass ?? 72)),
-    外设行HTML('全局字体加深', '有背景图时提升文字清晰度（深色图选提亮纯白，浅色图选加深纯黑）',
+    外设行HTML('全局字体加深', `有背景图时提升文字清晰度${推荐字色提示}`,
       外设分段HTML('appTextMode', [['auto', '默认'], ['dark', '加深纯黑'], ['light', '提亮纯白']], c.appTextMode || 'auto')),
   ].join(''));
 
@@ -1306,9 +1369,14 @@ window.上传登录背景 = async function(input, target = 'desktop') {
     外设图版本 = Date.now();
     if (target === 'app') {
       外设meta.appHasBg = true;
+      const 亮度 = await 分析图片亮度(file);
+      if (亮度 != null) 外设meta.appLuma = 亮度;
       应用全局外观(外设草稿 || 读外观配置());
+      const 建议 = 亮度 != null ? (亮度 < 125 ? '（图片偏暗，推荐字体选「提亮纯白」）' : '（图片偏亮，推荐字体选「加深纯黑」）') : '';
+      提示(名 + '已更新' + 建议);
+    } else {
+      提示(名 + '已更新');
     }
-    提示(名 + '已更新');
     刷新设置详情();
   } catch (e) { 提示('上传失败：' + e.message); }
 };

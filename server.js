@@ -1167,7 +1167,7 @@ app.post('/api/settings', (req, res) => {
     if (补丁.外观 && typeof 补丁.外观 === 'object' && !Array.isArray(补丁.外观)) {
       const 允许 = [
         'theme','compact','reduceMotion','cardRadius','fontScale',
-        'appBrightness','appBlur','appGlass','appTextMode',
+        'appBrightness','appBlur','appGlass','appTextMode','appBgPos',
         'bgFit','overlay','bgBlur','blur','autoContrast',
         'logoSize','logoTint','logoStroke','logoShadow','titleY','formY',
         'formStyle','formWidth','inputRadius','btnText',
@@ -1193,6 +1193,7 @@ app.post('/api/settings', (req, res) => {
       夹('cardRadius', 0, 32);
       夹('fontScale', 75, 150);
       if ('appTextMode' in 净 && !['auto', 'dark', 'light'].includes(净.appTextMode)) 净.appTextMode = 'auto';
+      if ('appBgPos' in 净 && !['top', 'center', 'bottom'].includes(净.appBgPos)) 净.appBgPos = 'center';
       if (Array.isArray(净.texts)) 净.texts = 净.texts.slice(0, 10);
       if (Array.isArray(净.dividers)) 净.dividers = 净.dividers.slice(0, 10);
       补丁.外观 = 净;

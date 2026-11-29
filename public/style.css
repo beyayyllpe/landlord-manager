@@ -3558,7 +3558,19 @@ body.still *, body.still *::before, body.still *::after {
 .附件灯箱图 { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45); }
 .附件灯箱框 { width: min(960px, 100%); height: 100%; border: none; border-radius: 8px; background: #fff; }
 
-/* ============ 全站整体背景图（工作台通用背景 + 明暗与模糊调节） ============ */
+/* ============ 全站整体背景图（工作台通用背景 + 三级磨砂层次 + 焦点/淡入/高光内描边） ============ */
+:root {
+  --glass-base: calc(var(--app-glass, 72) * 1%);
+  --glass-card: calc(var(--app-glass, 72) * 1%);
+  --glass-elevated: calc(min(100, var(--app-glass, 72) + 16) * 1%);
+  --glass-subtle: calc(var(--app-glass, 72) * 0.48%);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  --glass-shadow: 0 4px 20px -6px rgba(0, 0, 0, 0.08);
+}
+:root[data-theme="dark"] {
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --glass-shadow: 0 6px 24px -6px rgba(0, 0, 0, 0.36);
+}
 .全站背景层 {
   position: fixed;
   inset: 0;
@@ -3572,22 +3584,32 @@ body.有全站背景 .全站背景层 { display: block; }
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: var(--app-bg-pos, 50% 50%);
   display: block;
+  opacity: 0;
+  transition: opacity 0.35s ease;
   filter: brightness(var(--app-bg-brightness, 1)) blur(var(--app-bg-blur, 0px));
   transform: scale(1.06);
   transform-origin: center;
 }
+.全站背景层 img.就绪,
+body.still .全站背景层 img {
+  opacity: 1;
+}
 body.有全站背景 { background: transparent; }
+/* 底层：顶栏与侧栏带局部微渐变底衬，保持导航文字清晰又不压暗主体画面 */
 body.有全站背景 .顶栏 {
-  background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 1%), transparent);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 8) * 1%), transparent), color-mix(in srgb, var(--surface) var(--glass-base), transparent));
   backdrop-filter: blur(18px) saturate(1.25);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow: var(--glass-edge);
 }
 body.有全站背景 .侧边栏 {
-  background: color-mix(in srgb, var(--侧边背景) calc(var(--app-glass, 72) * 1%), transparent);
+  background: linear-gradient(to right, color-mix(in srgb, var(--侧边背景) calc(min(100, var(--app-glass, 72) + 8) * 1%), transparent), color-mix(in srgb, var(--侧边背景) var(--glass-base), transparent));
   backdrop-filter: blur(18px) saturate(1.25);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
 }
+/* 容器层：业务卡片与面板 */
 body.有全站背景 .卡片,
 body.有全站背景 .高设卡,
 body.有全站背景 .高设表框,
@@ -3595,8 +3617,6 @@ body.有全站背景 .外设面板,
 body.有全站背景 .外设预览栏,
 body.有全站背景 .外设预览卡,
 body.有全站背景 .外设底栏,
-body.有全站背景 .模态框,
-body.有全站背景 .预订抽屉,
 body.有全站背景 .总账单主卡,
 body.有全站背景 .日租概览条,
 body.有全站背景 .水位卡,
@@ -3604,12 +3624,23 @@ body.有全站背景 .日历卡,
 body.有全站背景 .日租空窗卡,
 body.有全站背景 .日志主卡,
 body.有全站背景 .日志概卡,
-body.有全站背景 .日志菜单,
 body.有全站背景 .账单卡 {
-  background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 1%), transparent);
+  background: color-mix(in srgb, var(--surface) var(--glass-card), transparent);
   backdrop-filter: blur(18px) saturate(1.25);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  border-radius: var(--app-radius, 12px);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
 }
+/* 浮层：弹窗、抽屉、下拉菜单使用更高不透明度 */
+body.有全站背景 .模态框,
+body.有全站背景 .预订抽屉,
+body.有全站背景 .日志菜单 {
+  background: color-mix(in srgb, var(--surface) var(--glass-elevated), transparent);
+  backdrop-filter: blur(22px) saturate(1.3);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  box-shadow: var(--glass-edge), var(--阴影浮);
+}
+/* 卡片内部子块 */
 body.有全站背景 .汇总项,
 body.有全站背景 .房态卡.空闲,
 body.有全站背景 .空置房,
@@ -3625,7 +3656,8 @@ body.有全站背景 .日志原文,
 body.有全站背景 .日历表头行,
 body.有全站背景 .外设小钮,
 body.有全站背景 .渠道钮:not([aria-pressed="true"]) {
-  background: color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 10) * 1%), transparent);
+  background: color-mix(in srgb, var(--surface) var(--glass-card), transparent);
+  border-radius: calc(var(--app-radius, 12px) * 0.75);
 }
 body.有全站背景 .总账单左,
 body.有全站背景 .抽屉试算,
@@ -3640,13 +3672,13 @@ body.有全站背景 .表格容器 table th {
   background: color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 12) * 1%), transparent);
 }
 body.有全站背景 .表格容器 table.固定首列 th:first-child,
-body.有全站背景 .表格容器 table.固定首列 td:first-child,
-body.有全站背景 .表格容器 table.固定首列 tr:nth-child(even) td:first-child {
+body.有全站背景 .表格容器 table.固定首列 td:first-child {
   background: transparent;
 }
 body.有全站背景 .表格容器 table tr:nth-child(even) td,
+body.有全站背景 .表格容器 table.固定首列 tr:nth-child(even) td:first-child,
 body.有全站背景 table.斑马 tr:nth-child(even) td {
-  background: color-mix(in srgb, var(--surface-muted) calc(var(--app-glass, 72) * 0.45%), transparent);
+  background: color-mix(in srgb, var(--surface-muted) var(--glass-subtle), transparent);
 }
 .支出输入栏,
 .表格合计行 { background: var(--surface-muted); }
