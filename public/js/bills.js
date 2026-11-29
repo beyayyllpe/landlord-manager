@@ -14,15 +14,9 @@ async function 渲染租客账单(容器) {
       <div class="账单筛选行">
         <div class="账单筛选左">
           <div class="分段操作栏">
-            <button type="button" class="分段钮 ${账单搜索范围==='本月'?'激活':''}" onclick="切账单范围('本月')">本月</button>
+            <button type="button" class="分段钮 ${账单搜索范围!=='全部'?'激活':''}" onclick="切账单范围('本月')">本月</button>
             <button type="button" class="分段钮 ${账单搜索范围==='全部'?'激活':''}" onclick="切账单范围('全部')">全部历史</button>
-            <button type="button" class="分段钮 ${账单搜索范围==='指定'?'激活':''}" onclick="切账单范围('指定')">选月份</button>
           </div>
-          ${账单搜索范围 === '指定' ? `<div class="日期微调">
-            <button type="button" onclick="改账单指定月(加月('${查询月}',-1))" title="上月">‹</button>
-            <span class="日期微调字">${中文年月(查询月)}<input type="month" value="${查询月}" onchange="改账单指定月(this.value)"></span>
-            <button type="button" onclick="改账单指定月(加月('${查询月}',1))" title="下月">›</button>
-          </div>` : ''}
           ${!全部 ? `<span id="账单日期区" style="display:${账单搜索房号.trim()?'none':'inline-flex'};align-items:center;gap:8px"><div class="日期微调">
             <button type="button" onclick="改账单日期(加日('${账单日期}',-1))" title="前一天">‹</button>
             <span class="日期微调字">${账单日期}<input type="date" value="${账单日期}" onchange="改账单日期(this.value)"></span>
@@ -42,7 +36,6 @@ async function 渲染租客账单(容器) {
   await 加载租客账单列表();
 }
 window.切账单范围 = function(范围) { 账单搜索范围 = 范围; 渲染(); };
-window.改账单指定月 = function(新月) { if (!新月) return; 账单指定月 = 新月; 渲染(); };
 window.改账单日期 = function(新日) {
   if (!新日) return;
   账单日期 = 新日;
