@@ -26,8 +26,12 @@ async function 渲染账单(容器) {
       <option ${汇总类型==='支出'?'selected':''}>支出</option>
     </select>
     ${汇总类型 === '日租'
-      ? `<input type="date" value="${日租搜索日}" onchange="选日租日(this.value)" title="按天搜索，留空看整月">
-         ${日租搜索日 ? `<button class="btn 次" onclick="日租搜索日='';渲染()">清除</button>` : ''}
+      ? `<div class="日期微调">
+           <button type="button" onclick="选日租日(加日(日租搜索日||今天(),-1))" title="前一天">‹</button>
+           <span class="日期微调字">${日租搜索日 || '全部日期'}<input type="date" data-allow-empty="1" value="${日租搜索日}" onchange="选日租日(this.value)"></span>
+           <button type="button" onclick="选日租日(加日(日租搜索日||今天(),1))" title="后一天">›</button>
+         </div>
+         ${日租搜索日 ? `<button type="button" class="淡操作链" onclick="日租搜索日='';渲染()">× 返回全部</button>` : ''}
          ${日租视图 === '表格' ? `
            <input value="${转义(日租姓名筛选)}" placeholder="客人姓名" style="width:110px" oninput="日租姓名筛选=this.value" onchange="渲染()" onkeydown="if(event.key==='Enter'&&!event.isComposing)渲染()">
            <input value="${转义(日租房号筛选)}" placeholder="房号" style="width:90px" oninput="日租房号筛选=this.value" onchange="渲染()" onkeydown="if(event.key==='Enter'&&!event.isComposing)渲染()">
