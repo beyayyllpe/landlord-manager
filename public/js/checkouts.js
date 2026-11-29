@@ -13,13 +13,18 @@ async function 渲染退房(容器) {
   过滤退房();
   document.getElementById('退房搜房号').addEventListener('input', 过滤退房);
 }
+function 归档已到期(r) {
+  if (!r || !r.保留至) return false;
+  const 今日 = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  return String(r.保留至) < 今日;
+}
 window.过滤退房 = function() {
   const 房号词 = (document.getElementById('退房搜房号')?.value || '').trim().toLowerCase();
   const 列表 = (window.退房数据 || []).filter(r => (!房号词 || String(r.房号).toLowerCase().includes(房号词)));
   const 表 = document.getElementById('退房记录表');
   表.innerHTML = `<tr><th>日期</th><th>房号</th><th class="数字">总押金</th><th class="数字">水电总额</th><th class="数字">卫生费</th><th class="数字">退还金额</th><th></th></tr>` +
-    (列表.length ? 列表.map(r => `<tr>
-      <td>${转义(r.日期)}</td><td><b>${转义(r.房号)}</b></td>
+    (列表.length ? 列表.map(r => `<tr${归档已到期(r) ? ' class="归档过期行"' : ''}>
+      <td>${转义(r.日期)}${归档已到期(r) ? ' <span class="归档过期标" title="已超过资料保留期限，可按需人工清理">已到期</span>' : ''}</td><td><b>${转义(r.房号)}</b></td>
       <td class="数字">¥${数字((Number(r.押金)||0)+(Number(r.房卡押金)||0))}</td>
       <td class="数字">¥${数字(r.水电总额)}</td>
       <td class="数字">¥${数字(r.退房卫生费)}</td>
@@ -29,6 +34,34 @@ window.过滤退房 = function() {
   const 计数 = document.getElementById('退房计数');
   if (计数) 计数.textContent = 房号词 ? `匹配 ${列表.length} 条` : '';
 };
+window.打开退租快照 = function(id) {
+  if (全局 && 全局.settings && !全局.settings.自动备份已启用) {
+    提示('请先解锁备份密钥后再查看退租快照');
+    if (typeof 弹出备份密钥解锁 === 'function') 弹出备份密钥解锁(true);
+    return;
+  }
+  const r = (window.退房数据 || []).find(x => x.id === id);
+  if (r && r.归档目录) window.open(`/api/archives/snapshot?dir=${encodeURIComponent(r.归档目录)}`, '_blank', 'noopener');
+};
+function 归档条HTML(r) {
+  const 附件 = r.附件 || [];
+  const 附件html = 附件.length
+    ? 附件.map(a => `<span class="归档附件项"><a href="javascript:void(0)" onclick="查看附件('${a.pid}','${转义(a.名称 || '')}')">${转义(a.类型)}：${转义(a.名称)}</a> <button type="button" class="文字链" onclick="下载附件('${a.pid}','${转义(a.名称 || '')}')">下载</button></span>`).join('　')
+    : '<span style="color:var(--次文字)">无附件</span>';
+  let 状态;
+  if (r.归档状态 === '已归档') {
+    状态 = `<span>已归档（${转义(r.归档目录)}）</span> <button type="button" class="btn 次 小" onclick="打开退租快照(${Number(r.id)})">查看退租快照</button>`;
+  } else if (r.归档状态 === '待归档') {
+    状态 = '<span style="color:var(--warn-text, #8a5a00)">待归档：请先在「设置」里解锁备份密钥，解锁后自动完成</span>';
+  } else {
+    状态 = '<span style="color:var(--次文字)">旧版本记录，未归档</span>';
+  }
+  const 过期 = 归档已到期(r);
+  const 保留文案 = 过期
+    ? `<div style="color:var(--红);font-weight:500">资料保留至 ${转义(r.保留至)}（已超过保留期限，如需清理请人工删除）</div>`
+    : `<div style="color:var(--次文字)">资料保留至 ${转义(r.保留至 || '—')}</div>`;
+  return `<div class="归档条"><div>${状态}</div><div>附件：${附件html}</div>${保留文案}</div>`;
+}
 window.打开退房详情 = function(id) {
   const r = (window.退房数据 || []).find(x => x.id === id);
   if (!r) return;
@@ -73,6 +106,7 @@ window.打开退房详情 = function(id) {
       </div>
       ${对不上 ? `<div class="退租警告">提示：退还金额 ¥${数字(r.退入金额)} 与「应退 − 应扣」= ¥${数字(应退还)} 对不上，这是旧版本漏减水电费留下的老记录</div>` : ''}
     </div>
+    ${归档条HTML(r)}
     <div style="margin-top:14px;display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap">
       ${月份锁定(r.日期)
         ? `<span style="color:var(--次文字);font-size:13px;margin-right:auto">该月已锁定，不可修改（在设置里解锁后可编辑）</span>`

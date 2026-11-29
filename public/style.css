@@ -3327,3 +3327,153 @@ body.still *, body.still *::before, body.still *::after {
 @media (max-width: 600px) {
   .外设行 { grid-template-columns: 1fr; gap: 6px; }
 }
+
+/* 合同与附件（添加/编辑房间 & 房间详情） */
+.附件区 { display: flex; flex-direction: column; gap: 14px; }
+.附件类型栏 { display: flex; flex-direction: column; gap: 8px; }
+.附件类型标头 { font-size: var(--fs-xs, 12px); color: var(--ink-3, #6F6B63); }
+.附件胶囊组 {
+  display: inline-flex; align-items: center; gap: 4px; width: fit-content; max-width: 100%; flex-wrap: wrap;
+  padding: 4px; border-radius: 10px; background: var(--surface-muted, #F0EEE9);
+  border: 1px solid var(--border, #E6E3DC);
+}
+.附件胶囊 {
+  height: 30px; padding: 0 14px; border: none; border-radius: 7px; background: transparent;
+  color: var(--ink-2, #6B7280); font-size: 13px; font-weight: 500; cursor: pointer;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.附件胶囊:hover { color: var(--ink, #1F2329); }
+.附件胶囊.选中 {
+  background: var(--surface, #FFFFFF); color: var(--ink, #1F2329); font-weight: 600;
+  box-shadow: 0 1px 3px rgba(31, 35, 41, 0.1);
+}
+.附件拖放区 {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  gap: 8px; padding: 26px 18px; border-radius: 12px; cursor: pointer;
+  border: 1.5px dashed var(--border, #D6D1C6); background: var(--surface-muted, #F7F6F2);
+  transition: border-color .15s, background .15s;
+}
+.附件拖放区:hover, .附件拖放区.拖入中 {
+  border-color: var(--ink, #1F2329); background: var(--surface-subtle, #ECEAE4);
+}
+.附件云标 {
+  width: 44px; height: 44px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface-subtle, #E8E5DD); color: var(--ink-3, #6F6B63);
+}
+.附件云标 svg { width: 22px; height: 22px; }
+.附件拖放主 { font-size: 14px; font-weight: 600; color: var(--ink, #1F2329); margin-top: 2px; }
+.附件拖放副 { font-size: 12px; color: var(--ink-3, #6F6B63); }
+.附件选钮 {
+  margin-top: 4px; height: 32px; padding: 0 16px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border, #D6D1C6); background: var(--surface, #FFFFFF);
+  color: var(--ink, #1F2329); font-size: 13px; font-weight: 500;
+  transition: background .15s, border-color .15s;
+}
+.附件选钮:hover { border-color: var(--ink-3, #6F6B63); background: var(--surface-subtle, #F0EEE9); }
+.附件列表 { display: flex; flex-direction: column; gap: 10px; }
+.附件列头 {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 13px; font-weight: 500; color: var(--ink, #1F2329);
+}
+.附件列头 .注 { font-weight: 400; color: var(--ink-3, #6F6B63); font-size: 12px; }
+.附件网格 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 600px) { .附件网格 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.附件卡 {
+  display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--border, #E6E3DC); background: var(--surface, #FFFFFF);
+  transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+.附件卡:hover {
+  border-color: var(--ink-3, #6F6B63); transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(31, 35, 41, 0.06);
+}
+.附件卡.上传中 { cursor: default; }
+.附件卡.上传中:hover { transform: none; box-shadow: none; border-color: var(--border, #E6E3DC); }
+.附件卡预 {
+  height: 96px; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: var(--surface-muted, #F0EEE9); color: var(--ink-3, #6F6B63); position: relative;
+}
+.附件缩略图 {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: transform .2s ease;
+}
+.附件卡:hover .附件缩略图 { transform: scale(1.04); }
+.附件图标 { width: 28px; height: 28px; opacity: 0.78; }
+.附件卡底 { display: flex; flex-direction: column; gap: 4px; padding: 10px 11px 11px; }
+.附件卡顶行 { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 2px; }
+.附件徽章 {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 8px;
+  border-radius: 5px; font-size: 11px; font-weight: 600;
+}
+.附件徽章.合同 { background: var(--info-bg, #D8E6F5); color: var(--info-text, #3A6AA3); }
+.附件徽章.身份证 { background: var(--ok-bg, #D5EADB); color: var(--ok-text, #2F6845); }
+.附件徽章.收据 { background: var(--warn-bg, #EFE0BC); color: var(--warn-text, #8A6516); }
+.附件徽章.其他 { background: var(--surface-subtle, #ECEAE4); color: var(--ink-3, #6F6B63); }
+.附件卡操 { display: inline-flex; align-items: center; gap: 2px; }
+.附件删钮, .附件下钮 {
+  width: 24px; height: 24px; border: none; border-radius: 6px; background: transparent;
+  color: var(--ink-3, #6F6B63); font-size: 16px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.附件下钮 svg { width: 14px; height: 14px; }
+.附件下钮:hover { background: var(--info-bg, #D8E6F5); color: var(--info-text, #3A6AA3); }
+.附件删钮:hover { background: var(--danger-bg, #F5DBD3); color: var(--danger-text, #A93F2B); }
+.归档附件项 { display: inline-flex; align-items: center; gap: 4px; }
+.附件卡名 {
+  font-size: 13px; font-weight: 600; color: var(--ink, #1F2329);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.附件卡量 { font-size: 12px; color: var(--ink-3, #6F6B63); }
+.附件进度轨 {
+  height: 4px; border-radius: 99px; background: var(--surface-subtle, #E6E3DC);
+  overflow: hidden; margin: 4px 0 2px;
+}
+.附件进度条 {
+  height: 100%; border-radius: 99px; background: var(--info-text, #3A6AA3);
+  transition: width .15s linear;
+}
+.附件加载环 {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 2.5px solid var(--border, #D6D1C6); border-top-color: var(--ink-2, #6B7280);
+  animation: 附件旋转 .8s linear infinite;
+}
+@keyframes 附件旋转 { to { transform: rotate(360deg); } }
+.房详附计 { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--ink-3, #6F6B63); }
+.附件网格.详情态 .附件卡预 { height: 92px; }
+
+/* 附件大图/PDF 预览灯箱 */
+.附件灯箱 {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(15, 17, 21, 0.86); backdrop-filter: blur(4px);
+  display: flex; flex-direction: column;
+}
+.附件灯箱头 {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 18px; color: #fff; background: rgba(0, 0, 0, 0.35);
+}
+.附件灯箱名 { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.附件灯箱操 { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.附件灯箱钮 {
+  height: 30px; padding: 0 12px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 13px; cursor: pointer;
+  display: inline-flex; align-items: center; text-decoration: none;
+}
+.附件灯箱钮:hover { background: rgba(255, 255, 255, 0.22); }
+.附件灯箱身 {
+  flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+  padding: 16px; overflow: auto;
+}
+.附件灯箱图 { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45); }
+.附件灯箱框 { width: min(960px, 100%); height: 100%; border: none; border-radius: 8px; background: #fff; }
+
+/* 退房详情与列表：归档状态条与到期标红 */
+.归档条 {
+  display: flex; flex-direction: column; gap: 6px; margin-top: 12px;
+  padding: 10px 12px; border-radius: 8px; background: var(--bg-neutral, #f3f0ea); font-size: 13px;
+}
+.归档过期标 {
+  display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px;
+  background: rgba(196, 54, 48, 0.12); color: var(--红, #c43630); font-weight: 500;
+}
+.归档过期行 td:first-child { color: var(--红, #c43630); }

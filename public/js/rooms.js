@@ -44,6 +44,325 @@ function 交租日显示(房) { if (!房.入住日) return '—'; const d = Numb
 
 // 添加租户表单模式：正常 / 预缴（右上角切换）
 let 房间模式 = '正常';
+
+// 合同与附件（可选）：选类型后上传，保存房间时随表单一起认领；未解锁备份密钥时上传会被拒绝
+const 附件类型选项 = ['合同', '身份证', '收据', '其他'];
+let 当前附件类型 = '合同';
+let 待传附件 = [];        // 本次表单新上传、还没保存到房间的附件
+let 已有附件 = [];        // 编辑模式下房间已保存的附件
+let 上传中附件 = [];      // 正在压缩或上传的卡片（含实时进度）
+let 当前编辑房间id = null;
+let 保留附件标记 = false;  // 切换「正常/预缴」模式重开模态框时，保留刚上传但未保存的附件
+let 附件上传中数 = 0;
+
+function 更新附件上传态() {
+  const 保存钮 = document.getElementById('房间表单保存钮');
+  if (保存钮) {
+    保存钮.disabled = 附件上传中数 > 0;
+    保存钮.textContent = 附件上传中数 > 0 ? '附件上传中…' : '保存';
+  }
+}
+function 附件大小文本(n) {
+  n = Number(n) || 0;
+  return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+function 附件类型样式(类型) {
+  if (类型 === '合同') return '合同';
+  if (类型 === '身份证') return '身份证';
+  if (类型 === '收据') return '收据';
+  return '其他';
+}
+function 是PDF文件(名称) { return /\.pdf$/i.test(String(名称 || '')); }
+function 附件图标SVG(名称) {
+  if (是PDF文件(名称)) {
+    return `<svg class="附件图标" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><text x="12" y="17.2" text-anchor="middle" font-size="6.2" font-weight="700" fill="currentColor" stroke="none">PDF</text></svg>`;
+  }
+  return `<svg class="附件图标" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-4.5-4.5L9 18"/></svg>`;
+}
+function 附件分类统计(列表) {
+  const 计 = {};
+  for (const a of 列表) 计[a.类型 || '其他'] = (计[a.类型 || '其他'] || 0) + 1;
+  return 附件类型选项.filter(t => 计[t]).map(t => `${t} ${计[t]}`).join(' · ');
+}
+function 附件卡片HTML(a, 删除调用 = '', 显示下载 = false) {
+  const 类 = 附件类型样式(a.类型);
+  const 删钮 = 删除调用
+    ? `<button type="button" class="附件删钮" title="删除附件" onclick="event.stopPropagation();${删除调用}">×</button>`
+    : '';
+  const 下钮 = 显示下载
+    ? `<button type="button" class="附件下钮" title="下载文件" onclick="event.stopPropagation();下载附件('${a.pid}','${转义(a.名称 || '')}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>`
+    : '';
+  const 已解锁 = !(全局 && 全局.settings && !全局.settings.自动备份已启用);
+  const 缩略地址 = !是PDF文件(a.名称) ? (a._预览 || (已解锁 ? `/api/attachments/${a.pid}` : '')) : '';
+  const 预览内容 = 缩略地址
+    ? `<img class="附件缩略图" src="${缩略地址}" loading="lazy" alt="${转义(a.名称)}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display=''"><span style="display:none">${附件图标SVG(a.名称)}</span>`
+    : 附件图标SVG(a.名称);
+  const 点击调用 = a._预览
+    ? `查看附件('${a.pid}','${转义(a.名称 || '')}','${a._预览}')`
+    : `查看附件('${a.pid}','${转义(a.名称 || '')}')`;
+  return `<div class="附件卡" onclick="${点击调用}" title="点击预览 ${转义(a.名称)}">
+    <div class="附件卡预">${预览内容}</div>
+    <div class="附件卡底">
+      <div class="附件卡顶行">
+        <span class="附件徽章 ${类}">${转义(a.类型)}</span>
+        <span class="附件卡操">${下钮}${删钮}</span>
+      </div>
+      <div class="附件卡名">${转义(a.名称)}</div>
+      <div class="附件卡量">${附件大小文本(a.大小)}</div>
+    </div>
+  </div>`;
+}
+function 上传中卡片HTML(u) {
+  const 进度 = Math.max(0, Math.min(100, Math.round(u.进度 || 0)));
+  const 态文 = u.阶段 === '压缩' ? '正在压缩照片…' : `正在加密上传 ${进度}%`;
+  return `<div class="附件卡 上传中" data-uid="${u.uid}">
+    <div class="附件卡预"><span class="附件加载环"></span></div>
+    <div class="附件卡底">
+      <div class="附件卡名">${转义(u.名称)}</div>
+      <div class="附件进度轨"><div class="附件进度条" style="width:${u.阶段 === '压缩' ? 18 : 进度}%"></div></div>
+      <div class="附件卡量">${态文}</div>
+    </div>
+  </div>`;
+}
+function 附件列表HTML() {
+  const 已完成 = [...已有附件, ...待传附件];
+  const 总数 = 已完成.length + 上传中附件.length;
+  if (!总数) return '';
+  const 统计 = 附件分类统计(已完成);
+  const 卡片 = [
+    ...已有附件.map(a => 附件卡片HTML(a, `删除已有附件('${a.pid}')`)),
+    ...待传附件.map(a => 附件卡片HTML(a, `移除待传附件('${a.pid}')`)),
+    ...上传中附件.map(u => 上传中卡片HTML(u)),
+  ].join('');
+  return `
+    <div class="附件列头">
+      <span>已添加 ${已完成.length} 份${上传中附件.length ? `（${上传中附件.length} 份上传中）` : ''}</span>
+      ${统计 ? `<span class="注">${转义(统计)}</span>` : ''}
+    </div>
+    <div class="附件网格">${卡片}</div>`;
+}
+function 附件区HTML() {
+  return `
+    <section class="房表节">
+      <div class="房表节头"><span class="条"></span><h2>合同与附件</h2><span class="注">可选 · 已加密保存</span></div>
+      <div class="附件区">
+        <div class="附件类型栏">
+          <div class="附件类型标头">附件类型</div>
+          <div class="附件胶囊组" id="附件类型组" role="group" aria-label="附件类型">
+            ${附件类型选项.map(t => `<button type="button" class="附件胶囊${当前附件类型 === t ? ' 选中' : ''}" aria-pressed="${当前附件类型 === t}" onclick="选附件类型('${t}')">${t}</button>`).join('')}
+          </div>
+        </div>
+        <div class="附件拖放区" id="附件拖放区"
+          onclick="触发选附件()"
+          ondragover="拖入附件高亮(event)"
+          ondragleave="拖离附件高亮(event)"
+          ondrop="拖放附件(event)">
+          <input type="file" id="f附件文件" accept="image/jpeg,image/png,application/pdf" multiple hidden onchange="选择附件(this)">
+          <div class="附件云标">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l-4-4-4 4"/><path d="M12 12v9"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+          </div>
+          <div class="附件拖放主">拖入文件，或点击选择</div>
+          <div class="附件拖放副">JPG、PNG、PDF，单个不超过 5 MB · 照片自动压缩</div>
+          <button type="button" class="附件选钮" onclick="event.stopPropagation();触发选附件()">选择文件</button>
+        </div>
+        <div id="附件列表" class="附件列表">${附件列表HTML()}</div>
+      </div>
+    </section>`;
+}
+function 刷新附件列表() { const el = document.getElementById('附件列表'); if (el) el.innerHTML = 附件列表HTML(); }
+window.选附件类型 = function(类型) {
+  if (!附件类型选项.includes(类型)) return;
+  当前附件类型 = 类型;
+  const 组 = document.getElementById('附件类型组');
+  if (!组) return;
+  组.querySelectorAll('.附件胶囊').forEach(b => {
+    const 中 = b.textContent === 类型;
+    b.classList.toggle('选中', 中);
+    b.setAttribute('aria-pressed', String(中));
+  });
+};
+window.触发选附件 = function() {
+  const input = document.getElementById('f附件文件');
+  if (input) input.click();
+};
+window.拖入附件高亮 = function(e) {
+  e.preventDefault();
+  const el = document.getElementById('附件拖放区');
+  if (el) el.classList.add('拖入中');
+};
+window.拖离附件高亮 = function(e) {
+  const el = document.getElementById('附件拖放区');
+  if (el && !el.contains(e.relatedTarget)) el.classList.remove('拖入中');
+};
+window.拖放附件 = function(e) {
+  e.preventDefault();
+  const el = document.getElementById('附件拖放区');
+  if (el) el.classList.remove('拖入中');
+  const files = e.dataTransfer && e.dataTransfer.files;
+  if (files && files.length) 处理附件上传(Array.from(files));
+};
+// 照片压缩：长边不超过 2000px，JPEG 0.82；PDF 原样；压缩后反而更大则保留原图
+async function 压缩附件(file) {
+  if (!/^image\/(jpeg|png)$/.test(file.type)) return { blob: file, 转JPEG: false };
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const 比例 = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * 比例); c.height = Math.round(img.height * 比例);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
+    return blob && blob.size < file.size ? { blob, 转JPEG: true } : { blob: file, 转JPEG: false };
+  } catch (e) { return { blob: file, 转JPEG: false }; }
+  finally { URL.revokeObjectURL(url); }
+}
+function 上传单个附件XHR(地址, 包, 进度回调) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 地址, true);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable && e.total > 0) 进度回调(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+    };
+    xhr.onload = () => {
+      let json = {};
+      try { json = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
+      resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, json });
+    };
+    xhr.onerror = () => reject(new Error('网络错误，上传失败'));
+    xhr.send(包);
+  });
+}
+async function 处理附件上传(文件组) {
+  if (!文件组.length) return;
+  const 类型 = 当前附件类型 || '合同';
+  附件上传中数 += 1;
+  更新附件上传态();
+  try {
+    for (const f of 文件组) {
+      const uid = `u_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const 项 = { uid, 名称: f.name, 阶段: '压缩', 进度: 0 };
+      上传中附件.push(项);
+      刷新附件列表();
+      try {
+        const { blob: 包, 转JPEG } = await 压缩附件(f);
+        if (包.size > 5 * 1024 * 1024) { 提示(`${f.name} 压缩后仍超过 5 MB，请换一张小一点的`); continue; }
+        const 名称 = (转JPEG && /\.png$/i.test(f.name)) ? f.name.replace(/\.png$/i, '.jpg') : f.name;
+        项.名称 = 名称; 项.阶段 = '上传'; 项.进度 = 5;
+        刷新附件列表();
+        const 地址 = `/api/attachments?类型=${encodeURIComponent(类型)}&名称=${encodeURIComponent(名称)}`;
+        const r = await 上传单个附件XHR(地址, 包, p => {
+          项.进度 = p;
+          const 卡 = document.querySelector(`.附件卡.上传中[data-uid="${uid}"]`);
+          if (卡) {
+            const 条 = 卡.querySelector('.附件进度条');
+            const 文 = 卡.querySelector('.附件卡量');
+            if (条) 条.style.width = `${p}%`;
+            if (文) 文.textContent = `正在加密上传 ${p}%`;
+          }
+        });
+        if (r.status === 401) { location.replace('/login'); return; }
+        if (!r.ok) {
+          提示((r.json && r.json.错误) || '上传失败');
+          if (r.json && r.json.需解锁 && typeof 弹出备份密钥解锁 === 'function') 弹出备份密钥解锁(true);
+          continue;
+        }
+        const 新项 = { ...r.json };
+        if (!是PDF文件(名称)) 新项._预览 = URL.createObjectURL(包);
+        待传附件.push(新项);
+      } catch (e) {
+        提示(e.message || '上传失败');
+      } finally {
+        上传中附件 = 上传中附件.filter(x => x.uid !== uid);
+        刷新附件列表();
+      }
+    }
+  } finally {
+    附件上传中数 = Math.max(0, 附件上传中数 - 1);
+    更新附件上传态();
+    刷新附件列表();
+  }
+}
+window.选择附件 = async function(input) {
+  const 文件组 = Array.from(input.files || []);
+  input.value = '';
+  await 处理附件上传(文件组);
+};
+window.移除待传附件 = async function(pid) {
+  待传附件 = 待传附件.filter(a => a.pid !== pid);
+  fetch(`/api/attachments/${pid}`, { method: 'DELETE' }).catch(() => {});
+  刷新附件列表();
+};
+window.删除已有附件 = async function(pid) {
+  if (!(await 询问确认('删除附件', '确定删除这份附件？删除后无法恢复。'))) return;
+  const r = await api(`/api/rooms/${当前编辑房间id}/attachments/${pid}`, { method: 'DELETE' });
+  if (r.错误) { 提示(r.错误); return; }
+  已有附件 = r.附件 || [];
+  刷新附件列表();
+};
+window.关闭附件预览 = function() {
+  const el = document.getElementById('附件预览灯箱');
+  if (el) el.remove();
+};
+window.查看附件 = function(pid, 名称 = '', 本地地址 = '') {
+  if (!本地地址 && 全局 && 全局.settings && !全局.settings.自动备份已启用) {
+    提示('请先解锁备份密钥后再查看附件');
+    if (typeof 弹出备份密钥解锁 === 'function') 弹出备份密钥解锁(true);
+    return;
+  }
+  关闭附件预览();
+  const 地址 = 本地地址 || `/api/attachments/${pid}`;
+  const 标题 = 名称 || '附件预览';
+  const 是PDF = 是PDF文件(名称);
+  const 主体 = 是PDF
+    ? `<iframe class="附件灯箱框" src="${地址}" title="${转义(标题)}"></iframe>`
+    : `<img class="附件灯箱图" src="${地址}" alt="${转义(标题)}">`;
+  const 层 = document.createElement('div');
+  层.id = '附件预览灯箱';
+  层.className = '附件灯箱';
+  层.onclick = e => { if (e.target === 层) 关闭附件预览(); };
+  层.innerHTML = `
+    <div class="附件灯箱头">
+      <div class="附件灯箱名" title="${转义(标题)}">${转义(标题)}</div>
+      <div class="附件灯箱操">
+        ${本地地址 ? '' : `<button type="button" class="附件灯箱钮" onclick="下载附件('${pid}','${转义(标题)}')">下载</button>`}
+        <a class="附件灯箱钮" href="${地址}" target="_blank" rel="noopener">新窗口打开</a>
+        <button type="button" class="附件灯箱钮 关" onclick="关闭附件预览()">关闭</button>
+      </div>
+    </div>
+    <div class="附件灯箱身" onclick="if(event.target===this)关闭附件预览()">${主体}</div>`;
+  document.body.appendChild(层);
+};
+window.下载附件 = async function(pid, 默认名 = '附件') {
+  if (全局 && 全局.settings && !全局.settings.自动备份已启用) {
+    提示('请先解锁备份密钥后再下载附件');
+    if (typeof 弹出备份密钥解锁 === 'function') 弹出备份密钥解锁(true);
+    return;
+  }
+  try {
+    const r = await fetch(`/api/attachments/${pid}?download=1`);
+    if (r.status === 401) { location.replace('/login'); return; }
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      提示(err.错误 || '下载失败');
+      if (err.需解锁 && typeof 弹出备份密钥解锁 === 'function') 弹出备份密钥解锁(true);
+      return;
+    }
+    const blob = await r.blob();
+    const disp = r.headers.get('Content-Disposition') || '';
+    const m = /filename\*=UTF-8''([^;]+)/i.exec(disp);
+    const 文件名 = m ? decodeURIComponent(m[1]) : (默认名 || '附件');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 文件名;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    提示('下载失败：' + (e.message || '网络异常'));
+  }
+};
 // 房间表单（新增/编辑共用；r 为空则空表单，有值则预填；预缴模式实时试算可抵月数与期间）
 function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
   const 预缴开 = 房间模式 === '预缴';
@@ -107,7 +426,9 @@ function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
 
     <section class="房表节">
       <div class="房表字段"><label>备注</label><textarea id="f备注" rows="1" placeholder="例如：电费下调、特殊约定等">${转义(r.备注 ?? '')}</textarea></div>
-    </section>`;
+    </section>
+
+    ${附件区HTML()}`;
 }
 window.更新预缴试算 = function() {
   const 月数el = document.getElementById('预缴试算月数');
@@ -142,10 +463,12 @@ function 收集房间数据() {
     管理费预缴金: document.getElementById('f管理费预缴金')?.value || '',
     预缴月份: document.getElementById('f预缴月份')?.value || '',
     入住日: document.getElementById('f入住').value, 到期日: document.getElementById('f到期').value,
-    备注: document.getElementById('f备注').value
+    备注: document.getElementById('f备注').value,
+    附件: 待传附件.map(a => ({ pid: a.pid, 类型: a.类型, 名称: a.名称, 大小: a.大小 }))
   };
 }
 window.打开房间模态 = async function(预设房号, 已选房号) {
+  if (保留附件标记) { 保留附件标记 = false; } else { 待传附件 = []; 已有附件 = []; 当前编辑房间id = null; }
   const [rooms, 房源] = await Promise.all([api('/api/rooms'), api('/api/houses')]);
   const 在租房号 = new Set(rooms.filter(r => r.月租金 !== '' && r.月租金 != null).map(r => r.房号));
   // 与总览「空置房间」口径一致：排除在租 + 日租房/自住房（见 server.js 的 /api/summary），
@@ -172,7 +495,7 @@ window.打开房间模态 = async function(预设房号, 已选房号) {
       </div>
       <footer class="房表底栏">
         <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
-        <button type="button" class="btn" onclick="保存房间()">保存</button>
+        <button type="button" id="房间表单保存钮" class="btn" onclick="保存房间()">保存</button>
       </footer>
     </div>`);
   if (房间模式 === '预缴') 更新预缴试算();
@@ -182,10 +505,12 @@ window.切房间模式 = function(模式) {
   const 房号 = document.getElementById('f房号');
   const 锁定 = 房号 && 房号.disabled;
   const 值 = 房号 ? 房号.value : '';
+  保留附件标记 = true;
   关闭模态(); // 先关闭旧模态，避免叠加导致取消失效
   打开房间模态(锁定 ? 值 : undefined, 锁定 ? undefined : 值);
 };
 window.保存房间 = async function() {
+  if (附件上传中数 > 0) { 提示('附件上传中，请稍候'); return; }
   const 数据 = { 房号: document.getElementById('f房号').value, ...收集房间数据() };
   if (!数据.房号) { 提示('请选择房号'); return; }
   const 话 = 校验手机号(数据.电话);
@@ -202,6 +527,8 @@ window.打开编辑模态 = async function(房号) {
   const rooms = await api('/api/rooms');
   const r = rooms.find(x => x.房号 === 房号);
   if (!r) return;
+  已有附件 = r.附件 || []; 当前编辑房间id = r.id;
+  if (保留附件标记) { 保留附件标记 = false; } else { 待传附件 = []; }
   const 房号控件 = `<div class="标">当前房间<br><b>房号锁定</b></div><input id="f房号" class="选房框" value="${转义(房号)}" disabled>`;
   打开模态(`
     <div class="房表外卡">
@@ -220,14 +547,15 @@ window.打开编辑模态 = async function(房号) {
       </div>
       <footer class="房表底栏">
         <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
-        <button type="button" class="btn" onclick="保存编辑('${转义(房号)}')">保存</button>
+        <button type="button" id="房间表单保存钮" class="btn" onclick="保存编辑('${转义(房号)}')">保存</button>
       </footer>
     </div>`);
   if (房间模式 === '预缴') 更新预缴试算();
 };
 // 编辑弹窗里切模式：没预缴的租客改成预缴模式，就是在这里切
-window.切编辑模式 = function(模式, 房号) { 房间模式 = 模式; 关闭模态(); 打开编辑模态(房号); };
+window.切编辑模式 = function(模式, 房号) { 房间模式 = 模式; 保留附件标记 = true; 关闭模态(); 打开编辑模态(房号); };
 window.保存编辑 = async function(房号) {
+  if (附件上传中数 > 0) { 提示('附件上传中，请稍候'); return; }
   const rooms = await api('/api/rooms');
   const r = rooms.find(x => x.房号 === 房号);
   if (!r) return;
@@ -339,6 +667,12 @@ window.打开详情 = async function(房号) {
             </div>
           </div>
         </section>` : ''}
+
+        ${(r.附件 && r.附件.length) ? `
+        <section class="房详节">
+          <div class="房详节头"><span class="条"></span><h2>合同与附件</h2><span class="房详附计">${r.附件.length} 份 · ${转义(附件分类统计(r.附件))}</span></div>
+          <div class="附件网格 详情态">${r.附件.map(a => 附件卡片HTML(a, '', true)).join('')}</div>
+        </section>` : ''}
       </div>
 
       <footer class="房详底栏">
@@ -409,7 +743,8 @@ window.确认退房 = async function(房号) {
   const r = await api('/api/checkout', { method: 'POST', body });
   if (r.错误) { 提示(r.错误); return; }
   // 退还流水已由后端 /api/checkout 自动写入（含流水 id 关联，撤销退房时一并删除）
-  提示(`退房完成，退入 ¥${数字(r.退入金额)}`); 关闭模态(); 渲染();
+  const 归档提示 = r.归档状态 === '待归档' ? '；归档待解锁备份密钥后自动完成' : (r.归档状态 === '已归档' ? '；已归档' : '');
+  提示(`退房完成，退入 ¥${数字(r.退入金额)}${归档提示}`); 关闭模态(); 渲染();
 };
 // ============ 预缴明细 ============
 // 唯一数据源是后端的 预缴记录，这里加一笔/删一笔之后整页重渲染，

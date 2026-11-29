@@ -1259,6 +1259,7 @@ async function 设置_安全() {
   const 站点由环境 = s.TurnstileSite来源 === 'env';
   const 密钥由环境 = s.TurnstileSecret来源 === 'env';
   const 已开 = Boolean(s.TurnstileSiteKey && 密钥已配);
+  const 备份已解锁 = Boolean(s.自动备份已启用);
   const 密钥占位 = 密钥由环境
     ? '已通过服务端环境变量配置（TURNSTILE_SECRET_KEY）'
     : (密钥已配 ? '••••••••••••••••••••••••' : '0x4AAAAAAA...');
@@ -1266,10 +1267,11 @@ async function 设置_安全() {
     <div class="高设页头">
       <div class="高设面包屑">设置 / 安全设置</div>
       <h1>安全设置</h1>
-      <p>管理登录账号密码与 Cloudflare Turnstile 人机验证。</p>
+      <p>管理登录账号密码、备份与附件加密密钥及 Cloudflare Turnstile 人机验证。</p>
     </div>
     <div class="高设页签栏">
       <button type="button" class="高设页签${安全设置页签 === 'pwd' ? ' 激活' : ''}" data-安全页签="pwd" onclick="切安全页签('pwd')">登录密码</button>
+      <button type="button" class="高设页签${安全设置页签 === 'key' ? ' 激活' : ''}" data-安全页签="key" onclick="切安全页签('key')">备份密钥${备份已解锁 ? '' : ' · 未解锁'}</button>
       <button type="button" class="高设页签${安全设置页签 === 'ts' ? ' 激活' : ''}" data-安全页签="ts" onclick="切安全页签('ts')">人机验证</button>
     </div>
     <div class="卡片" data-安全面板="pwd" ${安全设置页签 === 'pwd' ? '' : 'hidden'}>
@@ -1282,6 +1284,17 @@ async function 设置_安全() {
         <div class="字段"><label>确认新密码（再输一次）</label>${密码框HTML('密新2', 'new-password')}</div>
       </div>
       <div style="margin-top:12px"><button class="btn" onclick="修改密码()">修改登录密码</button></div>
+    </div>
+    <div class="卡片" data-安全面板="key" ${安全设置页签 === 'key' ? '' : 'hidden'}>
+      <h2>备份与附件加密密钥${备份已解锁 ? ' <span class="徽章 已核收">已解锁</span>' : ' <span class="徽章">未解锁</span>'}</h2>
+      <p style="color:var(--次文字);font-size:13px;line-height:1.7;margin-bottom:14px">
+        ${备份已解锁
+          ? '备份密钥已加载到内存，每日自动备份、合同附件加密上传/预览/下载及退房归档均已正常工作。密钥仅存内存、不写磁盘，重启服务后需重新输入（或通过环境变量 <code>BACKUP_KEY</code> 自动注入）。'
+          : '当前尚未解锁备份密钥。未解锁不影响日常收租、抄表、退房等核心业务，但会暂停每日自动备份、附件上传/查看与退房归档（退房记录会暂存待归档，解锁后自动补齐）。'}
+      </p>
+      <div>
+        <button type="button" class="btn" onclick="弹出备份密钥解锁(true)">${备份已解锁 ? '重新校验 / 更换密钥' : '输入密钥解锁'}</button>
+      </div>
     </div>
     <div class="卡片" data-安全面板="ts" ${安全设置页签 === 'ts' ? '' : 'hidden'}>
       <h2>人机验证（Cloudflare Turnstile）${已开 ? ' <span class="徽章 已核收">已开启</span>' : ''}${密钥由环境 ? ' <span class="徽章">环境变量</span>' : ''}</h2>
@@ -1756,6 +1769,7 @@ async function 设置_参数() {
           <div class="字段"><label>水费单价 <span class="高设单位">元/方</span></label><input id="设水价" type="number" step="0.01" min="0" value="${s.水价}"></div>
           <div class="字段"><label>电费单价 <span class="高设单位">元/度</span></label><input id="设电价" type="number" step="0.01" min="0" value="${s.电价}"></div>
           <div class="字段"><label>钟点房默认房费 <span class="高设单位">元</span></label><input id="设钟点价" type="number" step="0.01" min="0" value="${s.钟点房默认价 ?? 60}"></div>
+          <div class="字段"><label>附件保留年限 <span class="高设单位">年</span></label><input id="设附件保留年限" type="number" step="1" min="1" max="20" value="${s.附件保留年限 ?? 3}"></div>
         </div>
         <div class="高设卡底">
           <span class="注">修改后仅影响之后新录入的数据</span>
@@ -1911,11 +1925,13 @@ window.保存参数变量 = async function() {
   const 水价 = Number(document.getElementById('设水价').value);
   const 电价 = Number(document.getElementById('设电价').value);
   const 钟点房默认价 = Number(document.getElementById('设钟点价').value);
+  const 附件保留年限 = Math.round(Number(document.getElementById('设附件保留年限')?.value || 3));
   if (!(水价 > 0)) { 提示('水费单价要填大于 0 的数字'); return; }
   if (!(电价 > 0)) { 提示('电费单价要填大于 0 的数字'); return; }
   if (!(钟点房默认价 > 0)) { 提示('钟点房默认房费要填大于 0 的数字'); return; }
-  if (!await 询问确认('保存参数变量', `水费 ${精金额(水价)} 元/方、电费 ${精金额(电价)} 元/度、钟点房默认 ${精金额(钟点房默认价)} 元。`)) return;
-  const s = await api('/api/settings', { method: 'POST', body: { 水价, 电价, 钟点房默认价 } });
+  if (!(附件保留年限 >= 1 && 附件保留年限 <= 20)) { 提示('附件保留年限请填 1 到 20 之间的整数'); return; }
+  if (!await 询问确认('保存参数变量', `水费 ${精金额(水价)} 元/方、电费 ${精金额(电价)} 元/度、钟点房默认 ${精金额(钟点房默认价)} 元、附件保留 ${附件保留年限} 年。`)) return;
+  const s = await api('/api/settings', { method: 'POST', body: { 水价, 电价, 钟点房默认价, 附件保留年限 } });
   if (s.错误) { 提示(s.错误); return; }
   全局.settings = s; 提示('已保存'); 刷新设置详情();
 };
@@ -2024,11 +2040,29 @@ window.导出加密备份弹窗 = function() {
     <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">请输入不少于 <b>12 位</b> 的加密口令。备份文件将以 <code>AES-256-GCM</code> 加密保存，<b>口令丢失将无法找回或解密</b>，请务必存入密码管理器。</p>
     <div class="表单">
       <div class="字段"><label>备份加密口令（至少 12 位）</label>${密码框HTML('导备口令', 'new-password')}</div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--次文字)"><input type="checkbox" id="导备含附件" checked> 包含附件与退租归档（文件较大；取消则只导出数据）</label>
+      <div id="导备附件统计" style="margin-top:6px;font-size:12px;color:var(--次文字)"></div>
     </div>
     <div class="模态底部">
       <button type="button" class="btn 次" onclick="关闭模态()">取消</button>
       <button type="button" class="btn" onclick="执行加密备份导出()">加密并下载</button>
     </div>`);
+  api('/api/attachments/stats').then(st => {
+    const el = document.getElementById('导备附件统计');
+    if (!el || !st || st.错误) return;
+    const 字节 = Number(st.总字节) || 0;
+    const mb = 字节 / 1024 / 1024;
+    const 大小文本 = 字节 >= 1024 * 1024 ? `${mb.toFixed(1)} MB` : `${Math.round(字节 / 1024)} KB`;
+    if (mb > 55) {
+      el.style.color = 'var(--红)';
+      el.textContent = `当前附件与归档共 ${st.文件数 || 0} 个文件（约 ${大小文本}），导出体积可能接近 100 MB 导入上限，建议取消勾选附件或先清理旧归档`;
+    } else if (mb > 15) {
+      el.style.color = 'var(--warn-text, #8a5a00)';
+      el.textContent = `当前附件与归档共 ${st.文件数 || 0} 个文件（约 ${大小文本}），备份较大，请确认存储空间`;
+    } else {
+      el.textContent = `当前附件与归档共 ${st.文件数 || 0} 个文件（约 ${大小文本}）`;
+    }
+  }).catch(() => {});
 };
 
 window.执行加密备份导出 = async function() {
@@ -2038,7 +2072,7 @@ window.执行加密备份导出 = async function() {
     const r = await fetch('/api/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ 口令 })
+      body: JSON.stringify({ 口令, 含附件: (document.getElementById('导备含附件') || {}).checked !== false })
     });
     if (r.status === 401) { location.replace('/login'); return; }
     if (!r.ok) {

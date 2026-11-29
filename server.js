@@ -10,6 +10,12 @@ const app = express();
 const 数据目录 = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
 const 数据文件 = path.join(数据目录, '数据.json');
 const 每日备份目录 = path.join(数据目录, '备份', 'daily');
+const 附件库 = require('./lib/附件与归档');
+const 附件根目录 = path.join(数据目录, '附件');
+const 附件待上传目录 = path.join(附件根目录, '待上传');
+const 附件在租目录 = path.join(附件根目录, '在租');
+const 归档根目录 = path.join(数据目录, '归档');
+const 密钥校验文件 = path.join(附件根目录, '密钥校验.json');
 
 // ============ 在线更新：版本读取 ============
 let 版本缓存 = null;
@@ -287,7 +293,9 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '20mb' })); // 备份/导入时完整备份可能超 100kb 默认限制，放大到 20mb
+const 默认Json解析 = express.json({ limit: '20mb' });
+// /api/import 单独挂 100mb 限制（含附件完整备份较大），其余接口仍保持 20mb
+app.use((req, res, next) => req.path === '/api/import' ? next() : 默认Json解析(req, res, next));
 
 // 独立登录页（无需登录即可访问；已登录则直接回首页）
 app.get('/login', (req, res) => {
@@ -1277,6 +1285,9 @@ app.post('/api/rooms', (req, res) => {
   const 档案id = req.body.档案id;
   const 房 = { ...req.body, id: 新id(data.rooms) };   // id 放最后，防止前端传来的 id 盖掉自增 id
   delete 房.档案id;   // 这个字段只为回写客人档案而来，不该存进房间档案
+  let 附件新增;
+  try { 附件新增 = 认领附件(房.附件); } catch (e) { return res.status(400).json({ 错误: e.message }); }
+  房.附件 = [];
   // 预缴金不再存在房间上，改成一条「预缴记录」，便于以后多次续交和查明细。
   // 月份优先用表单填的「哪个月交的」（补录以前交的钱要靠它），没填才回退到入住月
   const 入住月 = 房.入住日 ? String(房.入住日).slice(0, 7) : (data.settings.当前月份 || 当前月份());
@@ -1286,6 +1297,12 @@ app.post('/api/rooms', (req, res) => {
   }
   记预缴(data, 房号, 预缴月, 房.预缴金, 房.管理费预缴金, '入住时预缴');
   delete 房.预缴金; delete 房.管理费预缴金; delete 房.预缴月份;
+  房.附件 = 附件新增;
+  const 已有名称 = new Set();
+  for (const m of 房.附件) {
+    m.名称 = 附件库.生成附件规范名(房, m, 已有名称);
+    移动附件(m, '附件/在租');
+  }
   data.rooms.push(房);
   记客人(房.租客姓名, 房.身份证, 房.电话, '', 档案id);   // 月租不带备注（按用户要求）
   // 自动生成初始抄表记录：日期=入住日，读数=水电底度
@@ -1299,6 +1316,9 @@ app.put('/api/rooms/:id', (req, res) => {
   const data = 读数据(); const i = data.rooms.findIndex(r => r.id == req.params.id);
   if (i < 0) return res.status(404).json({ 错误: '房间不存在' });
   const 档案id = req.body.档案id;
+  let 附件新增;
+  try { 附件新增 = 认领附件(req.body.附件); } catch (e) { return res.status(400).json({ 错误: e.message }); }
+  delete req.body.附件;
   data.rooms[i] = { ...data.rooms[i], ...req.body, id: data.rooms[i].id };
   delete data.rooms[i].档案id;   // 同上：不存进房间档案
   // 编辑时填了预缴金 = 追加一笔预缴（不是覆盖）。月份取表单里的「哪个月交的」，没填才用当前月份。
@@ -1310,6 +1330,11 @@ app.put('/api/rooms/:id', (req, res) => {
   }
   记预缴(data, data.rooms[i].房号, 追加月, req.body.预缴金, req.body.管理费预缴金, '编辑时补录');
   delete data.rooms[i].预缴金; delete data.rooms[i].管理费预缴金; delete data.rooms[i].预缴月份;
+  for (const m of 附件新增) 移动附件(m, '附件/在租');
+  data.rooms[i].附件 = [...(data.rooms[i].附件 || []), ...附件新增];
+  // 编辑保存时统一按最新规则（房号_类型_姓名[_序号].扩展名）同步重命名，改姓名或清理旧命名都能自动对齐
+  const 已有名称 = new Set();
+  for (const a of data.rooms[i].附件) a.名称 = 附件库.生成附件规范名(data.rooms[i], a, 已有名称);
   记操作日志(data, 当前操作人(), '修改房间档案', `${data.rooms[i].房号} (${data.rooms[i].租客姓名 || '—'})`, '');
   写数据(data);
   记客人(data.rooms[i].租客姓名, data.rooms[i].身份证, data.rooms[i].电话, '', 档案id);   // 编辑时补填的也存档
@@ -1405,6 +1430,334 @@ app.delete('/api/prepay/:id', (req, res) => {
   res.json(房 ? 预缴概况(data, 房) : { ok: true, 房号: 条.房号, 明细: [], 余额: 0 });
 });
 
+// ============ 附件 & 退房归档 ============
+// 附件与归档都加密保存，需要先解锁备份密钥（或配置 BACKUP_KEY）。未解锁只影响附件与归档，不影响其它业务。
+function 确保目录(p) { fs.mkdirSync(p, { recursive: true }); }
+function 确保密钥校验文件(密钥) {
+  if (!密钥 || fs.existsSync(密钥校验文件)) return;
+  确保目录(附件根目录);
+  const 包 = 附件库.生成密钥校验包(密钥);
+  const 临时 = 密钥校验文件 + '.tmp';
+  fs.writeFileSync(临时, JSON.stringify(包, null, 2), 'utf8');
+  fs.renameSync(临时, 密钥校验文件);
+}
+function 校验密钥一致性(密钥) {
+  if (!fs.existsSync(密钥校验文件)) return true;
+  try {
+    const 包 = JSON.parse(fs.readFileSync(密钥校验文件, 'utf8'));
+    return 附件库.验证密钥校验包(包, 密钥);
+  } catch (e) {
+    return false;
+  }
+}
+function 未解锁HTML页(标题) {
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${附件库.转义HTML(标题)}</title>
+<style>body{font-family:"Microsoft YaHei",system-ui,sans-serif;margin:0;padding:48px 20px;background:#f7f5f0;color:#1d1b18;text-align:center}.卡{max-width:440px;margin:0 auto;background:#fff;border:1px solid #e3ddd0;border-radius:12px;padding:28px 24px}h1{font-size:18px;margin:0 0 10px}p{font-size:14px;color:#6b655c;line-height:1.6;margin:0 0 18px}button{padding:8px 18px;border:none;border-radius:8px;background:#8a6a2e;color:#fff;font-size:14px;cursor:pointer}</style>
+</head><body><div class="卡"><h1>${附件库.转义HTML(标题)}</h1><p>请先回到租房管家「设置 → 数据备份」中解锁备份密钥，解锁后再重新打开即可查看。</p><button onclick="window.close()">关闭页面</button></div></body></html>`;
+}
+function 需要备份密钥(res, req, 浏览器友好 = false) {
+  if (读自动备份密钥()) return true;
+  if (浏览器友好 && req && /text\/html/i.test(String(req.headers.accept || ''))) {
+    res.status(400).setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(未解锁HTML页('请先解锁备份密钥'));
+    return false;
+  }
+  res.status(400).json({ 错误: '请先解锁备份密钥（附件和退房归档需要加密保存，解锁后即可使用）', 需解锁: true });
+  return false;
+}
+function 附件绝对路径(相对) {
+  const 安全 = 附件库.安全相对路径(相对);
+  return 安全 ? path.join(数据目录, 安全) : null;
+}
+// 待上传（未保存到房间）的附件超过 24 小时自动清理，避免表单取消后残留
+function 清理待上传附件() {
+  try {
+    if (!fs.existsSync(附件待上传目录)) return;
+    const 截止 = Date.now() - 24 * 3600 * 1000;
+    for (const f of fs.readdirSync(附件待上传目录)) {
+      const p = path.join(附件待上传目录, f);
+      if (fs.statSync(p).mtimeMs < 截止) fs.rmSync(p, { force: true });
+    }
+  } catch (e) { /* 清理失败不影响业务 */ }
+}
+// 把附件文件从当前位置挪到目标目录（如 附件/在租、归档/xxx/附件），并更新元数据里的路径
+function 移动附件(meta, 目标相对目录) {
+  const 旧 = 附件绝对路径(meta.路径);
+  const 新相对 = `${目标相对目录}/${meta.pid}.enc`;
+  const 新 = 附件绝对路径(新相对);
+  if (!新) throw new Error('附件路径不合法');
+  if (旧 && 旧 !== 新 && fs.existsSync(旧)) { 确保目录(path.dirname(新)); fs.renameSync(旧, 新); }
+  meta.路径 = 新相对;
+  return meta;
+}
+// 把前端传来的待上传附件（只认编号）转成房间上的附件元数据；文件校验存在才通过
+function 认领附件(列表) {
+  const 结果 = [];
+  for (const a of (Array.isArray(列表) ? 列表 : [])) {
+    const pid = String((a && a.pid) || '');
+    if (!附件库.合法附件ID.test(pid)) throw new Error('附件编号不合法，请重新上传');
+    if (!fs.existsSync(path.join(附件待上传目录, `${pid}.enc`))) throw new Error('附件已失效，请重新上传');
+    结果.push({
+      pid,
+      类型: 附件库.允许类型.includes(a.类型) ? a.类型 : '其他',
+      名称: 附件库.清理文件名(a.名称),
+      大小: Number(a.大小) || 0,
+      路径: `附件/待上传/${pid}.enc`,
+      上传时间: new Date().toISOString(),
+    });
+  }
+  return 结果;
+}
+function 查找附件(data, pid) {
+  for (const r of (data.rooms || [])) for (const a of (r.附件 || [])) if (a.pid === pid) return a;
+  for (const c of (data.退房记录 || [])) for (const a of (c.附件 || [])) if (a.pid === pid) return a;
+  return null;
+}
+function 附件保留年限(data) { return Number(data.settings && data.settings.附件保留年限) || 3; }
+function 下月(月) {
+  let [y, m] = String(月).split('-').map(Number);
+  m += 1; if (m > 12) { y += 1; m = 1; }
+  return `${y}-${补零(m)}`;
+}
+// 匹配锁定月快照里的账单：先房号+租客精确匹配，找不到再兜底取同房号非空置账单（多条时取交租日最接近入住日号者）
+function 匹配快照账单(快照账单列表, 房) {
+  const 列表 = Array.isArray(快照账单列表) ? 快照账单列表 : [];
+  const 精确 = 列表.find(b => b.房号 === 房.房号 && b.租客 === 房.租客姓名);
+  if (精确) return 精确;
+  const 候选 = 列表.filter(b => b.房号 === 房.房号 && b.状态 !== '未出租' && b.租客);
+  if (候选.length === 0) return null;
+  if (候选.length === 1) return 候选[0];
+  const 入住日号 = Number(String(房.入住日 || '').slice(8, 10)) || 0;
+  if (!入住日号) return 候选[0];
+  return 候选.slice().sort((a, b) => Math.abs((Number(a.交租日) || 0) - 入住日号) - Math.abs((Number(b.交租日) || 0) - 入住日号))[0];
+}
+// 组装一段租期的档案：房间快照、退房记录、逐月账单（已锁定月用快照，未锁定月现算）
+function 组装档案(data, 房, 记录) {
+  const 月账单 = [];
+  const 入住日合法 = /^\d{4}-\d{2}-\d{2}$/.test(String(房.入住日 || ''));
+  const 退房日合法 = /^\d{4}-\d{2}-\d{2}$/.test(String(记录.日期 || ''));
+  let 逐月账单缺失 = false;
+  if (!入住日合法) {
+    逐月账单缺失 = true;
+  } else {
+    const 起 = String(房.入住日).slice(0, 7);
+    const 止 = 退房日合法 ? String(记录.日期).slice(0, 7) : String(今天()).slice(0, 7);
+    let 步 = 0;
+    for (let m = 起; m <= 止 && 步 < 240; m = 下月(m), 步 += 1) {
+      try {
+        if (月份已锁定(data, m)) {
+          const 快照 = (data.月度快照 || []).find(k => k.月份 === m);
+          const 账 = 匹配快照账单(快照 && 快照.账单, 房);
+          if (账) 月账单.push({ ...账, 月份: m });
+        } else {
+          const 账 = 生成账单(data, 房, m);
+          if (账 && 账.租客) 月账单.push({ ...账, 月份: m });
+        }
+      } catch (e) { 记系统错误('归档逐月账单', e, 'archive'); }
+    }
+  }
+  return {
+    版本: 1,
+    房号: 房.房号,
+    租客: 记录.租客,
+    电话: 记录.电话,
+    身份证: 记录.身份证,
+    入住日: 房.入住日 || '',
+    退房日期: 记录.日期,
+    逐月账单缺失,
+    房间快照: JSON.parse(JSON.stringify(房)),
+    退房记录: JSON.parse(JSON.stringify(记录)),
+    月账单,
+    附件: (记录.附件 || []).map(a => ({ ...a })),
+  };
+}
+// 写入一个归档文件夹：按 归档/房号/租客_入住日至退房日 存放；有附件才创建 附件/ 子目录
+function 写入归档(记录, 档案) {
+  const 房号目 = 附件库.归档房号目录(档案.房号);
+  const 房号路径 = path.join(归档根目录, 房号目);
+  确保目录(房号路径);
+  const 已有 = new Set(fs.readdirSync(房号路径));
+  const 租期目 = 附件库.归档目录名(档案.房号, 档案.入住日, 档案.退房日期, 已有, 档案.租客);
+  const 名 = `${房号目}/${租期目}`;
+  const 目录 = path.join(房号路径, 租期目);
+  确保目录(目录);
+  if (Array.isArray(档案.附件) && 档案.附件.length > 0) {
+    确保目录(path.join(目录, '附件'));
+    for (const a of 档案.附件) 移动附件(a, `归档/${名}/附件`);
+  }
+  记录.附件 = (档案.附件 || []).map(a => ({ ...a }));
+  记录.归档目录 = 名;
+  档案.归档目录 = 名;
+  档案.保留至 = 记录.保留至 || '';
+  const 北京此刻 = 北京();
+  档案.生成时间 = `${北京日期()} ${补零(北京此刻.getUTCHours())}:${补零(北京此刻.getUTCMinutes())}`;
+  档案.退房记录 = JSON.parse(JSON.stringify(记录));
+  const 密钥 = 读自动备份密钥();
+  确保密钥校验文件(密钥);
+  fs.writeFileSync(path.join(目录, '档案.enc'), 附件库.加密字节(Buffer.from(JSON.stringify(档案), 'utf8'), 密钥));
+  fs.writeFileSync(path.join(目录, '快照.enc'), 附件库.加密字节(Buffer.from(附件库.生成快照HTML(档案), 'utf8'), 密钥));
+  return 名;
+}
+function 删除归档目录(归档相对名) {
+  if (!归档相对名) return;
+  const 目标 = 附件绝对路径(`归档/${归档相对名}`);
+  if (!目标) return;
+  fs.rmSync(目标, { recursive: true, force: true });
+  // 如果房号父目录已空，一并清理，避免残留空文件夹
+  const 父 = path.dirname(目标);
+  if (父 !== 归档根目录 && 父.startsWith(归档根目录 + path.sep) && fs.existsSync(父)) {
+    try { if (fs.readdirSync(父).length === 0) fs.rmdirSync(父); } catch (e) {}
+  }
+}
+// 解锁备份密钥后，把之前因未解锁而排队的退房归档补上
+function 处理待归档(data) {
+  if (!读自动备份密钥() || !Array.isArray(data.待归档) || data.待归档.length === 0) return 0;
+  let 完成 = 0;
+  const 剩余 = [];
+  for (const 项 of data.待归档) {
+    const 记录 = (data.退房记录 || []).find(r => r.id == 项.记录id);
+    if (!记录) continue;
+    try {
+      写入归档(记录, 项.档案);
+      记录.归档状态 = '已归档';
+      完成 += 1;
+    } catch (e) { 记系统错误('补归档', e, 'archive'); 剩余.push(项); }
+  }
+  data.待归档 = 剩余;
+  return 完成;
+}
+// 备份时显式收集：密钥校验.json、附件/在租/、归档/（排除 附件/待上传/ 里的未保存临时文件）
+function 收集附件文件() {
+  const 结果 = {};
+  const 走 = 目录 => {
+    if (!fs.existsSync(目录)) return;
+    for (const f of fs.readdirSync(目录, { withFileTypes: true })) {
+      const p = path.join(目录, f.name);
+      if (f.isDirectory()) 走(p);
+      else if (f.isFile()) {
+        const 相对 = path.relative(数据目录, p).split(path.sep).join('/');
+        结果[相对] = fs.readFileSync(p).toString('base64');
+      }
+    }
+  };
+  if (fs.existsSync(密钥校验文件)) 结果['附件/密钥校验.json'] = fs.readFileSync(密钥校验文件).toString('base64');
+  走(附件在租目录);
+  走(归档根目录);
+  return 结果;
+}
+function 统计附件大小() {
+  let 总字节 = 0, 文件数 = 0;
+  const 走 = 目录 => {
+    if (!fs.existsSync(目录)) return;
+    for (const f of fs.readdirSync(目录, { withFileTypes: true })) {
+      const p = path.join(目录, f.name);
+      if (f.isDirectory()) 走(p);
+      else if (f.isFile()) { 总字节 += fs.statSync(p).size; 文件数 += 1; }
+    }
+  };
+  走(附件在租目录);
+  走(归档根目录);
+  return { 总字节, 文件数 };
+}
+// 镜像还原附件与归档：仅在备份包含「文件」字段时调用，先清空当前在租附件与归档目录，再按备份写回，避免残留备份里没有的旧归档
+function 还原附件文件(文件表) {
+  fs.rmSync(附件在租目录, { recursive: true, force: true });
+  fs.rmSync(归档根目录, { recursive: true, force: true });
+  for (const [相对, b64] of Object.entries(文件表 || {})) {
+    const 安全 = 附件库.安全相对路径(相对);
+    if (!安全 || typeof b64 !== 'string') continue;
+    const p = path.join(数据目录, 安全);
+    if (!p.startsWith(数据目录 + path.sep)) continue;
+    确保目录(path.dirname(p));
+    fs.writeFileSync(p, Buffer.from(b64, 'base64'));
+  }
+}
+
+// 附件与归档磁盘占用统计（供导出备份弹窗提示）
+app.get('/api/attachments/stats', (req, res) => {
+  res.json(统计附件大小());
+});
+// 附件：上传（先放待上传区，保存房间时再认领）
+app.post('/api/attachments', express.raw({ type: 'application/octet-stream', limit: '6mb' }), (req, res) => {
+  if (!需要备份密钥(res, req)) return;
+  const 类型 = String(req.query.类型 || '其他');
+  const 校验 = 附件库.校验附件(类型, req.body);
+  if (校验.错误) return res.status(400).json({ 错误: 校验.错误 });
+  确保目录(附件待上传目录);
+  const 密钥 = 读自动备份密钥();
+  确保密钥校验文件(密钥);
+  const pid = crypto.randomBytes(16).toString('hex');
+  const 包 = 附件库.加密字节(req.body, 密钥);
+  fs.writeFileSync(path.join(附件待上传目录, `${pid}.enc`), 包);
+  清理待上传附件();
+  res.json({ pid, 类型, 名称: 附件库.清理文件名(req.query.名称), 大小: req.body.length });
+});
+// 取消表单时删除还没保存的待上传附件（只会删待上传区的文件）
+app.delete('/api/attachments/:pid', (req, res) => {
+  if (!附件库.合法附件ID.test(req.params.pid)) return res.status(400).json({ 错误: '附件编号不合法' });
+  fs.rmSync(path.join(附件待上传目录, `${req.params.pid}.enc`), { force: true });
+  res.json({ ok: true });
+});
+// 查看附件：解密后按真实文件类型返回
+app.get('/api/attachments/:pid', (req, res) => {
+  if (!附件库.合法附件ID.test(req.params.pid)) return res.status(400).json({ 错误: '附件编号不合法' });
+  if (!需要备份密钥(res, req, true)) return;
+  const data = 读数据();
+  const 元 = 查找附件(data, req.params.pid);
+  if (!元) return res.status(404).json({ 错误: '附件不存在' });
+  const 文件 = 附件绝对路径(元.路径);
+  if (!文件 || !fs.existsSync(文件)) return res.status(404).json({ 错误: '附件文件丢失' });
+  try {
+    const 明文 = 附件库.解密字节(fs.readFileSync(文件), 读自动备份密钥());
+    const 识别 = 附件库.识别文件(明文);
+    const 下载 = req.query.download === '1' || req.query.download === 'true';
+    res.setHeader('Content-Type', 识别 ? 识别.类型 : 'application/octet-stream');
+    res.setHeader('Content-Disposition', `${下载 ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(元.名称 || 'attachment')}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(明文);
+  } catch (e) {
+    res.status(500).json({ 错误: '附件解密失败，请确认备份密钥是否正确' });
+  }
+});
+// 删除某个在租房间上的附件（文件与引用一起删）
+app.delete('/api/rooms/:id/attachments/:pid', (req, res) => {
+  const data = 读数据();
+  const 房 = data.rooms.find(r => r.id == req.params.id);
+  if (!房) return res.status(404).json({ 错误: '房间不存在' });
+  const 条 = (房.附件 || []).find(a => a.pid === req.params.pid);
+  if (!条) return res.status(404).json({ 错误: '附件不存在' });
+  房.附件 = 房.附件.filter(a => a.pid !== req.params.pid);
+  const 文件 = 附件绝对路径(条.路径);
+  if (文件) fs.rmSync(文件, { force: true });
+  记操作日志(data, 当前操作人(), '删除附件', 房.房号, `${条.类型}：${条.名称}`);
+  写数据(data);
+  res.json({ ok: true, 附件: 房.附件 });
+});
+// 退租快照（解密后的 HTML；同时支持 query ?dir= 与路径参数，兼容两层 房号/租期 目录）
+function 返回退租快照(req, res, 名) {
+  if (!需要备份密钥(res, req, true)) return;
+  const 目录名 = String(名 || '');
+  const data = 读数据();
+  const 记录 = (data.退房记录 || []).find(r => r.归档目录 === 目录名);
+  if (!记录) return res.status(404).json({ 错误: '归档不存在' });
+  const 文件 = 附件绝对路径(`归档/${记录.归档目录}/快照.enc`);
+  if (!文件 || !fs.existsSync(文件)) return res.status(404).json({ 错误: '快照文件丢失' });
+  try {
+    const html = 附件库.解密字节(fs.readFileSync(文件), 读自动备份密钥()).toString('utf8');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(html);
+  } catch (e) {
+    res.status(500).json({ 错误: '快照解密失败，请确认备份密钥是否正确' });
+  }
+}
+app.get('/api/archives/snapshot', (req, res) => 返回退租快照(req, res, req.query.dir));
+app.get('/api/archives/:dir/snapshot', (req, res) => 返回退租快照(req, res, req.params.dir));
+
 // 退房：记录退房信息 + 清空房间租客
 app.post('/api/checkout', (req, res) => {
   const data = 读数据();
@@ -1434,6 +1787,11 @@ app.post('/api/checkout', (req, res) => {
     记录.流水id = 流水.id;
   }
   // 退房后从 rooms 移除该房，房号留在房源表 → 自动变空置
+  记录.附件 = (房.附件 || []).map(a => ({ ...a }));
+  记录.保留至 = 附件库.加年(记录.日期, 附件保留年限(data));
+  const 档案 = 组装档案(data, 房, 记录);
+  if (读自动备份密钥()) { 写入归档(记录, 档案); 记录.归档状态 = '已归档'; }
+  else { 记录.归档状态 = '待归档'; data.待归档 = [...(data.待归档 || []), { 记录id: 记录.id, 档案 }]; }
   data.rooms = data.rooms.filter(r => r.房号 !== 房号);
   记操作日志(data, 当前操作人(), '月租退房', `${房号} (${记录.租客 || '—'})`, `退房日期:${记录.日期}，实退 ¥${退入金额}`);
   写数据(data);
@@ -1463,8 +1821,11 @@ app.post('/api/switch', (req, res) => {
   if (!data.房源.some(h => h.房号 === 新房号)) return res.status(400).json({ 错误: `新房号「${新房号}」不在房源清单里，请先在「设置 → 房源信息」添加` });
   let 新房 = data.rooms.find(r => r.房号 === 新房号);
   if (新房 && 租客存在(新房)) return res.status(400).json({ 错误: `新房 ${新房号} 已有租客` });
-  if (!新房) { 新房 = { id: 新id(data.rooms), 房号: 新房号, 月租金: 原房.月租金, 押金: 原房.押金, 管理费: 原房.管理费, 房卡押金: 原房.房卡押金, 水费单价: 原房.水费单价, 电费单价: 原房.电费单价, 水表底度: '', 电表底度: '', 租客姓名: '', 电话: '', 入住日: '', 到期日: '', 备注: '' }; data.rooms.push(新房); }
-  Object.assign(新房, { 租客姓名: 原房.租客姓名, 电话: 原房.电话, 身份证: 原房.身份证 || '', 入住日: 原房.入住日, 到期日: 原房.到期日, 水表底度: 新水底 || '', 电表底度: 新电底 || '', 备注: 原房.备注 });
+  if (!新房) { 新房 = { id: 新id(data.rooms), 房号: 新房号, 月租金: 原房.月租金, 押金: 原房.押金, 管理费: 原房.管理费, 房卡押金: 原房.房卡押金, 水费单价: 原房.水费单价, 电费单价: 原房.电费单价, 水表底度: '', 电表底度: '', 租客姓名: '', 电话: '', 入住日: '', 到期日: '', 备注: '', 附件: [] }; data.rooms.push(新房); }
+  const 换房附件 = (原房.附件 || []).map(a => ({ ...a }));
+  Object.assign(新房, { 租客姓名: 原房.租客姓名, 电话: 原房.电话, 身份证: 原房.身份证 || '', 入住日: 原房.入住日, 到期日: 原房.到期日, 水表底度: 新水底 || '', 电表底度: 新电底 || '', 备注: 原房.备注, 附件: 换房附件 });
+  const 新名集 = new Set();
+  for (const a of 新房.附件) a.名称 = 附件库.生成附件规范名(新房, a, 新名集);
   // 预缴记录跟着租客换到新房号，否则换完房免缴期凭空消失（原来就漏了这一步）
   for (const p of data.预缴记录) if (p.房号 === 原房号) p.房号 = 新房号;
   // 原房换出后从 rooms 移除，房号留在房源表 → 自动变空置
@@ -1490,9 +1851,15 @@ app.post('/api/checkouts/undo/:id', (req, res) => {
   // 退房超过 3 天不再允许撤销（防止旧账被误动，也避免拿错流水）
   if (记录.日期 && 距今天数(记录.日期) > 3) return res.status(400).json({ 错误: `退房已超过 3 天，不能再撤销（如需恢复请去「房间档案 → 添加租户」手动重建 ${记录.房号}）` });
   if (data.rooms.some(r => r.房号 === 记录.房号)) return res.status(400).json({ 错误: `房号「${记录.房号}」已在租，无法撤销退房` });
+  if (记录.归档目录) {
+    for (const a of (记录.附件 || [])) 移动附件(a, '附件/在租');
+    删除归档目录(记录.归档目录);
+  }
+  if (记录.附件) 记录.房间快照.附件 = (记录.附件 || []).map(a => ({ ...a }));
   data.rooms.push(记录.房间快照); // 恢复房间为在租
   if (记录.流水id) data.transactions = data.transactions.filter(t => t.id !== 记录.流水id); // 删退还流水
   data.退房记录 = data.退房记录.filter(r => r.id != req.params.id);
+  data.待归档 = (data.待归档 || []).filter(x => x.记录id != req.params.id);
   记操作日志(data, 当前操作人(), '撤销月租退房', `${记录.房号} (${记录.租客 || '—'})`, `原退房日:${记录.日期}`);
   写数据(data);
   res.json({ ok: true, 房号: 记录.房号 });
@@ -1501,6 +1868,11 @@ app.delete('/api/checkouts/:id', (req, res) => {
   const data = 读数据();
   const 记录 = data.退房记录.find(r => r.id == req.params.id);
   if (记录 && 月份已锁定(data, 记录.日期)) return res.status(400).json({ 错误: '该退房记录所在月已锁定，如需修改请先在设置里解锁' });
+  if (记录) {
+    if (记录.归档目录) 删除归档目录(记录.归档目录);
+    for (const a of (记录.附件 || [])) { const f = 附件绝对路径(a.路径); if (f) fs.rmSync(f, { force: true }); }
+  }
+  data.待归档 = (data.待归档 || []).filter(x => x.记录id != req.params.id);
   data.退房记录 = data.退房记录.filter(r => r.id != req.params.id);
   if (记录) 记操作日志(data, 当前操作人(), '删除退房记录', `${记录.房号} (${记录.租客 || '—'})`, `退房日:${记录.日期}`);
   写数据(data); res.json({ ok: true });
@@ -2283,7 +2655,9 @@ app.post('/api/unlock', (req, res) => {
 app.post('/api/backup/unlock', (req, res) => {
   const 密钥 = String((req.body && req.body.密钥) || '').trim();
   if (密钥.length < 12) return res.status(400).json({ 错误: '备份密钥至少需要 12 位' });
+  if (!校验密钥一致性(密钥)) return res.status(400).json({ 错误: '密钥与已加密的数据不一致，请核对后重试' });
   内存备份密钥 = 密钥;
+  try { const d = 读数据(); if (处理待归档(d) > 0) 写数据(d); } catch (e) { 记系统错误('补归档', e, 'unlock'); }
   try { 每日自动备份(读数据()); } catch (e) {}
   res.json({ ok: true, 自动备份已启用: true });
 });
@@ -2300,11 +2674,13 @@ app.post('/api/export', (req, res) => {
     const b = 北京();
     const 时间戳 = `${b.getUTCFullYear()}${补零(b.getUTCMonth() + 1)}${补零(b.getUTCDate())}_${补零(b.getUTCHours())}${补零(b.getUTCMinutes())}${补零(b.getUTCSeconds())}`;
     const 导出时间 = `${b.getUTCFullYear()}-${补零(b.getUTCMonth() + 1)}-${补零(b.getUTCDate())} ${补零(b.getUTCHours())}:${补零(b.getUTCMinutes())}:${补零(b.getUTCSeconds())}`;
+    const 含附件 = !(req.body && req.body.含附件 === false);
     const 备份 = {
       类型: '租房管家完整备份',
       版本: '1',
       导出时间,
       数据, 登录凭据, 客人档案,
+      ...(含附件 ? { 文件: 收集附件文件() } : {}),
     };
     const 密文包 = 加密备份(备份, 口令);
     try { 数据.settings.上次手动备份 = 导出时间; 写数据(数据); } catch (e) {}
@@ -2315,8 +2691,19 @@ app.post('/api/export', (req, res) => {
     res.status(500).json({ 错误: '导出失败：' + e.message });
   }
 });
+// 导入备份：单独放宽至 100mb（支持含附件完整备份），超限时返回 413 明确提示
+const 导入Json解析 = express.json({ limit: '100mb' });
+function 导入解析中间件(req, res, next) {
+  导入Json解析(req, res, err => {
+    if (err && (err.status === 413 || err.type === 'entity.too.large')) {
+      return res.status(413).json({ 错误: '备份文件超过 100 MB 上限，无法直接导入（建议在导出时取消勾选附件或清理旧归档）' });
+    }
+    if (err) return res.status(400).json({ 错误: '备份文件格式无效：' + err.message });
+    next();
+  });
+}
 // 导入备份：支持加密备份（AES-256-GCM + scrypt）与旧明文备份
-app.post('/api/import', (req, res) => {
+app.post('/api/import', 导入解析中间件, (req, res) => {
   try {
     const 请求体 = req.body;
     let 上传 = (请求体 && 请求体.备份 && typeof 请求体.备份 === 'object') ? 请求体.备份 : 请求体;
@@ -2345,6 +2732,7 @@ app.post('/api/import', (req, res) => {
         凭据缓存 = null;
       }
       if (Array.isArray(上传.客人档案)) 写客人档案(上传.客人档案);
+      if (上传.文件) 还原附件文件(上传.文件);
       res.json({ ok: true, 完整: true });
     } else if (Array.isArray(上传.rooms)) {
       // 旧格式：纯数据.json，只覆盖数据，不动登录凭据和客人档案（向后兼容旧备份）
@@ -2735,4 +3123,5 @@ let 重试次数 = 0;
   console.log('按 Ctrl+C 停止');
   // 服务启动后补一份当日自动备份（若今日尚未生成）
   每日自动备份();
+  清理待上传附件();
 });
