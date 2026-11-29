@@ -30,7 +30,7 @@
   --ok-text: #2F6845;
   --ok-a: color-mix(in srgb, #18A5A7 26%, #ffffff);
   --ok-b: color-mix(in srgb, #BFFFC7 52%, #ffffff);
-  --danger-a: color-mix(in srgb, #F9957F 72%, #ffffff);
+  --danger-a: #F9957F;
   --danger-b: #F2F5D0;
   --focus-ring: 0 0 0 3px rgba(31, 35, 41, 0.16);
 
@@ -1858,8 +1858,8 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --ok-text: #6BBF8A;
   --ok-a: rgba(24, 165, 167, 0.22);
   --ok-b: rgba(191, 255, 199, 0.14);
-  --danger-a: rgba(249, 149, 127, 0.24);
-  --danger-b: rgba(242, 245, 208, 0.14);
+  --danger-a: rgba(249, 149, 127, 0.34);
+  --danger-b: rgba(242, 245, 208, 0.18);
   --focus-ring: 0 0 0 3px rgba(232, 232, 230, 0.22);
 
   --accent: var(--ink);
