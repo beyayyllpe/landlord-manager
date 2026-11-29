@@ -1844,6 +1844,8 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --vacant-stripe: rgba(255, 255, 255, 0.045);
   --ok-bg: rgba(107, 191, 138, .16);
   --ok-text: #6BBF8A;
+  --ok-a: rgba(234, 214, 238, 0.14);
+  --ok-b: rgba(160, 241, 234, 0.18);
   --focus-ring: 0 0 0 3px rgba(232, 232, 230, 0.22);
 
   --accent: var(--ink);
@@ -2470,11 +2472,10 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.淡化:hover { opacity: .5; filter: none; }
 .全景房格.已核收 {
   background:
-    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--ok-bg) 92%, #ffffff) 0%, transparent 62%),
-    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--info-bg) 82%, var(--ok-bg)) 0%, transparent 66%),
-    radial-gradient(circle at var(--g3, 82% 16%), color-mix(in srgb, var(--ok-bg) 74%, var(--ok-text) 16%) 0%, transparent 58%),
-    var(--ok-bg);
-  border-color: color-mix(in srgb, var(--ok-text) 24%, transparent);
+    radial-gradient(circle at var(--g1, 14% 20%), var(--ok-a) 0%, transparent 68%),
+    radial-gradient(circle at var(--g2, 88% 86%), var(--ok-b) 0%, transparent 72%),
+    linear-gradient(135deg, var(--ok-a) 0%, var(--ok-b) 100%);
+  border-color: color-mix(in srgb, var(--ok-text) 22%, transparent);
   color: var(--ok-text);
 }
 .全景房格.空置净,
