@@ -34,7 +34,7 @@ async function 渲染租客账单(容器) {
         </div>
       </div>
     </div>
-    <div id="租客账单列表">加载中…</div>`;
+    <div id="租客账单列表"></div>`;
   await 加载租客账单列表();
 }
 window.切账单范围 = function(范围) { 账单搜索范围 = 范围; 渲染(); };

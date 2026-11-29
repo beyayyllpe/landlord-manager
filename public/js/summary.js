@@ -6,8 +6,6 @@ let 日租姓名筛选 = ''; let 日租房号筛选 = '';   // 只作用在日�
 async function 渲染账单(容器) {
   if (!汇总月份) 汇总月份 = 全局.settings.当前月份;
   const 月 = 汇总月份;
-  容器.innerHTML = `<div id="账单tab内容"></div>`;
-  const el = document.getElementById('账单tab内容');
   const [s, 账单, daily, 支出, 历史汇总] = await Promise.all([
     api(`/api/summary?month=${月}`),
     汇总类型 === '月租' ? api(`/api/bills?month=${月}`) : Promise.resolve(null),
@@ -15,6 +13,11 @@ async function 渲染账单(容器) {
     汇总类型 === '支出' ? api(`/api/transactions?month=${月}`) : Promise.resolve(null),
     api('/api/history').catch(() => [])
   ]);
+  let el = document.getElementById('账单tab内容');
+  if (!el || !容器.contains(el)) {
+    容器.innerHTML = `<div id="账单tab内容"></div>`;
+    el = document.getElementById('账单tab内容');
+  }
 
   const 子筛选HTML = `<div class="工具栏" style="margin-bottom:12px">
     <select onchange="汇总类型=this.value;渲染()">
@@ -184,7 +187,7 @@ function 渲染汇总对比图() {
 let 账单月份筛选 = ''; let 账单盈亏筛选 = '全部'; let 账单排序字段 = ''; let 全部趋势模式 = '累计';
 window.显示全部账单 = async function() {
   const el = document.getElementById('账单tab内容');
-  el.innerHTML = '<div class="空">加载中…</div>';
+  if (!el) return;
   // 实时历史汇总：改历史数据后自动联动（后端 /api/history 按 summary 同一口径现算，不再读切月固化的快照）
   const 结果 = await api('/api/history');
   // 房租支出：每半年 150000（2023-03~2026-08）月摊 25000；2026-09 起每半年 110000，前 5 月各 18333、第 6 月 18335 补齐差额
@@ -369,6 +372,7 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
 }
 async function 渲染月租(容器) {
   const 月 = 全局.settings.当前月份;
+  const 账单 = await api(`/api/bills?month=${月}`);
   容器.innerHTML = `
     <div class="卡片"><div class="工具栏">
       <select onchange="账单状态筛选=this.value;渲染()">
@@ -379,9 +383,7 @@ async function 渲染月租(容器) {
         <option value="未出租" ${账单状态筛选==='未出租'?'selected':''}>未出租</option>
       </select>
       <label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label>
-    </div></div>`;
-  const 账单 = await api(`/api/bills?month=${月}`);
-  容器.innerHTML += 月租表HTML(账单, 月, false);
+    </div></div>` + 月租表HTML(账单, 月, false);
 }
 
 // 日租表按实时日期封顶：当月只出到今天为止的日子（没到的日子不显示），历史月出整月。指定搜索日就只出那一天。
