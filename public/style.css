@@ -2499,11 +2499,11 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.欠费,
 .全景房格.未交 {
   background:
-    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--danger-bg) 90%, #ffffff) 0%, transparent 62%),
-    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--warn-bg) 80%, var(--danger-bg)) 0%, transparent 66%),
-    radial-gradient(circle at var(--g3, 80% 18%), color-mix(in srgb, var(--danger-bg) 80%, var(--danger-text) 14%) 0%, transparent 58%),
-    var(--danger-bg);
-  border-color: color-mix(in srgb, var(--danger-text) 26%, transparent);
+    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--danger-bg) 94%, #ffffff) 0%, transparent 62%),
+    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--danger-bg) 72%, var(--danger-text) 28%) 0%, transparent 66%),
+    radial-gradient(circle at var(--g3, 80% 18%), color-mix(in srgb, var(--danger-bg) 82%, var(--danger-text) 18%) 0%, transparent 58%),
+    color-mix(in srgb, var(--danger-bg) 88%, var(--danger-text) 12%);
+  border-color: color-mix(in srgb, var(--danger-text) 30%, transparent);
   color: var(--danger-text);
 }
 .全景房格.未抄,
