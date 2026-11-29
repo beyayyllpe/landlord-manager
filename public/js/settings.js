@@ -1844,7 +1844,10 @@ async function 设置_参数() {
   const 在租集合 = new Set(rooms.filter(r => r.月租金 !== '' && r.月租金 != null).map(r => r.房号));
   const 日租态Map = new Map(((房态包 && 房态包.房间) || []).map(x => [x.房号, x]));
   const 分段 = (s.工资分段 || []).slice().sort((a, b) => String(a.起始月份).localeCompare(String(b.起始月份)));
-  const 锁定列表 = (全局.月度快照 || []).slice().sort((a, b) => String(a.月份).localeCompare(String(b.月份)));
+  const 快照Map = new Map((全局.月度快照 || []).map(k => [k.月份, k]));
+  const 历史月集 = new Set([...(全局.历史总账单 || []).map(h => h.月份), ...快照Map.keys()].filter(Boolean));
+  const 锁定列表 = [...历史月集].sort().map(月份 => ({ 月份, 快照: 快照Map.get(月份) || null }));
+  const 未锁数 = 锁定列表.length - 快照Map.size;
 
   const 页签列表 = ['账单与月份', '变量设置', '房源信息', '备案信息', '日志'];
   if (!页签列表.includes(高级设置页签)) 高级设置页签 = '账单与月份';
@@ -1880,18 +1883,19 @@ async function 设置_参数() {
 
       ${锁定列表.length ? 折叠卡片('已锁定月', `
         <div style="display:flex;flex-direction:column;gap:2px">
-          <h2 style="margin:0">已锁定月份 <span style="color:var(--ink-3);font-weight:500">${锁定列表.length}</span></h2>
+          <h2 style="margin:0">已锁定月份 <span style="color:var(--ink-3);font-weight:500">${快照Map.size}${未锁数 > 0 ? ` · ${未锁数} 已解锁` : ''}</span></h2>
           <span style="font-size:12.5px;color:var(--ink-3);font-weight:400">锁定后账单固化为历史快照。要修改，请先解锁，修改完再重新锁定。</span>
         </div>`, `
         <div class="高设表框"><table>
           <tr><th>月份</th><th>锁定时间</th><th class="高设操头">操作</th></tr>
           ${锁定列表.map(k => `<tr>
             <td><b style="font-variant-numeric:tabular-nums">${转义(k.月份)}</b></td>
-            <td style="color:var(--ink-3);font-variant-numeric:tabular-nums">${转义((k.锁定时间 || '').slice(0, 10))}</td>
+            <td style="color:var(--ink-3);font-variant-numeric:tabular-nums">${k.快照 ? 转义((k.快照.锁定时间 || '').slice(0, 10)) : '<span class="徽章" style="background:var(--warn-bg);color:var(--warn-text)">已解锁（可编辑）</span>'}</td>
             <td class="高设操列">
               <div class="分段操作栏" style="justify-content:flex-end">
-                <button type="button" class="分段钮 红" onclick="解锁月('${转义(k.月份)}')">解锁</button>
-                <button type="button" class="分段钮" onclick="锁定月('${转义(k.月份)}')">重新锁定</button>
+                ${k.快照
+                  ? `<button type="button" class="分段钮 红" onclick="解锁月('${转义(k.月份)}')">解锁</button><button type="button" class="分段钮" onclick="锁定月('${转义(k.月份)}')">重新锁定</button>`
+                  : `<button type="button" class="分段钮 绿 激活" onclick="锁定月('${转义(k.月份)}')">重新锁定</button>`}
               </div>
             </td>
           </tr>`).join('')}
