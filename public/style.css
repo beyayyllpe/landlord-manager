@@ -32,9 +32,9 @@
   --ok-b: color-mix(in srgb, #BFFFC7 52%, #ffffff);
   --danger-a: #F9957F;
   --danger-b: #F2F5D0;
-  --unpaid-a: color-mix(in srgb, #FB6F63 38%, #ffffff);
-  --unpaid-b: color-mix(in srgb, #FB9383 32%, #ffffff);
-  --unpaid-c: color-mix(in srgb, #FB9383 18%, #ffffff);
+  --unpaid-a: color-mix(in srgb, #FB6F63 58%, #ffffff);
+  --unpaid-b: color-mix(in srgb, #FB9383 48%, #ffffff);
+  --unpaid-c: color-mix(in srgb, #FB9383 30%, #ffffff);
   --dirty-a: #F2E6B8;
   --dirty-b: #F2BFB4;
   --dirty-c: #F1CCA6;
@@ -1868,9 +1868,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --ok-b: rgba(191, 255, 199, 0.14);
   --danger-a: rgba(249, 149, 127, 0.34);
   --danger-b: rgba(242, 245, 208, 0.18);
-  --unpaid-a: rgba(248, 54, 31, 0.20);
-  --unpaid-b: rgba(251, 111, 99, 0.15);
-  --unpaid-c: rgba(251, 147, 131, 0.09);
+  --unpaid-a: rgba(248, 54, 31, 0.24);
+  --unpaid-b: rgba(251, 111, 99, 0.18);
+  --unpaid-c: rgba(251, 147, 131, 0.11);
   --dirty-a: rgba(242, 230, 184, 0.16);
   --dirty-b: rgba(242, 191, 180, 0.20);
   --dirty-c: rgba(241, 204, 166, 0.18);
