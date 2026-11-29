@@ -352,8 +352,8 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
         <span>${进度}%</span>
       </div>
     </div>
-    ${嵌入工具栏}
     <div class="进度条底"><div class="进度条填" style="width:${进度}%"></div></div>
+    ${嵌入工具栏}
     <div class="表格容器"><table>
       <tr><th>房号</th><th>状态</th><th>交租日期</th><th class="数字">房租</th>${有押金 ? '<th class="数字">新收押金</th>' : ''}<th class="数字">管理费</th><th class="数字">水费</th><th class="数字">电费</th><th class="数字">欠费滚存</th><th class="数字">实收</th>${显示操作列 ? '<th></th>' : ''}</tr>
     ${显示账单.map(b => {
@@ -373,8 +373,7 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
 async function 渲染月租(容器) {
   const 月 = 全局.settings.当前月份;
   const 账单 = await api(`/api/bills?month=${月}`);
-  容器.innerHTML = `
-    <div class="卡片"><div class="工具栏">
+  const 工具栏HTML = `<div class="工具栏" style="margin-top:12px;margin-bottom:12px">
       <select onchange="账单状态筛选=this.value;渲染()">
         <option value="全部" ${账单状态筛选==='全部'?'selected':''}>全部状态</option>
         <option value="已核收" ${账单状态筛选==='已核收'?'selected':''}>已核收</option>
@@ -383,7 +382,8 @@ async function 渲染月租(容器) {
         <option value="未出租" ${账单状态筛选==='未出租'?'selected':''}>未出租</option>
       </select>
       <label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label>
-    </div></div>` + 月租表HTML(账单, 月, false);
+    </div>`;
+  容器.innerHTML = 月租表HTML(账单, 月, false, 工具栏HTML);
 }
 
 // 日租表按实时日期封顶：当月只出到今天为止的日子（没到的日子不显示），历史月出整月。指定搜索日就只出那一天。
