@@ -200,23 +200,24 @@ window.显示全部账单 = async function() {
   el.innerHTML = `<div class="卡片 利润总览卡" id="全部账单透视区"></div>
     <div class="卡片 趋势卡" id="全部账单趋势区"></div>
     <div class="卡片">
-      <div class="工具栏">
-        <button class="btn 次" onclick="账单tab='总账单';渲染()">返回</button>
-        <input type="month" id="账单月份搜" value="${账单月份筛选}" onchange="账单月份筛选=this.value;渲染全部账单表()" title="按月份筛选">
-        <select id="账单盈亏筛" onchange="账单盈亏筛选=this.value;渲染全部账单表()">
-          <option value="全部" ${账单盈亏筛选==='全部'?'selected':''}>全部</option>
-          <option value="盈利" ${账单盈亏筛选==='盈利'?'selected':''}>盈利</option>
-          <option value="亏本" ${账单盈亏筛选==='亏本'?'selected':''}>亏本</option>
-        </select>
-        <select id="账单排序选" onchange="账单排序字段=this.value;渲染全部账单表()">
-          <option value="" ${账单排序字段===''?'selected':''}>默认排序</option>
-          <option value="净利润" ${账单排序字段==='净利润'?'selected':''}>按净利润</option>
-          <option value="日租" ${账单排序字段==='日租'?'selected':''}>按日租</option>
-          <option value="月租" ${账单排序字段==='月租'?'selected':''}>按月租</option>
-          <option value="支出" ${账单排序字段==='支出'?'selected':''}>按支出</option>
-        </select>
+      <div class="账单筛栏">
+        <h2 style="margin:0">全部账单</h2>
+        <div class="账单筛组">
+          <input type="month" id="账单月份搜" class="账单月框" value="${账单月份筛选}" onchange="账单月份筛选=this.value;渲染全部账单表()" title="按月份筛选">
+          <select id="账单盈亏筛" class="账单选框" onchange="账单盈亏筛选=this.value;渲染全部账单表()">
+            <option value="全部" ${账单盈亏筛选==='全部'?'selected':''}>全部</option>
+            <option value="盈利" ${账单盈亏筛选==='盈利'?'selected':''}>盈利</option>
+            <option value="亏本" ${账单盈亏筛选==='亏本'?'selected':''}>亏本</option>
+          </select>
+          <select id="账单排序选" class="账单选框" onchange="账单排序字段=this.value;渲染全部账单表()">
+            <option value="" ${账单排序字段===''?'selected':''}>默认排序</option>
+            <option value="净利润" ${账单排序字段==='净利润'?'selected':''}>按净利润</option>
+            <option value="日租" ${账单排序字段==='日租'?'selected':''}>按日租</option>
+            <option value="月租" ${账单排序字段==='月租'?'selected':''}>按月租</option>
+            <option value="支出" ${账单排序字段==='支出'?'selected':''}>按支出</option>
+          </select>
+        </div>
       </div>
-      <h2>全部账单</h2>
       <div id="全部账单表区"></div>
     </div>`;
   渲染全部账单表();
@@ -249,7 +250,10 @@ window.渲染全部账单表 = function() {
     const 净利比 = 构成基数 > 0 ? Math.round(净利正 / 构成基数 * 1000) / 10 : 0;
     const 房租比 = 构成基数 > 0 ? Math.round((100 - 净利比) * 10) / 10 : 0;
     透视区.innerHTML = `
-      <div class="利润总览头">利润总览（累计）</div>
+      <div class="利润总览头" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <span>利润总览（累计）</span>
+        <button type="button" class="黑胶囊钮" onclick="账单tab='总账单';渲染()">返回</button>
+      </div>
       <div class="利润三栏">
         <div class="利润栏">
           <div class="利润栏标">净利润</div>

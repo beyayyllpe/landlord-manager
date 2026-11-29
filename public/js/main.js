@@ -169,3 +169,26 @@ function 更新备案底栏() {
   setInterval(校准时间, 6 * 3600 * 1000);              // 每 6 小时跟服务器校准一次时钟
 })();
 
+// 右下角「返回顶部」悬浮控件（页面向下滑动超过 240px 自动浮现）
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof window.addEventListener === 'function') {
+  let 顶钮 = null;
+  const 确保顶钮 = () => {
+    if (顶钮 || !document.body) return 顶钮;
+    顶钮 = document.createElement('button');
+    顶钮.type = 'button';
+    顶钮.className = '回顶悬浮钮';
+    顶钮.title = '返回顶部';
+    顶钮.setAttribute('aria-label', '返回顶部');
+    顶钮.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>';
+    顶钮.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.body.appendChild(顶钮);
+    return 顶钮;
+  };
+  const 刷新顶钮 = () => {
+    const b = 确保顶钮();
+    if (!b) return;
+    b.classList.toggle('显', (window.scrollY || document.documentElement.scrollTop || 0) > 240);
+  };
+  window.addEventListener('scroll', 刷新顶钮, { passive: true });
+}
+
