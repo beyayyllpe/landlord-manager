@@ -189,9 +189,10 @@ function 渲染楼层工作台HTML(卡片列表) {
         </div>
         ${列表.map(c => {
           const 额 = 取房卡金额数(c);
+          const 欠押 = ((Number(c.房 && c.房.待补押金) || 0) + (Number(c.房 && c.房.待补房卡押金) || 0)) > 0;
           return `<div class="待办行" onclick="点工作台房间('${转义(c.房号)}')" onmouseenter="高亮全景房('${转义(c.房号)}')" onmouseleave="高亮全景房('')">
             <b class="待办房">${转义(c.房号)}</b>
-            <span class="待办副">${转义(简左(c))}</span>
+            <span class="待办副">${转义(简左(c))}${欠押 ? ' <em style="font-style:normal;color:var(--warn-text,#b45309);font-weight:600">· 欠押金</em>' : ''}</span>
             <span class="待办钱 ${点色类 === '红' ? '红' : ''}">${额 > 0 ? '¥' + 千分位(额) : ''}</span>
             ${渲染发送状态(c)}
           </div>`;
@@ -204,7 +205,40 @@ function 渲染楼层工作台HTML(卡片列表) {
   const 欠款比 = 待收合计 > 0 ? Math.round((欠款总额 / 待收合计) * 100) : 0;
   const 未交比 = 待收合计 > 0 ? Math.max(0, 100 - 欠款比) : 0;
 
+  // 待划押金：仅当「押金未交齐」且「本月已经收到款项（实收+补缴 > 0）」时才出现提醒，没收钱绝不打扰
+  const 待划押们 = 卡片列表.filter(c => {
+    const f = c.房, b = c.账单;
+    if (!f || !b) return false;
+    const 待 = (Number(f.待补押金) || 0) + (Number(f.待补房卡押金) || 0);
+    const 可划 = (Number(b.实收) || 0) + (Number(b.补缴) || 0);
+    return 待 > 0 && 可划 > 0;
+  });
+  const 渲染待划押组 = () => {
+    if (!待划押们.length) return '';
+    const 总待划 = 待划押们.reduce((s, c) => s + (Number(c.房.待补押金) || 0) + (Number(c.房.待补房卡押金) || 0), 0);
+    const 当前月 = (全局.settings && 全局.settings.当前月份) || '';
+    return `
+      <div class="待办组">
+        <div class="待办组头">
+          <span class="待办组名"><i class="黄"></i>待划押金</span>
+          <span class="待办组数">${待划押们.length} 间 · ¥${千分位(总待划)}</span>
+        </div>
+        ${待划押们.map(c => {
+          const 待押 = Number(c.房.待补押金) || 0, 待卡 = Number(c.房.待补房卡押金) || 0;
+          const 可划 = Math.round(((Number(c.账单.实收) || 0) + (Number(c.账单.补缴) || 0)) * 100) / 100;
+          const 房 = 转义(c.房号);
+          return `<div class="待办行" onclick="打开划转押金弹窗('${房}',${待押},${待卡},'本月已收 ¥${数字(可划)}，可从中划出押金/房卡记入本月「新收押金」列（总实收不变）：','${转义(当前月)}')" onmouseenter="高亮全景房('${房}')" onmouseleave="高亮全景房('')">
+            <b class="待办房">${房}</b>
+            <span class="待办副">${转义(简左(c))} · 本月已收 ¥${数字(可划)}</span>
+            <span class="待办钱">¥${千分位(待押 + 待卡)}</span>
+            <button type="button" class="待办钮 待发送钮" onclick="event.stopPropagation();打开划转押金弹窗('${房}',${待押},${待卡},'本月已收 ¥${数字(可划)}，可从中划出押金/房卡记入本月「新收押金」列（总实收不变）：','${转义(当前月)}')">划押金</button>
+          </div>`;
+        }).join('')}
+      </div>`;
+  };
+
   const 待处理内容 =
+    渲染待划押组() +
     渲染待处理组('欠款', '红', 欠款们, 欠款总额) +
     渲染待处理组('未交', '浅红', 未交们, 未交总额) +
     渲染待处理组('待发单', '蓝', 待发们, 0);
@@ -308,12 +342,14 @@ window.点工作台房间 = async function(房号) {
   if (项.分类 === '日租') { 点房间(房号); return; }
   if (项.分类 === '空置') {
     打开模态(`
-      <h2>空置房间 · ${转义(房号)}</h2>
+      <div class="模态头">
+        <h2>空置房间 · ${转义(房号)}</h2>
+        <button type="button" class="btn 小" onclick="请求关闭模态()">关闭</button>
+      </div>
       <p style="color:var(--次文字);margin-bottom:16px">当前状态：<b style="color:var(--文字)">${项.脏 ? '空置脏房（待清洁）' : '空置净房（可出租）'}</b></p>
       <div class="分段操作栏">
         <button type="button" class="分段钮 ${项.脏 ? '绿' : '黄'}" onclick="关闭模态();切换空置脏净('${转义(房号)}')">${项.脏 ? '标记净房' : '标记脏房'}</button>
         ${项.脏 ? '' : `<button type="button" class="分段钮 绿" onclick="打开房间模态(undefined,'${转义(房号)}')">添加租客</button>`}
-        <button type="button" class="分段钮" onclick="请求关闭模态()">关闭</button>
       </div>`);
     return;
   }
@@ -492,7 +528,7 @@ window.点工作台房间 = async function(房号) {
       </div>
 
       ${历史列表.length ? `<div class="表格容器" style="max-height:220px;overflow-y:auto"><table class="斑马 居中表">
-        <tr><th>月份</th><th>房租/管理费</th><th>水电</th><th>应收</th><th>其它</th><th>实收</th><th>状态</th></tr>
+        <tr><th>月份</th><th>房租/管理费</th><th>水电</th><th>应付</th><th>其它</th><th>实收</th><th>状态</th></tr>
         ${历史列表.map(h => `<tr>
           <td>${h.月份}</td>
           <td>${h.房租管理 != null ? '¥' + 数字(h.房租管理) : '—'}</td>
@@ -645,9 +681,11 @@ window.核收 = async function(房号, 来自详情 = false) {
 window.确认核收 = async function(房号) {
   const 金额 = document.getElementById('核收金额').value;
   if (!(await 询问确认('确认核收？', `${转义(房号)}　实收 ¥${数字(金额 || 0)}`))) return;
-  const r = await api('/api/bills/collect', { method: 'POST', body: { 房号, 月份: 全局.settings.当前月份, 实收: 金额, 强制: true, 收款日期: 今天() } });
+  const 月份 = 全局.settings.当前月份;
+  const r = await api('/api/bills/collect', { method: 'POST', body: { 房号, 月份, 实收: 金额, 强制: true, 收款日期: 今天() } });
   if (r.错误) { 提示(r.错误); return; }
-  提示('已核收'); 关闭模态(); 渲染();
+  提示('已核收'); 关闭模态(); await 渲染();
+  await 检查并询问补押金(房号, Number(金额) || 0, 月份);
 };
 window.平账 = async function(房号, 来自详情 = false) {
   if (!(await 询问确认('确认平账？', `${转义(房号)}　将标记为已核收（不改实收金额）`))) return;
@@ -665,6 +703,10 @@ window.追缴 = async function(房号, 来自详情 = false) {
     <label style="display:flex;align-items:center;gap:10px;font-size:var(--fs-md);font-weight:var(--fw-semibold)">追缴金额
       <input type="number" id="追缴金额" class="大号输入" placeholder="输入金额">
     </label>
+    <label style="display:flex;align-items:center;gap:10px;font-size:var(--fs-md);font-weight:var(--fw-semibold);margin-top:10px">补缴日期
+      <input type="date" id="追缴日期" class="大号输入" value="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}">
+    </label>
+    <p style="color:var(--次文字);font-size:var(--fs-sm);margin:6px 0 0">以客人实际付款日为准：抄表日之前付的会冲减应付，抄表当天及以后付的不减应付。</p>
     <div class="模态底栏">
       <div class="分段操作栏">
         <button type="button" class="分段钮" onclick="请求关闭模态()">取消</button>
@@ -676,9 +718,76 @@ window.确认追缴 = async function(房号) {
   const 金额 = document.getElementById('追缴金额').value;
   if (!(await 询问确认('确认追缴？', `${转义(房号)}　追缴 ¥${数字(金额 || 0)}`))) return;
   const 月份 = 全局.settings.当前月份;
-  const r = await api('/api/bills/arrears', { method: 'POST', body: { 房号, 月份, 金额 } });
+  const r = await api('/api/bills/arrears', { method: 'POST', body: { 房号, 月份, 金额, 日期: document.getElementById('追缴日期')?.value || '' } });
   if (r.错误) { 提示(r.错误); return; }
-  提示('已追缴'); 关闭模态(); 渲染();
+  提示('已追缴'); 关闭模态(); await 渲染();
+  await 检查并询问补押金(房号, Number(金额) || 0, 月份);
+};
+// 缴费后检测待补押金/房卡押金：若押金未交齐，询问是否从本次收款划入「新收押金」列
+window.检查并询问补押金 = async function(房号, 本次收款, 月份) {
+  const 账单列表 = await api(`/api/bills?month=${encodeURIComponent(月份)}&房号=${encodeURIComponent(房号)}`).catch(() => null);
+  const b = Array.isArray(账单列表) ? 账单列表.find(x => x.房号 === 房号) : null;
+  const 待补押 = Number(b && b.待补押金) || 0;
+  const 待补卡 = Number(b && b.待补房卡押金) || 0;
+  if (!(待补押 > 0 || 待补卡 > 0)) return;
+  const 账单全清 = b.状态 === '已核收' || (Number(b.欠款) || 0) <= 0.5;
+  const 说明 = 账单全清
+    ? `<b>${转义(房号)}</b>（${月份}）本月账单及待补押金已覆盖！是否从本月实收中划出押金记入本月「新收押金」列？（总实收不变，金额可手改）`
+    : `<b>${转义(房号)}</b>（${月份}）押金尚未交齐，是否从本月实收中划出一部分记入本月「新收押金」列？（总实收不变，金额可手改）`;
+  打开划转押金弹窗(房号, 待补押, 待补卡, 说明, 月份);
+};
+window.打开划转押金弹窗 = function(房号, 默认押金, 默认房卡, 说明, 月份) {
+  const 目标月 = 月份 || (全局.settings && 全局.settings.当前月份) || '';
+  const 押值 = Number(默认押金) || 0;
+  const 卡值 = 默认房卡 != null ? (Number(默认房卡) || 0) : 50;
+  const 初始合 = Math.round((押值 + 卡值) * 100) / 100;
+  打开模态(`
+    <div class="划押壳">
+      <div class="划押头">
+        <div>
+          <div class="划押眉">DEPOSIT ALLOCATION</div>
+          <h2 class="划押题">划入新收押金</h2>
+        </div>
+        <span class="划押徽">${转义(房号)} · ${转义(目标月)}</span>
+      </div>
+      <p class="划押说明">${说明}</p>
+      <div class="划押双卡">
+        <label class="划押卡">
+          <div class="划押卡头"><b>押金</b><span>默认 1 个月租金</span></div>
+          <div class="划押输行"><span class="划押币">¥</span><input type="number" id="划转押金额" class="划押输" value="${数字(押值)}" step="0.01" placeholder="0" oninput="更新划转合计()"></div>
+        </label>
+        <label class="划押卡">
+          <div class="划押卡头"><b>房卡押金</b><span>不划填 0</span></div>
+          <div class="划押输行"><span class="划押币">¥</span><input type="number" id="划转卡金额" class="划押输" value="${数字(卡值)}" step="0.01" placeholder="0" oninput="更新划转合计()"></div>
+        </label>
+      </div>
+      <div class="划押合计">
+        <span>本次划入「新收押金」合计</span>
+        <b id="划转合计值">¥${数字(初始合)}</b>
+      </div>
+      <div class="划押底栏">
+        <button type="button" class="btn 次" onclick="关闭模态()">暂不划入</button>
+        <button type="button" class="btn" onclick="确认划转押金('${转义(房号)}','${转义(目标月)}')">确认划入押金</button>
+      </div>
+    </div>`);
+};
+window.更新划转合计 = function() {
+  const a = Number(document.getElementById('划转押金额')?.value) || 0;
+  const b = Number(document.getElementById('划转卡金额')?.value) || 0;
+  const el = document.getElementById('划转合计值');
+  if (el) el.textContent = '¥' + 数字(Math.round((Math.max(0, a) + Math.max(0, b)) * 100) / 100);
+};
+window.确认划转押金 = async function(房号, 月份) {
+  const 押金金额 = Number(document.getElementById('划转押金额')?.value) || 0;
+  const 房卡金额 = Number(document.getElementById('划转卡金额')?.value) || 0;
+  if (!(押金金额 + 房卡金额 > 0)) { 提示('请输入大于 0 的划转金额'); return; }
+  const r = await api('/api/rooms/apply-deposit', { method: 'POST', body: { 房号, 押金金额, 房卡金额, 月份 } });
+  if (r && r.错误) { 提示(r.错误); return; }
+  const 余 = (Number(r.待补押金) || 0) + (Number(r.待补房卡押金) || 0);
+  提示(余 > 0 ? `已划入 ¥${数字(押金金额 + 房卡金额)} 到 ${r.月份} 新收押金，尚待补 ¥${数字(余)}` : `已划入 ${r.月份} 新收押金，押金已全部补齐！`);
+  关闭模态();
+  全局 = await api('/api/all');
+  渲染();
 };
 // 欠费滚存：把本月拖欠金额结转到下月账单
 window.欠费滚存 = async function(房号, 来自详情 = false) {

@@ -1,13 +1,23 @@
 // ============ 收支 ============
+let 支出月份 = 读状态('支出月份', '');
+window.切支出月份 = function(月) { 支出月份 = 月 || ''; 写状态('支出月份', 支出月份); 渲染(); };
 async function 渲染收支(容器) {
-  const 月份 = 全局.settings.当前月份;
+  const 月份 = 支出月份 || 全局.settings.当前月份;
   const 锁 = 月份锁定(月份);
   const list = await api(`/api/transactions?month=${月份}`);
   const 合计 = list.reduce((s, t) => s + (Number(t.金额) || 0), 0);
   容器.innerHTML = `
     <div class="卡片">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">
-        <h2 style="margin:0">支出流水（${月份}）${锁定徽章(月份)}</h2>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h2 style="margin:0">支出流水（${月份}）${锁定徽章(月份)}</h2>
+          <div class="日期微调">
+            <button type="button" onclick="切支出月份(加月('${月份}',-1))" title="上月">‹</button>
+            <span class="日期微调字"><span>${中文年月(月份)}</span><input type="month" value="${月份}" onchange="切支出月份(this.value)"></span>
+            <button type="button" onclick="切支出月份(加月('${月份}',1))" title="次月">›</button>
+          </div>
+          ${月份 !== 全局.settings.当前月份 ? `<button type="button" class="淡操作链" onclick="切支出月份('')">回本月</button>` : ''}
+        </div>
         <div style="display:flex;align-items:center;gap:14px">
           ${删除模式开关HTML()}
           <span style="font-size:var(--fs-sm);color:var(--次文字)">本月合计 <b style="color:var(--红);font-size:var(--fs-md);font-variant-numeric:tabular-nums">−¥${数字(合计)}</b></span>
@@ -25,7 +35,7 @@ async function 渲染收支(容器) {
       </div>`}
       <div class="表格容器"><table>
         <tr><th>日期</th><th>事项</th><th class="数字">金额</th><th class="操作列"></th></tr>
-        ${list.map(t => `<tr><td>${转义(t.日期)}</td><td>${转义(t.事项)}</td><td class="数字" style="color:var(--红)">−¥${数字(t.金额)}</td><td class="操作列">${启用删除 && !锁 ? 行删钮HTML(`删除收支(${t.id})`) : ''}</td></tr>`).join('')}
+        ${list.map(t => `<tr><td>${转义(t.日期)}</td><td>${转义(t.事项 || t.项目 || '')}</td><td class="数字" style="color:var(--红)">−¥${数字(t.金额)}</td><td class="操作列">${启用删除 && !锁 ? 行删钮HTML(`删除收支(${t.id})`) : ''}</td></tr>`).join('')}
         ${list.length ? `<tr class="表格合计行"><td colspan="2" style="font-weight:var(--fw-semibold)">合计（${list.length} 笔）</td><td class="数字" style="color:var(--红);font-weight:var(--fw-semibold)">−¥${数字(合计)}</td><td></td></tr>` : '<tr><td colspan="4" class="空">本月无支出记录</td></tr>'}
       </table></div>
     </div>`;

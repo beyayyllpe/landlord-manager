@@ -63,7 +63,7 @@ async function 渲染日租(容器) {
     <div class="卡片 趋势卡" id="日租趋势区"></div>
     <div class="卡片">
       <div class="工具栏"><span style="color:var(--次文字);font-size:var(--fs-sm);flex:1">共 ${d.房间.length} 间日租房</span>
-        ${概.脏房 ? `<button class="btn 黄" onclick="一键全清()">全部脏房标记已清洁（${概.脏房}）</button>` : ''}
+        ${概.脏房 ? `<button class="btn 日租全清钮" onclick="一键全清()">全部标记为净房（${概.脏房}）</button>` : ''}
       </div>
       <div class="汇总网格">
         <div class="汇总项"><div class="标签"><i class="汇总圆点 收入"></i>在住</div><div class="数值">${概.在住} 间</div></div>
@@ -307,7 +307,7 @@ function 房态卡(r) {
     if (未来订) {
       正文 = `<div class="房态行" style="color:${未来订.状态 === 'pending' ? 'var(--warn-text)' : 'var(--ok-text)'}">有${未来订.状态 === 'pending' ? '待确认' : ''}预订 ${未来订.入住日.slice(5)}</div>`;
     } else {
-      正文 = `<div class="房态行 淡">${r.清洁时间 ? `${转义(时刻(r.清洁时间))} 已清洁` : '&nbsp;'}</div>`;
+      正文 = `<div class="房态行 淡">${r.清洁时间 ? `${转义(时刻(r.清洁时间))} 净房` : '&nbsp;'}</div>`;
     }
   }
   return `<button class="房态卡 ${状态类}" onclick="点房间('${转义(r.房号)}')">
@@ -345,7 +345,10 @@ function 打开入住模态(r, 预订 = null) {
   const 金额 = 预订 ? 预订.金额 : '';
   const 入住日 = 预订 ? (预订.入住日 >= 营业日() ? 预订.入住日 : 营业日()) : 营业日();
   const 备注 = 预订 ? [预订.备注, 预订.定金 > 0 ? `预订已收定金 ¥${数字(预订.定金)}` : ''].filter(Boolean).join('；') : '';
-  打开模态(`<h2>${预订 ? `预订转入住 —— ${转义(r.房号)}` : `办理入住 —— ${转义(r.房号)}`}</h2>
+  打开模态(`<div class="模态头">
+      <h2>${预订 ? `预订转入住 —— ${转义(r.房号)}` : `办理入住 —— ${转义(r.房号)}`}</h2>
+      <button type="button" class="btn 小" onclick="请求关闭模态()">关闭</button>
+    </div>
     <div class="房型区">
       <div class="房型选">
         <button class="房型卡 选中" data-房型="全天" onclick="选住房型('全天')">
@@ -370,7 +373,6 @@ function 打开入住模态(r, 预订 = null) {
     <div class="字段" style="margin-top:10px"><label>备注信息</label><input id="住备注" value="${转义(备注)}" placeholder="选填"></div>
     <div style="margin-top:16px;display:flex;justify-content:flex-end">
       <div class="分段操作栏">
-        <button type="button" class="分段钮" onclick="请求关闭模态()">取消</button>
         <button type="button" class="分段钮 绿" onclick="办入住('${转义(r.房号)}',${预订id})">确认入住</button>
       </div>
     </div>`);
@@ -440,7 +442,10 @@ function 打开在住详情(r) {
       <div class="字段"><label>电话</label><input class="客话" value="${转义(g.电话 || '')}" disabled></div>
       <div class="字段"><label>身份证</label><input class="客证" value="${转义(g.身份证 || '')}" disabled></div>
     </div>`).join('');
-  打开模态(`<h2>${转义(r.房号)} —— 在住中${钟点 ? '（钟点房）' : ''}</h2>
+  打开模态(`<div class="模态头">
+      <h2>${转义(r.房号)} —— 在住中${钟点 ? '（钟点房）' : ''}</h2>
+      <button type="button" class="btn 小" onclick="请求关闭模态()">关闭</button>
+    </div>
     <div id="编辑区">
       ${客人行们}
       <div class="详情格三" style="margin-top:12px">
@@ -475,7 +480,6 @@ function 打开在住详情(r) {
         <button type="button" class="分段钮 紫" id="续住钮" onclick="切换续住区()">续住</button>
         <button type="button" class="分段钮 红" onclick="房间退房('${转义(r.房号)}')">退房</button>
         <button type="button" class="分段钮 黄" id="修改钮" onclick="切换编辑()">修改</button>
-        <button type="button" class="分段钮" onclick="请求关闭模态()">关闭</button>
         <button type="button" class="分段钮 绿" id="保存钮" onclick="保存在住('${转义(r.房号)}')" disabled>保存</button>
       </div>
     </div>`);
@@ -522,13 +526,15 @@ window.切换续住区 = function() {
   }
 };
 function 打开脏房详情(r) {
-  打开模态(`<h2>${转义(r.房号)} —— 脏房待清洁</h2>
+  打开模态(`<div class="模态头">
+      <h2>${转义(r.房号)} —— 脏房待清洁</h2>
+      <button type="button" class="btn 小" onclick="请求关闭模态()">关闭</button>
+    </div>
     <p style="color:var(--次文字);font-size:14px">${r.客人 ? '上一位客人：<b style="color:var(--文字)">' + 转义(r.客人) + '</b>　' : ''}退房时间：<b style="color:var(--文字)">${转义(时刻(r.退房时间) || '—')}</b></p>
     <p style="color:var(--次文字);font-size:13px;margin-top:10px">确认清洁后房间恢复「可用」，并留一条清洁记录。</p>
     <div style="margin-top:16px">
       <div class="分段操作栏">
         <button type="button" class="分段钮 绿" onclick="确认清洁('${转义(r.房号)}')">确认清洁</button>
-        <button type="button" class="分段钮" onclick="请求关闭模态()">关闭</button>
       </div>
     </div>`);
 }
@@ -656,10 +662,10 @@ window.删除入住记录 = async function(id, 房号, 金额) {
 window.一键全清 = async function() {
   const 脏 = 房态数据 ? 房态数据.概览.脏房 : 0;
   if (!脏) { 提示('当前没有脏房'); return; }
-  if (!await 询问确认('全部标记为已清洁？', `${脏} 间脏房一次性恢复「可用」，每间各留一条清洁记录。`)) return;
+  if (!await 询问确认('全部标记为净房？', `${脏} 间脏房一次性恢复「可用」，每间各留一条清洁记录。`)) return;
   const r = await api('/api/roomstatus/clean-all', { method: 'POST' });
   if (r.错误) { 提示(r.错误); return; }
-  提示(`${r.数量} 间已清洁`); 渲染();
+  提示(`${r.数量} 间已标记为净房`); 渲染();
 };
 
 // ============ 日租预订视图 v2（单行摘要 + 60 天热力导航 + 14/30 天拖拽时间线 + 渠道配色 + 预订列表） ============

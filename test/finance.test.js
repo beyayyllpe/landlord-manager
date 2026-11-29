@@ -164,21 +164,26 @@ async function main() {
       const p2 = await req('POST', '/api/prepay', { 房号: '202', 月份: '2026-10', 类型: '管理费', 金额: 40 });
       assert.strictEqual(p2.status, 200);
 
-      // 2026-10 抄表：水 14（4*5=20），电 30（10*1.3=13）
+      // 2026-10 抄表：当月新租水电不结算（水电记 0，下期从入住底度合并结算），押金 800 计入入住月应付
       await req('POST', '/api/meters', { 房号: '202', 水表: 14, 电表: 30, 日期: '2026-10-05' });
       const b10 = (await req('GET', '/api/bills?month=2026-10&房号=202')).json[0];
-      assert.strictEqual(b10.应付租金, 33); // 房租与管理费已由预缴抵扣，仅剩水电 20 + 13
+      assert.strictEqual(b10.水费, 0);
+      assert.strictEqual(b10.电费, 0);
+      assert.strictEqual(b10.押金应付, 800);
+      assert.strictEqual(b10.应付租金, 800); // 房租与管理费已由预缴抵扣，入住月水电记 0，仅含押金应付 800
       assert.strictEqual(b10.预缴, 2440);
       assert.strictEqual(b10.预缴余额房租, 1600);
       assert.strictEqual(b10.预缴余额管理费, 20);
 
-      // 2026-12（第 3 个月）：房租仍抵 0（房租已预缴=true），管理费余额耗尽恢复应收 20
+      // 2026-12（第 3 个月）：房租仍抵 0（房租已预缴=true），管理费余额耗尽恢复应收 20；水电从入住底度 10/20 结算(20+13=33)
       await req('POST', '/api/meters', { 房号: '202', 水表: 14, 电表: 30, 日期: '2026-12-05' });
       const b12 = (await req('GET', '/api/bills?month=2026-12&房号=202')).json[0];
       assert.strictEqual(b12.房租, 0);
       assert.strictEqual(b12.房租已预缴, true);
       assert.strictEqual(b12.管理费, 20);
       assert.strictEqual(b12.管理费已预缴, false);
+      assert.strictEqual(b12.水费, 20);
+      assert.strictEqual(b12.电费, 13);
 
       // 2027-01（第 4 个月）：房租和管理费全部恢复应收
       await req('POST', '/api/meters', { 房号: '202', 水表: 14, 电表: 30, 日期: '2027-01-05' });
@@ -211,6 +216,15 @@ async function main() {
       const b11 = (await req('GET', '/api/bills?month=2026-11&房号=201')).json[0];
       assert.strictEqual(b11.结转, 500);
 
+      // 回归验证：2026-11 抄表前追缴 500 冲清结转，随后抄表时不得重复扣减早补结转
+      await req('POST', '/api/bills/arrears', { 房号: '201', 月份: '2026-11', 金额: 500, 日期: '2026-11-02' });
+      await req('POST', '/api/meters', { 房号: '201', 水表: 112, 电表: 250, 日期: '2026-11-10' });
+      const b11After = (await req('GET', '/api/bills?month=2026-11&房号=201')).json[0];
+      assert.strictEqual(b11After.早补结转, 500);
+      assert.strictEqual(b11After.结转未付, 0);
+      assert.strictEqual(b11After.本月可用, 0); // 早补 500 正好冲抵结转 500，本月可用应为 0 而非 -500
+      assert.strictEqual(b11After.本月欠款, 1030); // 仅欠本月房租 1000 + 管理费 30
+
       // 撤销发送
       const unsent = await req('POST', '/api/bills/unsent', { 房号: '201', 月份: '2026-10' });
       assert.strictEqual(unsent.status, 200);
@@ -218,7 +232,8 @@ async function main() {
     });
 
     await test('6. 切月固化与锁定拦截：有未处理欠款阻止切月；结清后锁定月拒绝写入，解锁后恢复', async () => {
-      // 此时 2026-10 中 202 未核收（应付 33 未清），settle 必须被 400 拦住
+      // 给 202 在 2026-10 记一笔未收的房间损耗 33（未核收），settle 必须被 400 拦住
+      await req('POST', '/api/bills/collect', { 房号: '202', 月份: '2026-10', 房间损耗: 33, 实收: 0, 强制: false });
       const blocked = await req('POST', '/api/settle', { 月份: '2026-10' });
       assert.strictEqual(blocked.status, 400);
 
@@ -565,46 +580,48 @@ async function main() {
       assert.strictEqual(Number(sw.json.水表底度), 20);
       assert.strictEqual(Number(sw.json.电表底度), 200);
 
-      // 901 应进入空置，902 应继承预缴抵扣（应收仅管理费 100）
+      // 901 应进入空置，902 应继承预缴抵扣（当月新租含押金应付 1850，应付 = 管理费 100 + 押金 1850 = 1950）
       const sumAfterSw = await req('GET', `/api/summary?month=${curMonth}`);
       assert.ok(sumAfterSw.json.空置.some(v => v.房号 === '901'));
       const bills902 = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json;
       assert.strictEqual(bills902.length, 1);
-      assert.strictEqual(bills902[0].应付租金, 100);
+      assert.strictEqual(bills902[0].应付租金, 1950);
       assert.strictEqual(bills902[0].房租, 1800);
 
-      // 录水电抄表（水 25-20=5t*5=25，电 250-200=50度*1=50，共 +75 -> 应付租金 175）
-      const mAdd = await req('POST', '/api/meters', { 房号: '902', 日期: `${curMonth}-15`, 水表: 25, 电表: 250 });
+      // 次月录水电抄表（入住月水电不结算，次月从新底度 20/200 算：水 25-20=5t*5=25，电 250-200=50度*1=50，共 75 + 房租 1800 + 管理费 100 = 1975）
+      const [cy, cm] = curMonth.split('-').map(Number);
+      const nextMonth = cm === 12 ? `${cy + 1}-01` : `${cy}-${String(cm + 1).padStart(2, '0')}`;
+      const mAdd = await req('POST', '/api/meters', { 房号: '902', 日期: `${nextMonth}-15`, 水表: 25, 电表: 250 });
       assert.strictEqual(mAdd.status, 200);
-      let b = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json[0];
+      let b = (await req('GET', `/api/bills?month=${nextMonth}&房号=902`)).json[0];
       assert.strictEqual(b.水费, 25);
       assert.strictEqual(b.电费, 50);
-      assert.strictEqual(b.应付租金, 175);
+      assert.strictEqual(b.应付租金, 1975);
 
-      // /api/meters/undo 撤销后水电费归零，应付租金回退 100
-      const mUndo = await req('DELETE', `/api/meters/undo?房号=902&月份=${curMonth}`);
+      // /api/meters/undo 撤销后水电费归零，次月未抄表应付租金回退为 null
+      const mUndo = await req('DELETE', `/api/meters/undo?房号=902&月份=${nextMonth}`);
       assert.strictEqual(mUndo.status, 200);
-      b = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json[0];
+      b = (await req('GET', `/api/bills?month=${nextMonth}&房号=902`)).json[0];
       assert.strictEqual(b.水费, 0);
       assert.strictEqual(b.电费, 0);
-      assert.strictEqual(b.应付租金, 100);
+      assert.strictEqual(b.应付租金, null);
 
       // 再录一次并用 DELETE /api/meters/:id 删除，同样精准回退
-      const mAdd2 = await req('POST', '/api/meters', { 房号: '902', 日期: `${curMonth}-16`, 水表: 22, 电表: 210 });
+      const mAdd2 = await req('POST', '/api/meters', { 房号: '902', 日期: `${nextMonth}-16`, 水表: 22, 电表: 210 });
       assert.strictEqual(mAdd2.status, 200);
       const mId = mAdd2.json.id;
       const mDel = await req('DELETE', `/api/meters/${mId}`);
       assert.strictEqual(mDel.status, 200);
-      b = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json[0];
-      assert.strictEqual(b.应付租金, 100);
+      b = (await req('GET', `/api/bills?month=${nextMonth}&房号=902`)).json[0];
+      assert.strictEqual(b.应付租金, null);
 
-      // 删除预缴记录后，902 不再免交房租，应付租金恢复 1800 + 100 = 1900
+      // 删除预缴记录后，902 不再免交房租，当月应付租金恢复 1800 + 100 + 押金 1850 = 3750
       const pDel = await req('DELETE', `/api/prepay/${prepayId}`);
       assert.strictEqual(pDel.status, 200);
       assert.strictEqual(pDel.json.余额, 0);
       b = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json[0];
       assert.strictEqual(b.房租, 1800);
-      assert.strictEqual(b.应付租金, 1900);
+      assert.strictEqual(b.应付租金, 3750);
     });
 
     await test('17. 房间/房源编辑与历史总账单现算口径一致', async () => {
@@ -613,13 +630,13 @@ async function main() {
       const r902 = rooms.find(r => r.房号 === '902');
       assert.ok(r902);
 
-      // 编辑房间月租金 1800 -> 2000、管理费 100 -> 150，应付租金应变为 2150
+      // 编辑房间月租金 1800 -> 2000、管理费 100 -> 150，当月应付租金应变为 2150 + 押金 1850 = 4000
       const putRoom = await req('PUT', `/api/rooms/${r902.id}`, { 月租金: 2000, 管理费: 150 });
       assert.strictEqual(putRoom.status, 200);
       const b902 = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json[0];
       assert.strictEqual(b902.房租, 2000);
       assert.strictEqual(b902.管理费, 150);
-      assert.strictEqual(b902.应付租金, 2150);
+      assert.strictEqual(b902.应付租金, 4000);
 
       // 历史总账单：接口正常返回数组且按月份升序排列
       const hist = await req('GET', '/api/history');

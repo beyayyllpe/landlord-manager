@@ -418,6 +418,16 @@ function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
         ${数('管理费', 'f管理费', '管理费<span class="req">*</span>', '0')}
         ${数('押金', 'f押金', '押金', '0')}
         ${数('房卡押金', 'f房卡押金', '房卡押金', '0')}
+        <div class="房表字段 整行" style="display:flex;gap:18px;flex-wrap:wrap;padding-top:4px">
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13.5px;color:var(--文字)">
+            <input type="checkbox" id="f暂未交押金" ${(Number(r.待补押金) > 0 || Number(r.待补房卡押金) > 0) ? 'checked' : ''} onchange="切换暂未交押金(this.checked)">
+            <span>暂未交押金（后续从实收划转：默认 1 个月租金押金 + ¥50 房卡）</span>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;color:var(--次文字)">
+            <input type="checkbox" id="f押金不计入住月" ${r.押金不计入入住月 ? 'checked' : ''}>
+            <span>押金已在后续账单补收（不计入入住月）</span>
+          </label>
+        </div>
       </div>
     </section>
 
@@ -470,10 +480,23 @@ window.更新预缴试算 = function() {
   const fmt = d => `${d.getFullYear()}年${d.getMonth() + 1}月`;
   范围el.textContent = 月数 > 0 ? `抵扣期间：${fmt(new Date(y, m - 1, 1))} – ${fmt(止)}` : '预缴金不足一个月租金';
 };
+window.切换暂未交押金 = function(勾选) {
+  const e押 = document.getElementById('f押金'), e不计 = document.getElementById('f押金不计入住月');
+  if (勾选) {
+    if (e押) e押.value = '0';
+    if (e不计) e不计.checked = true;
+  }
+};
 function 收集房间数据() {
+  const 暂未 = document.getElementById('f暂未交押金')?.checked || false;
+  const 月租数 = Number(document.getElementById('f月租').value) || 0;
+  const 房卡数 = Number(document.getElementById('f房卡押金').value) || 0;
   return {
-    月租金: document.getElementById('f月租').value, 押金: document.getElementById('f押金').value,
+    月租金: document.getElementById('f月租').value, 押金: 暂未 ? 0 : document.getElementById('f押金').value,
     管理费: document.getElementById('f管理费').value, 房卡押金: document.getElementById('f房卡押金').value,
+    待补押金: 暂未 ? 月租数 : 0,
+    待补房卡押金: (暂未 && !(房卡数 > 0)) ? 50 : 0,
+    押金不计入入住月: 暂未 ? true : (document.getElementById('f押金不计入住月')?.checked || false),
     水费单价: document.getElementById('f水单价').value, 电费单价: document.getElementById('f电单价').value,
     水表底度: document.getElementById('f水底').value, 电表底度: document.getElementById('f电底').value,
     租客姓名: document.getElementById('f租客').value, 电话: document.getElementById('f电话').value,
@@ -746,6 +769,7 @@ window.打开退房模态 = async function(房号) {
         <div class="字段"><label>房间损耗（说明）</label><input id="退损耗说明" placeholder="如：墙壁损坏、床垫破损"></div>
         <div class="字段"><label>房间损耗（金额）</label><input id="退损耗" type="number" placeholder="0（没损耗就留空）"></div>
       </div>
+      <div class="字段"><label>欠款对冲（用押金抵扣，留空＝按账单欠款自动算）</label><input id="退欠款对冲" type="number" placeholder="自动"></div>
       <div class="字段"><label>备注</label><input id="退备注" placeholder="选填，如：押金抵扣、水电争议等"></div>
     </div>
     <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">
@@ -760,7 +784,7 @@ window.确认退房 = async function(房号) {
   const 退证 = document.getElementById('退身份证')?.value || '';
   const 证 = 校验身份证(退证);
   if (!证.有效) { 提示('身份证' + 证.原因); return; }
-  const body = { 房号, 日期: document.getElementById('退日期').value, 上月水底: document.getElementById('退上月水').value, 上月电底: document.getElementById('退上月电').value, 退房水底: document.getElementById('退水底').value, 退房电底: document.getElementById('退电底').value, 退房卫生费: document.getElementById('退卫生费').value, 房间损耗: document.getElementById('退损耗').value, 损耗说明: document.getElementById('退损耗说明').value, 退押金: document.getElementById('退押金')?.checked ?? true, 退房卡押金: document.getElementById('退房卡押金')?.checked ?? true, 留存金额: document.getElementById('退留存')?.value || 0, 电话: 退电话, 身份证: 退证, 备注: document.getElementById('退备注')?.value || '' };
+  const body = { 房号, 日期: document.getElementById('退日期').value, 上月水底: document.getElementById('退上月水').value, 上月电底: document.getElementById('退上月电').value, 退房水底: document.getElementById('退水底').value, 退房电底: document.getElementById('退电底').value, 退房卫生费: document.getElementById('退卫生费').value, 房间损耗: document.getElementById('退损耗').value, 损耗说明: document.getElementById('退损耗说明').value, 欠款对冲: document.getElementById('退欠款对冲')?.value ?? '', 退押金: document.getElementById('退押金')?.checked ?? true, 退房卡押金: document.getElementById('退房卡押金')?.checked ?? true, 留存金额: document.getElementById('退留存')?.value || 0, 电话: 退电话, 身份证: 退证, 备注: document.getElementById('退备注')?.value || '' };
   if (!(await 询问确认('确认退房？', `${转义(房号)}　退房后房间变空置，结算结果见退租结算单`))) return;
   const r = await api('/api/checkout', { method: 'POST', body });
   if (r.错误) { 提示(r.错误); return; }

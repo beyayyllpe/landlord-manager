@@ -869,6 +869,8 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
 }
 .模态框.窄 { max-width: 420px; }
 .模态框 h2 { margin-bottom: 16px; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.模态头 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.模态头 h2 { margin-bottom: 0; }
 .模态底栏,
 .模态底部 { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .大号输入 {
@@ -1679,6 +1681,16 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   box-shadow: inset 3px 0 0 var(--daily-text);
   color: var(--warn-text);
 }
+.btn.日租全清钮 {
+  background:
+    radial-gradient(circle at 16% 22%, var(--dirty-a) 0%, transparent 64%),
+    radial-gradient(circle at 88% 84%, var(--dirty-d) 0%, transparent 66%),
+    radial-gradient(circle at 82% 18%, var(--dirty-b) 0%, transparent 62%),
+    linear-gradient(135deg, var(--dirty-a) 0%, var(--dirty-c) 55%, var(--dirty-b) 100%);
+  border-color: color-mix(in srgb, var(--daily-text) 52%, transparent);
+  color: var(--warn-text);
+}
+.btn.日租全清钮:hover { filter: brightness(.97); }
 .房态卡.空闲 {
   background:
     repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 22%, transparent) 9px 18px),
@@ -1941,7 +1953,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --border-card: var(--border);
   --text-main: var(--ink);
   --text-sub: var(--ink-3);
-  --bg-vacant: #16171A;
+  --bg-vacant: #0B0C0E;
   --text-vacant: #7D828A;
   --bg-arrears: var(--danger-bg);
   --text-arrears: var(--danger-text);
@@ -2528,9 +2540,8 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景楼层表 { display: flex; flex-direction: column; flex: 1; min-height: 0; justify-content: space-between; gap: clamp(4px, 0.7vh, 10px); }
 .全景楼层行 { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: stretch; gap: 12px; padding: 0 4px; flex: 1; min-height: 0; }
 .全景层标 { font-size: var(--fs-xs); color: var(--ink-3); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; display: flex; align-items: center; }
-.全景房格行 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; height: 100%; min-height: 0; }
+.全景房格行 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; height: 100%; min-height: 0; align-content: stretch; }
 .全景房格 {
-  height: 100%;
   min-height: 40px;
   padding: clamp(4px, 0.65vh, 10px) 11px;
   border-radius: 10px;
@@ -2569,6 +2580,14 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
     color-mix(in srgb, var(--bg-vacant) 48%, var(--surface));
   border-color: color-mix(in srgb, var(--text-vacant) 14%, transparent);
   color: var(--text-vacant);
+}
+:root[data-theme="dark"] .全景房格.空置净,
+:root[data-theme="dark"] .全景房格.自住,
+:root[data-theme="dark"] .指标小卡.灰.选中 {
+  background:
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.58) 0 9px, rgba(255, 255, 255, 0.045) 9px 18px),
+    #0C0D10;
+  border-color: rgba(255, 255, 255, 0.12);
 }
 .全景房格.空置脏 {
   background:
@@ -2710,9 +2729,16 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   .总览指标六格 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .总览全景双栏 { grid-template-columns: 1fr; }
 }
+@media (max-width: 1100px) {
+  .全景楼层表 { flex: none; gap: 10px; }
+  .全景楼层行 { flex: none; }
+  .全景房格行 { height: auto; }
+}
 @media (max-width: 720px) {
   .总览指标六格 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-left: 0; margin-right: 0; }
-  .全景房格行 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .全景楼层行 { gap: 8px; }
+  .全景房格行 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; height: auto; }
+  .全景房格 { min-height: 46px; padding: 6px 8px; }
 }
 @media (max-width: 600px) {
   .工作台楼层 { grid-template-columns: 1fr; gap: 6px; }
@@ -4576,4 +4602,477 @@ body.有全站背景 .删模胶囊:not(.开) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* ============ 设置 → 已锁定月份（上锁图层压层 + 快捷修改入口） ============ */
+.锁月行.已锁 td:not(.高设操列) {
+  color: var(--ink-3);
+  opacity: 0.58;
+}
+.锁月主格 {
+  position: relative;
+}
+.锁月压层 {
+  position: absolute;
+  inset: 2px 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-muted) 78%, transparent);
+  backdrop-filter: blur(1.5px);
+  border: 1px dashed color-mix(in srgb, var(--ink-3) 35%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  pointer-events: none;
+  letter-spacing: 0.5px;
+}
+.锁月指引行 td {
+  background: var(--surface-muted);
+  padding: 8px 14px 10px !important;
+  border-top: none !important;
+}
+.锁月修改链 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.锁月修改钮 {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color .14s, background .14s;
+}
+.锁月修改钮:hover {
+  border-color: var(--ink-2);
+  background: var(--surface-hover, var(--surface-muted));
+}
+.核算差表 {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: 8px;
+}
+.核算差表 th, .核算差表 td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.核算差表 th {
+  font-size: 12px;
+  color: var(--ink-3);
+  background: var(--surface-muted);
+}
+.核算差正 { color: var(--ok-text); font-weight: 600; }
+.核算差负 { color: var(--danger-text); font-weight: 600; }
+
+/* ============ 设置 → 已锁定月份（卡片式） ============ */
+.锁月头 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.锁月计数 { font-size: 12.5px; color: var(--ink-3); }
+.锁月计数 b { color: var(--ink); font-weight: var(--fw-semibold); }
+.锁月列表 { display: grid; gap: 10px; margin-top: 4px; }
+.锁月卡 { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.锁月卡.待锁 { border-style: dashed; }
+.锁月卡头 { display: flex; align-items: center; gap: 14px; padding: 12px 16px; flex-wrap: wrap; }
+.锁月卡标 { display: flex; align-items: center; gap: 10px; min-width: 150px; }
+.锁月卡月 { font-size: 16px; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.锁月状态 { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--surface-muted); color: var(--ink-2); }
+.锁月状态::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
+.锁月状态.已锁 { background: var(--ok-bg); color: var(--ok-text); }
+.锁月状态.待锁 { background: var(--warn-bg); color: var(--warn-text); }
+.锁月卡时 { flex: 1; min-width: 140px; font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.锁月卡操 { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+.锁月钮 { border: 1px solid var(--border); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+.锁月钮:hover { border-color: var(--ink-2); }
+.锁月钮.主 { background: var(--ink); color: var(--accent-fg); border-color: var(--ink); }
+.锁月钮.解 { color: var(--danger-text); border-color: var(--danger-border); }
+.锁月钮.解:hover { background: var(--danger-bg); }
+.锁月跳 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 16px; background: var(--surface-muted); border-top: 1px dashed var(--border); font-size: 12px; color: var(--ink-3); }
+.锁月跳标 { margin-right: 4px; }
+.锁月跳钮 { border: 1px solid var(--border); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer; }
+.锁月跳钮:hover { border-color: var(--ink-2); }
+.锁月脚注 { font-size: 12px; color: var(--ink-3); margin: 10px 0 0; }
+@media (max-width: 720px) {
+  .锁月卡操 { margin-left: 0; width: 100%; }
+  .锁月卡操 .锁月钮 { flex: 1; }
+}
+
+/* ============ 租客账单：整月查看提示条 ============ */
+.账单整月条 { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; padding: 8px 12px; border-radius: 10px; background: var(--info-bg); color: var(--info-text); font-size: 13px; }
+.账单整月条 .淡操作链 { margin-left: auto; }
+
+/* 核算弹窗：快速修改区 */
+.核算修改区 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 14px; padding: 10px 12px; background: var(--surface-muted); border-radius: 10px; }
+.核算修改标 { font-size: 12px; color: var(--ink-3); margin-right: 4px; }
+
+/* ===== 核算弹窗 ===== */
+.核算说明 { color: var(--ink-2); font-size: 13.5px; margin: 6px 0 14px; line-height: 1.7; }
+.核算小 { font-size: 12px; color: var(--ink-3); }
+.核算只读 { font-size: 12.5px; color: var(--ink-3); }
+.核算段 { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+.核算段题 { font-size: 14px; font-weight: 600; color: var(--ink); }
+.核算空 { color: var(--ink-3); font-size: 13px; padding: 10px 0; }
+.核算页签栏 { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.核算页签 { border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+.核算页签:hover { border-color: var(--ink-2); }
+.核算页签.激活 { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.核算内容 { max-height: 440px; overflow: auto; }
+
+/* 顶部三项统计 */
+.核算统计 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.核算统计项 { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 13px; color: var(--ink); }
+.核算统计项 > b { font-size: 14px; }
+.核算差额 { font-weight: 600; font-size: 13px; }
+.核算差额.正 { color: var(--ok-text); }
+.核算差额.负 { color: var(--danger-text); }
+.核算差额.零 { color: var(--ink-3); font-weight: 400; }
+
+/* 差异列表 */
+.核算解释 { font-size: 12.5px; color: var(--ink-3); line-height: 1.7; }
+.核算差项.可点 { cursor: pointer; border-radius: 8px; }
+.核算差项.可点:hover { background: var(--surface-muted); }
+.核算差项 { padding: 10px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; }
+.核算差头 { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+.核算差头 > b { min-width: 44px; }
+.核算原因 { font-size: 13px; color: var(--ink); line-height: 1.6; }
+.核算建议 { font-size: 12.5px; color: var(--ink-2); line-height: 1.6; }
+.核算余 { font-size: 12.5px; color: var(--warn-text, var(--ink-2)); background: var(--warn-bg, var(--surface-muted)); border-radius: 8px; padding: 10px 12px; line-height: 1.7; margin-top: 8px; }
+
+/* 月租：对齐的表格式网格（表头 + 每房一组） */
+.核算月表 { min-width: 760px; }
+.核算月行 { display: grid; grid-template-columns: 96px 84px 96px 96px 96px 96px 110px 110px; gap: 8px; align-items: center; padding: 8px 6px; font-size: 13px; color: var(--ink); }
+.核算月行.表头 { font-size: 12px; color: var(--ink-3); background: var(--surface-muted); border-radius: 8px; position: sticky; top: 0; z-index: 1; padding: 7px 6px; }
+.核算月组 { border-bottom: 1px solid var(--border); }
+.核算月组.有差 { background: var(--surface-muted); border-radius: 8px; margin: 2px 0; }
+.核算月组.有差 .核算月行 { padding-bottom: 4px; }
+.核算月差 { padding: 0 6px 10px; display: flex; flex-direction: column; gap: 2px; }
+.核算房 { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.核算房 b { font-size: 13.5px; }
+.核算数字 { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.核算格 { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
+.核算输 { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; background: var(--surface); color: var(--ink); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.核算输:focus { outline: none; border-color: var(--accent); }
+
+/* 日租：按日一块，奇偶行交替底色；行内可直接删 */
+.核算汇总条 { display: flex; align-items: baseline; gap: 14px; padding: 10px 14px; border-radius: 10px; background: var(--surface-muted); font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+.核算汇总条 b { font-size: 16px; color: var(--ink); }
+.核算日列 { display: flex; flex-direction: column; }
+.核算日块 { border-bottom: 1px solid var(--border); }
+.核算日块:nth-child(odd) { background: var(--surface-muted); }
+.核算日行 { display: grid; grid-template-columns: 64px 1fr 96px 32px; align-items: center; gap: 12px; padding: 9px 8px; }
+.核算日行.空 .核算日期 { color: var(--ink-3); }
+.核算日期 { font-size: 13.5px; color: var(--ink); }
+.核算芯组 { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.核算芯 { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 8px; padding: 2px 4px 2px 8px; background: var(--surface); }
+.核算芯 small { font-size: 11px; color: var(--ink-3); }
+.核算芯 input { width: 64px; border: none; background: transparent; color: var(--ink); font-size: 13px; text-align: right; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.核算芯 input:focus { outline: none; }
+.核算芯:focus-within { border-color: var(--accent); }
+.核算芯删 { border: none; background: transparent; color: var(--ink-3); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: 999px; }
+.核算芯删:hover { color: var(--danger-text); }
+.核算日合计 { text-align: right; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.核算加 { width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); font-size: 16px; line-height: 1; cursor: pointer; justify-self: end; }
+.核算加:hover { border-color: var(--ink-2); }
+.核算新增 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 2px 8px 12px 76px; }
+.核算新增 select, .核算新增 input { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.核算新增 select { min-width: 150px; }
+.核算新增 input { width: 110px; }
+
+/* 支出：流水行，奇偶交替；日期用「日期微调」控件，与收支页一致 */
+.核算流列 { display: flex; flex-direction: column; }
+.核算流行 { display: grid; grid-template-columns: 170px 1fr 120px 32px; align-items: center; gap: 12px; padding: 9px 8px; border-bottom: 1px solid var(--border); font-size: 13.5px; color: var(--ink); }
+.核算流行:nth-child(odd) { background: var(--surface-muted); }
+.核算流日期 { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.核算流事项 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.核算流额 { width: 100%; box-sizing: border-box; border: 1px solid transparent; border-radius: 8px; padding: 4px 8px; background: transparent; color: var(--ink); font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.核算流额:hover, .核算流额:focus { border-color: var(--border); background: var(--surface); outline: none; }
+.核算删 { width: 26px; height: 26px; border-radius: 999px; border: none; background: transparent; color: var(--ink-3); font-size: 16px; cursor: pointer; justify-self: end; }
+.核算删:hover { color: var(--danger-text); background: var(--danger-bg, var(--surface-muted)); }
+.核算流行.新增 { background: transparent; border-bottom: none; padding-top: 14px; }
+.核算流行.新增 > input { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; background: var(--surface); color: var(--ink); font-size: 13.5px; min-width: 0; box-sizing: border-box; width: 100%; }
+.核算流行.新增 .核算加 { justify-self: end; }
+
+.核算底栏 { margin-top: 20px; display: flex; gap: 8px; justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--border); }
+
+/* 核算·月租：每房一张卡，上排只读明细条，下排等宽输入框 */
+.核算输::-webkit-outer-spin-button,
+.核算输::-webkit-inner-spin-button,
+.核算房卡 input[type="number"]::-webkit-outer-spin-button,
+.核算房卡 input[type="number"]::-webkit-inner-spin-button,
+.详单块 input[type="number"]::-webkit-outer-spin-button,
+.详单块 input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.核算输,
+.核算房卡 input[type="number"],
+.详单块 input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.核算房卡列 { display: flex; flex-direction: column; gap: 10px; }
+.核算房卡 { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.核算房卡.有差 { background: var(--surface-muted); }
+.核算房头 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.核算房头 > b { font-size: 15px; }
+.核算应付 { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.核算详情钮 { border: 1px solid var(--border); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 3px 10px; font-size: 12px; cursor: pointer; transition: border-color .14s, background .14s; }
+.核算详情钮:hover { border-color: var(--ink-2); background: var(--surface-muted); }
+.核算明细条 { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 7px 10px; border-radius: 8px; background: var(--surface-muted); font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.核算明细条 span > b { color: var(--ink); font-weight: 600; }
+.核算字段组 { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px 12px; }
+.核算字段 { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--ink-3); }
+.核算字段 .核算输 { width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); font-size: 13.5px; box-sizing: border-box; }
+.核算字段 .核算输:focus { border-color: var(--ink-2); outline: none; }
+.核算字段 .核算只读 { padding: 6px 8px; font-size: 13px; color: var(--ink-3); text-align: center; border-radius: 8px; background: var(--surface-muted); }
+.核算差简 { display: flex; align-items: baseline; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.核算差简 > span:nth-child(2) { color: var(--ink-3); flex: 1; }
+
+/* 下一级单房租客账单详情页 */
+.详单块 { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-top: 10px; background: var(--surface); }
+.详单块头 { font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+.详单网格 { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.详单表 { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.详单表 th, .详单表 td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+.详单表 th { font-size: 12px; color: var(--ink-3); font-weight: 500; }
+.详单原卡 { background: var(--surface-muted); border: 1px dashed var(--border); border-radius: 10px; padding: 12px 14px; color: var(--ink-3); font-size: 13px; opacity: 0.88; user-select: none; }
+.详单原卡 .原卡头, .详单新卡 .原卡头 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; color: var(--ink-2); font-weight: 600; font-size: 13.5px; }
+.详单原卡 .原卡行, .详单新卡 .原卡行 { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--border); font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.详单原卡 .原卡行:last-of-type, .详单新卡 .原卡行:last-of-type { border-bottom: none; }
+.详单原卡 .原卡总, .详单新卡 .原卡总 { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.详单新卡 { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-top: 12px; background: var(--surface); font-size: 13px; box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 4%, transparent); }
+.详单行左 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; color: var(--ink-2); }
+.详单行左 > b { color: var(--ink); min-width: 38px; }
+.详单总项 { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink-3); }
+.详单输 {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  box-sizing: border-box;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.详单输:hover { border-color: var(--ink-3); }
+.详单输:focus {
+  outline: none;
+  background: var(--surface);
+  border-color: var(--accent, var(--ink));
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent, var(--ink)) 16%, transparent);
+}
+.详单输::-webkit-outer-spin-button,
+.详单输::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.详单输 { -moz-appearance: textfield; appearance: textfield; }
+.详单输.窄 { width: 64px; }
+.详单输.中 { width: 82px; }
+.详单输.长 { width: 180px; text-align: left; }
+
+/* 三段核验状态条与异常房卡 */
+.核算三步条 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 12px; }
+.核算步 { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.核算步 > b { font-size: 13px; color: var(--ink); }
+.核算步.过 { background: color-mix(in srgb, var(--ok-text) 8%, var(--surface)); border-color: color-mix(in srgb, var(--ok-text) 30%, var(--border)); }
+.核算步.过 > span { color: var(--ok-text); font-weight: 600; }
+.核算步.错 { background: color-mix(in srgb, var(--danger-text) 10%, var(--surface)); border-color: color-mix(in srgb, var(--danger-text) 40%, var(--border)); }
+.核算步.错 > span { color: var(--danger-text); font-weight: 600; }
+.核算步.警 { background: var(--warn-bg, var(--surface-muted)); border-color: color-mix(in srgb, var(--warn-text, #D97706) 35%, var(--border)); }
+.核算步.警 > span { color: var(--warn-text, #D97706); font-weight: 600; }
+.核算房卡.异常 { border-color: color-mix(in srgb, var(--danger-text) 55%, var(--border)); background: color-mix(in srgb, var(--danger-text) 5%, var(--surface)); }
+.核算错标 { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--danger-text) 14%, transparent); color: var(--danger-text); }
+.核算错条 { font-size: 12.5px; color: var(--danger-text); background: color-mix(in srgb, var(--danger-text) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--danger-text) 25%, transparent); border-radius: 8px; padding: 8px 10px; line-height: 1.6; }
+
+/* 切月自动化核验终端 */
+.核验终端 {
+  background: #14161A;
+  color: #E5E7EB;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.75;
+  padding: 14px 16px;
+  border-radius: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 10px 0;
+  border: 1px solid #2A2E37;
+}
+.核验终端 .行 { display: flex; gap: 8px; }
+.核验终端 .时 { color: #6B7280; flex: 0 0 auto; }
+.核验终端 .ok { color: #34D399; }
+.核验终端 .err { color: #F87171; }
+.核验终端 .warn { color: #FBBF24; }
+.核验终端 .info { color: #93C5FD; }
+
+/* ===== 核算房详情：原账单 / 新账单 左右对比 ===== */
+.模态框:has(> .房详壳) { max-width: 1040px; }
+.房详壳 { display: flex; flex-direction: column; gap: 14px; }
+.房详标题 { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.房详双栏 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; }
+.房详列 { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.房详列.只读 { background: var(--surface-muted); }
+.房详列头 { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.房详标签 { font-size: 12px; color: var(--ink-3); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.房详段 { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.房详段题 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; color: var(--ink); }
+.房详小 { font-size: 12px; color: var(--ink-3); }
+.房详格3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.房详格2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.房详字 { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-3); min-width: 0; }
+.房详值 { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; padding: 6px 0; border-bottom: 1px dashed var(--border); }
+.房详输 { width: 100%; box-sizing: border-box; border: none; border-bottom: 1px solid var(--border); background: transparent; padding: 6px 0; font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; outline: none; }
+.房详输:focus { border-bottom-color: var(--accent); }
+.房详小计 { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-3); }
+.房详小计 b { color: var(--ink); }
+.房详只读行 { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--ink-3); }
+.房详只读行 b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.房详合计 { margin-top: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--border); }
+.房详合计数 { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+.房详底栏 { display: flex; justify-content: flex-end; padding-top: 12px; border-top: 1px solid var(--border); }
+@media (max-width: 760px) {
+  .房详双栏 { grid-template-columns: 1fr; }
+  .房详格3 { grid-template-columns: 1fr 1fr; }
+}
+
+/* 核算报错：原因解析分段显示 */
+.核算段落 { margin: 0 0 6px; line-height: 1.75; }
+.核算段落:last-child { margin-bottom: 0; }
+.核算解析 { margin-top: 10px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--danger-text) 25%, transparent); color: var(--ink-2); font-size: 13px; }
+
+/* ===== 核算房详情：下方结算核对（只读） ===== */
+.结算区 { margin-top: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.结算区头 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--ink); }
+.结算区头 span { font-size: 12px; color: var(--ink-3); }
+.结算格组 { display: grid; grid-template-columns: 1fr 1fr; }
+.结算格 { padding: 14px 18px; display: flex; flex-direction: column; }
+.结算格.只读 { background: var(--surface-muted); border-right: 1px solid var(--border); }
+.结算标题 { font-size: 12px; color: var(--ink-3); margin-bottom: 6px; }
+.结算行 { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.结算行:last-child { border-bottom: none; }
+.结算行 b { color: var(--ink); font-weight: 600; }
+.结算行.应付 { padding: 4px 0 12px; margin-bottom: 4px; border-bottom: 2px solid var(--ink); font-size: 14px; color: var(--ink); }
+.结算行.应付 b { font-size: 24px; font-weight: 700; }
+.核验 { margin: 0 18px 18px; padding: 12px 16px; border-radius: 12px; font-size: 13px; line-height: 1.75; }
+.核验.错 { background: color-mix(in srgb, var(--danger-text) 8%, var(--surface)); border: 1px solid color-mix(in srgb, var(--danger-text) 28%, transparent); color: var(--danger-text); }
+.核验题 { font-weight: 700; margin-bottom: 4px; }
+.核验问题 { color: var(--ink); margin-bottom: 8px; }
+.核验解析 p { margin: 0 0 6px; color: var(--ink-2); }
+.核验解析 p:last-child { margin-bottom: 0; }
+.核验.对 { background: color-mix(in srgb, var(--ok-text) 10%, var(--surface)); color: var(--ok-text); font-weight: 600; }
+@media (max-width: 760px) {
+  .结算格组 { grid-template-columns: 1fr; }
+  .结算格.只读 { border-right: none; border-bottom: 1px solid var(--border); }
+}
+
+/* 租客账单：选择整月 */
+.整月选择 { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.整月选择 input[type="month"] { border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; background: var(--surface); color: var(--ink); font-size: 13px; }
+
+/* 租客账单：已追缴提示（放在欠款红字上方） */
+.账单底度.已追缴行 { color: var(--ok-text); font-weight: 600; }
+
+/* 租客账单：结转 / 欠费状态栏（小药丸，颜色表示含义） */
+.状态栏 { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.状态芯 { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; line-height: 1.4; background: var(--surface-muted); color: var(--ink-2); }
+.状态芯::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.状态芯.绿 { background: var(--ok-bg); color: var(--ok-text); }
+.状态芯.红 { background: var(--danger-bg); color: var(--danger-text); }
+.状态芯.黄 { background: var(--warn-bg); color: var(--warn-text); }
+
+/* 抄表前追缴：上月结转行内的绿色标注 */
+.绿字 { font-style: normal; color: var(--ok-text); font-weight: 600; margin-left: 4px; }
+
+/* 新版房租账单详情/修改（宽弹窗 + 大字号 + 舒展原账单卡片 + 跨月快切） */
+.模态框:has(.房详新壳), .模态内容:has(.房详新壳), .模态盒:has(.房详新壳) { max-width: 960px !important; width: min(960px, 94vw) !important; }
+.房详新壳 { display: flex; flex-direction: column; gap: 16px; font-size: 14.5px; }
+.房详顶栏 { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.房详标组 { display: flex; align-items: center; gap: 10px; }
+.房详标组 h2 { font-size: 22px; }
+.房详状态标 { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--surface-muted); color: var(--ink-2); font-weight: 600; }
+.房详切月 { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-muted); padding: 4px; border-radius: 999px; }
+.房详月钮 { border: none; background: transparent; color: var(--ink-2); font-size: 13.5px; padding: 6px 14px; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s; }
+.房详月钮:hover { background: var(--surface); color: var(--ink); }
+.房详当前月 { font-size: 14px; font-weight: 700; padding: 6px 14px; border-radius: 999px; background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+
+.房详原卡 { background: var(--surface-muted); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.房详原头 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15px; }
+.房详徽 { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--surface); color: var(--ink-3); border: 1px solid var(--border); }
+.房详原总 { margin-left: auto; font-size: 14px; color: var(--ink-2); }
+.房详原格 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.房详原项卡 { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.房详原项卡 > span { font-size: 12.5px; color: var(--ink-3); }
+.房详原项卡 > b { font-size: 15.5px; color: var(--ink); font-weight: 700; }
+.房详原项卡 > em { font-style: normal; font-size: 12.5px; color: var(--ink-3); line-height: 1.4; }
+
+.房详新卡 { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 18px; }
+.房详分区 { display: flex; flex-direction: column; gap: 10px; }
+.房详分区 + .房详分区 { padding-top: 16px; border-top: 1px dashed var(--border); }
+.房详区头 { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 15px; }
+.房详区头 .房详小 { font-size: 13.5px; }
+.房详网格6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.房详网格5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.房详网格3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.房详项 { display: flex; flex-direction: column; gap: 5px; }
+.房详项 > span { font-size: 13px; color: var(--ink-2); font-weight: 500; }
+.房详框 { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 15px; outline: none; transition: border-color .15s, box-shadow .15s; }
+.房详框:focus { border-color: var(--ink); box-shadow: 0 0 0 2px rgba(24,24,27,.08); }
+.房详框.强 { font-weight: 600; font-size: 15.5px; }
+.房详空值 { padding: 9px 12px; border-radius: 9px; background: var(--surface-muted); color: var(--ink-3); font-size: 14.5px; }
+.房详联动勾 { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink-2); cursor: pointer; user-select: none; }
+.房详开关行 { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.房详胶囊开关 { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-muted); font-size: 13.5px; color: var(--ink-2); cursor: pointer; user-select: none; transition: all .15s; }
+.房详胶囊开关.开 { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.房详胶囊开关 input { accent-color: currentColor; margin: 0; }
+
+.房详核条 { border-radius: 12px; padding: 12px 16px; font-size: 14.5px; display: flex; flex-direction: column; gap: 6px; }
+.房详核条.对 { background: var(--ok-bg); color: var(--ok-text); }
+.房详核条.错 { background: var(--danger-bg); color: var(--danger-text); }
+.房详核头 { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.房详核文 { font-size: 13.5px; }
+.房详核解 { font-size: 13px; opacity: .85; }
+.房详底栏 { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+@media (max-width: 720px) {
+  .房详原格 { grid-template-columns: 1fr; }
+  .房详网格6, .房详网格5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .房详网格3 { grid-template-columns: 1fr; }
+}
+
+/* 划入新收押金弹窗（精致高级卡片排版，无横向溢出） */
+.模态框:has(.划押壳) { max-width: 500px !important; width: min(500px, 92vw) !important; overflow-x: hidden; }
+.划押壳 { display: flex; flex-direction: column; gap: 16px; }
+.划押头 { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.划押眉 { font-size: 11px; letter-spacing: .12em; color: var(--ink-3); font-weight: 600; margin-bottom: 2px; }
+.划押题 { margin: 0; font-size: 20px; font-weight: 700; color: var(--ink); line-height: 1.25; }
+.划押徽 { font-size: 12.5px; font-weight: 600; padding: 5px 12px; border-radius: 999px; background: var(--surface-muted); color: var(--ink-2); white-space: nowrap; }
+.划押说明 { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--ink-3); }
+.划押双卡 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.划押卡 { background: var(--surface-muted); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, background .15s; cursor: text; }
+.划押卡:focus-within { background: var(--surface); border-color: var(--ink); box-shadow: 0 0 0 2px rgba(24,24,27,.07); }
+.划押卡头 { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.划押卡头 b { font-size: 14px; color: var(--ink); font-weight: 600; }
+.划押卡头 span { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+.划押输行 { display: flex; align-items: baseline; gap: 4px; }
+.划押币 { font-size: 16px; font-weight: 600; color: var(--ink-3); }
+.划押输 { width: 100%; min-width: 0; border: none; background: transparent; outline: none; font-size: 24px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; padding: 2px 0; }
+.划押合计 { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: var(--surface-muted); font-size: 13.5px; color: var(--ink-2); }
+.划押合计 b { font-size: 20px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.划押底栏 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 2px; }
+.划押底栏 .btn { width: 100%; padding: 11px 16px; border-radius: 11px; font-size: 14.5px; font-weight: 600; }
+@media (max-width: 480px) {
+  .划押双卡 { grid-template-columns: 1fr; }
 }
