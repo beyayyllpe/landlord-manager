@@ -109,7 +109,7 @@ function 渲染入住记录卡(查询日, 今日, 月流水) {
       <span style="color:var(--次文字);font-size:14px;flex:1">合计 ${金额HTML(当日收入)}</span>
       ${删除模式开关HTML()}
     </div>
-    <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">按<b>营业日</b>统计：早上 6 点换日，${短日期(查询日)} 6:00 到次日 5:59 记的都算这一天。房费 0 元的入住只占房、不入账，不会出现在这里。</p>
+    <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">按<b>营业日</b>统计：早上 6 点换日，${短日期(查询日)} 6:00 到次日 5:59 记的都算这一天。</p>
     <div class="表格容器"><table>
       <tr><th>房号</th><th>客人</th><th>晚数</th><th class="数字">金额</th>${可删 ? '<th class="操作列"></th>' : ''}</tr>
       ${列表.map(x => `<tr>
