@@ -424,12 +424,23 @@ function 外设是否未保存() {
   return JSON.stringify(外设草稿) !== JSON.stringify(外设快照);
 }
 
+function 外设键已改(键) {
+  if (!键 || !外设草稿 || !外设快照) return false;
+  return JSON.stringify(外设草稿[键]) !== JSON.stringify(外设快照[键]);
+}
+
 function 更新外设状态条() {
   const el = document.getElementById('外设状态条');
-  if (!el) return;
-  const 脏 = 外设是否未保存();
-  el.textContent = 脏 ? '有未保存的更改' : '已同步';
-  el.classList.toggle('脏', 脏);
+  if (el) {
+    const 脏 = 外设是否未保存();
+    el.textContent = 脏 ? '有未保存的更改' : '已同步';
+    el.classList.toggle('脏', 脏);
+  }
+  if (typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('[data-dirty-key]').forEach(dot => {
+      dot.hidden = !外设键已改(dot.getAttribute('data-dirty-key'));
+    });
+  }
 }
 
 function 生成Logo滤镜(stroke, strokeColor, shadow) {
@@ -824,11 +835,29 @@ function 外设撤销() {
   提示('已撤销未保存的更改');
 }
 
-function 外设恢复默认() {
-  外设草稿 = 默认外观配置();
-  应用全局外观(外设草稿);
+const 外设参数分组 = {
+  app: ['theme', 'compact', 'reduceMotion', 'cardRadius', 'fontScale', 'appBrightness', 'appBlur', 'appGlass', 'appTextMode', 'appBgPos'],
+  login: ['bgFit', 'overlay', 'bgBlur', 'blur', 'autoContrast', 'logoSize', 'logoStroke', 'logoShadow', 'logoTint', 'titleY', 'formY', 'formStyle', 'formWidth', 'inputRadius', 'btnText', 'textColor', 'textWeight', 'textStroke', 'textStrokeColor', 'textShadow', 'subSize', 'subTracking', 'texts', 'dividers', 'widgets', 'customCss'],
+};
+
+function 外设重置分组(分组 = 'all') {
+  const 默认 = 默认外观配置();
+  if (!外设草稿) 外设草稿 = 深拷贝外观(默认);
+  const 键表 = 分组 === 'app' ? 外设参数分组.app
+    : 分组 === 'login' ? 外设参数分组.login
+    : [...外设参数分组.app, ...外设参数分组.login];
+  键表.forEach(k => {
+    const v = 默认[k];
+    外设草稿[k] = (v && typeof v === 'object') ? 深拷贝外观(v) : v;
+  });
+  if (分组 !== 'login') 应用全局外观(外设草稿);
   刷新设置详情();
-  提示('已恢复默认外观预览，请点击“保存设置”生效');
+  const 名称 = 分组 === 'app' ? '工作台外观' : 分组 === 'login' ? '登录页设置' : '默认外观';
+  提示(`已重置${名称}预览，请点击“保存设置”生效`);
+}
+
+function 外设恢复默认() {
+  外设重置分组('all');
 }
 
 async function 外设保存() {
@@ -999,14 +1028,31 @@ function 外设显示值(键, 值) {
   return `${值}%`;
 }
 
+const 外设滑块推荐 = {
+  cardRadius: '推荐 8–16px',
+  fontScale: '推荐 95%–110%',
+  appBrightness: '推荐 85%–115%',
+  appBlur: '推荐 0–8px',
+  appGlass: '推荐 65%–85%',
+  overlay: '推荐 20%–45%',
+  bgBlur: '推荐 0–12px',
+  logoSize: '推荐 80%–140%',
+  titleY: '推荐 18%–32%',
+  formWidth: '推荐 300–380px',
+  formY: '推荐 48%–62%',
+  inputRadius: '推荐 10–24px',
+  blur: '推荐 8–16px',
+};
+
 function 外设滑块HTML(键, 最小, 最大, 步长, 当前) {
   const 单位 = ['blur', 'bgBlur', 'appBlur', 'formWidth', 'inputRadius', 'cardRadius'].includes(键) ? 'px' : '%';
+  const 推荐 = 外设滑块推荐[键] ? `<span class="外设推注">${外设滑块推荐[键]}</span>` : '';
   return `
     <div class="外设滑块">
       <input id="外设滑_${键}" type="range" min="${最小}" max="${最大}" step="${步长}" value="${当前}" oninput="外设滑('${键}',this.value,'range')">
       <input id="外设数_${键}" class="外设数字框" type="number" min="${最小}" max="${最大}" step="${步长}" value="${当前}" oninput="外设滑('${键}',this.value,'num')">
       <span class="外设单位">${单位}</span>
-    </div>`;
+    </div>${推荐}`;
 }
 
 function 外设开关HTML(键, 开) {
@@ -1017,10 +1063,11 @@ function 外设取色HTML(键, 值, 标题) {
   return `<input type="color" class="外设取色" value="${值}" oninput="外设调色('${键}',this.value)" title="${标题}">`;
 }
 
-function 外设行HTML(标签, 说明, 控件, 修饰) {
+function 外设行HTML(标签, 说明, 控件, 修饰, 键) {
+  const 改点 = 键 ? `<span class="外设改点" data-dirty-key="${键}" ${外设键已改(键) ? '' : 'hidden'} title="有未保存的更改"></span>` : '';
   return `
     <div class="外设行 ${修饰 || ''}">
-      <div class="外设标签">${标签}${说明 ? `<small>${说明}</small>` : ''}</div>
+      <div class="外设标签">${标签}${改点}${说明 ? `<small>${说明}</small>` : ''}</div>
       <div class="外设控件">${控件}</div>
     </div>`;
 }
@@ -1137,28 +1184,28 @@ async function 设置_主题() {
         <button type="button" class="外设分段钮 ${预设命中 === 'solid' ? '选中' : ''}" onclick="套用外观预设('solid')">纯色简约</button>
       </div>`),
     外设行HTML('紧凑模式', '减少卡片内边距，适合小屏或信息多的页面',
-      外设开关HTML('compact', c.compact)),
+      外设开关HTML('compact', c.compact), '', 'compact'),
     外设行HTML('减少动效', '关掉过渡、动画与移动端背景模糊，提升流畅度',
-      外设开关HTML('reduceMotion', c.reduceMotion)),
+      外设开关HTML('reduceMotion', c.reduceMotion), '', 'reduceMotion'),
     外设行HTML('卡片圆角', '全局统一按比例缩放大卡片与小控件圆角',
-      外设滑块HTML('cardRadius', 0, 32, 1, c.cardRadius ?? 12)),
+      外设滑块HTML('cardRadius', 0, 32, 1, c.cardRadius ?? 12), '', 'cardRadius'),
     外设行HTML('界面字号缩放', '照顾不同分辨率屏幕',
-      外设滑块HTML('fontScale', 75, 150, 1, c.fontScale ?? 100)),
+      外设滑块HTML('fontScale', 75, 150, 1, c.fontScale ?? 100), '', 'fontScale'),
     外设分组HTML('整体背景（工作台全站）'),
     外设行HTML('整体背景图', '登录后主界面全站背景，支持 JPG/PNG/WebP/GIF',
       `<div class="外设磁贴列 单格">
         ${外设磁贴HTML('工作台背景', 'app', Boolean(外设meta.appHasBg), 'image', '')}
       </div>`, '顶对齐'),
     外设行HTML('背景焦点位置', '控制主体保留位置，避免人物头部或关键区域被裁切',
-      外设分段HTML('appBgPos', [['top', '偏上'], ['center', '居中'], ['bottom', '偏下']], c.appBgPos || 'center')),
+      外设分段HTML('appBgPos', [['top', '偏上'], ['center', '居中'], ['bottom', '偏下']], c.appBgPos || 'center'), '', 'appBgPos'),
     外设行HTML('整体背景明暗', '调暗或提亮工作台整体背景图（0% 为纯黑）',
-      外设滑块HTML('appBrightness', 0, 200, 1, c.appBrightness ?? 100)),
+      外设滑块HTML('appBrightness', 0, 200, 1, c.appBrightness ?? 100), '', 'appBrightness'),
     外设行HTML('整体背景模糊', '给工作台整体背景图添加柔和模糊',
-      外设滑块HTML('appBlur', 0, 30, 1, c.appBlur ?? 0)),
+      外设滑块HTML('appBlur', 0, 30, 1, c.appBlur ?? 0), '', 'appBlur'),
     外设行HTML('卡片与侧栏不透明度', '0% 为全透明，100% 为纯实色不透明',
-      外设滑块HTML('appGlass', 0, 100, 1, c.appGlass ?? 72)),
+      外设滑块HTML('appGlass', 0, 100, 1, c.appGlass ?? 72), '', 'appGlass'),
     外设行HTML('全局字体加深', `有背景图时提升文字清晰度${推荐字色提示}`,
-      外设分段HTML('appTextMode', [['auto', '默认'], ['dark', '加深纯黑'], ['light', '提亮纯白']], c.appTextMode || 'auto')),
+      外设分段HTML('appTextMode', [['auto', '默认'], ['dark', '加深纯黑'], ['light', '提亮纯白']], c.appTextMode || 'auto'), '', 'appTextMode'),
   ].join(''));
 
   const 背景面板 = 面板('bg', [
@@ -1168,11 +1215,11 @@ async function 设置_主题() {
         ${外设磁贴HTML('9:16', 'mobile', Boolean(外设meta.mobileHasBg), 外设meta.mobileKind, '竖')}
       </div>`, '顶对齐'),
     外设行HTML('背景填充', '',
-      外设分段HTML('bgFit', [['fill', '铺满裁切'], ['fit', '完整显示']], c.bgFit)),
+      外设分段HTML('bgFit', [['fill', '铺满裁切'], ['fit', '完整显示']], c.bgFit), '', 'bgFit'),
     外设行HTML('遮罩强度', '压暗背景，提升文字可读性',
-      外设滑块HTML('overlay', 0, 100, 1, c.overlay)),
+      外设滑块HTML('overlay', 0, 100, 1, c.overlay), '', 'overlay'),
     外设行HTML('背景模糊', '给登录页背景图添加高斯模糊效果',
-      外设滑块HTML('bgBlur', 0, 30, 1, c.bgBlur ?? 0)),
+      外设滑块HTML('bgBlur', 0, 30, 1, c.bgBlur ?? 0), '', 'bgBlur'),
   ].join(''));
 
   const Logo面板 = 面板('logo', [
@@ -1184,26 +1231,26 @@ async function 设置_主题() {
       `<input type="color" id="外设Logo取色" class="外设取色" value="${c.logoTint || '#f6d594'}" oninput="外设调色('logoTint',this.value)" title="选择 Logo 染色">
        <button type="button" class="外设小钮" onclick="外设调色('logoTint','#ffffff')">纯白</button>
        <button type="button" class="外设小钮" onclick="外设调色('logoTint','#1f2329')">深黑</button>
-       <button type="button" class="外设小钮" onclick="外设清除Logo色()">还原</button>`),
+       <button type="button" class="外设小钮" onclick="外设清除Logo色()">还原</button>`, '', 'logoTint'),
     外设行HTML('Logo 大小', '',
-      外设滑块HTML('logoSize', 10, 400, 1, c.logoSize)),
+      外设滑块HTML('logoSize', 10, 400, 1, c.logoSize), '', 'logoSize'),
     外设行HTML('Logo 位置', '距离顶部的百分比',
-      外设滑块HTML('titleY', 0, 100, 1, c.titleY)),
+      外设滑块HTML('titleY', 0, 100, 1, c.titleY), '', 'titleY'),
   ].join(''));
 
   const 表单面板 = 面板('form', [
     外设行HTML('表单样式', '',
-      外设分段HTML('formStyle', [['glass', '玻璃'], ['solid', '实色'], ['outline', '描边'], ['minimal', '极简']], c.formStyle || 'glass')),
+      外设分段HTML('formStyle', [['glass', '玻璃'], ['solid', '实色'], ['outline', '描边'], ['minimal', '极简']], c.formStyle || 'glass'), '', 'formStyle'),
     外设行HTML('表单宽度', '',
-      外设滑块HTML('formWidth', 180, 600, 1, c.formWidth || 320)),
+      外设滑块HTML('formWidth', 180, 600, 1, c.formWidth || 320), '', 'formWidth'),
     外设行HTML('表单位置', '距离顶部的百分比',
-      外设滑块HTML('formY', 0, 100, 1, c.formY)),
+      外设滑块HTML('formY', 0, 100, 1, c.formY), '', 'formY'),
     外设行HTML('输入框圆角', '',
-      外设滑块HTML('inputRadius', 0, 40, 1, c.inputRadius ?? 23)),
+      外设滑块HTML('inputRadius', 0, 40, 1, c.inputRadius ?? 23), '', 'inputRadius'),
     外设行HTML('玻璃模糊', '透明表单的磨砂强度',
-      外设滑块HTML('blur', 0, 40, 1, c.blur)),
+      外设滑块HTML('blur', 0, 40, 1, c.blur), '', 'blur'),
     外设行HTML('按钮文字', '',
-      `<input type="text" class="外设输入框" value="${转义(c.btnText || '登 录')}" maxlength="20" oninput="外设字('btnText',this.value)" placeholder="登 录">`),
+      `<input type="text" class="外设输入框" value="${转义(c.btnText || '登 录')}" maxlength="20" oninput="外设字('btnText',this.value)" placeholder="登 录">`, '', 'btnText'),
   ].join(''));
 
   const ws = c.widgets;
@@ -1260,7 +1307,7 @@ async function 设置_主题() {
 
   const 高级面板 = 面板('adv', [
     外设行HTML('登录页自定义 CSS', '仅作用于登录页与右侧实时预览，不影响后台工作台样式',
-      `<textarea class="外设代码框" oninput="外设字('customCss',this.value)" placeholder="示例：\n.双线英 { color: #f6d594; font-weight: 700; }">${转义(c.customCss || '')}</textarea>`, '顶对齐'),
+      `<textarea class="外设代码框" oninput="外设字('customCss',this.value)" placeholder="示例：\n.双线英 { color: #f6d594; font-weight: 700; }">${转义(c.customCss || '')}</textarea>`, '顶对齐', 'customCss'),
   ].join(''));
 
   return `
@@ -1285,7 +1332,10 @@ async function 设置_主题() {
         <div class="外设底操作">
           <span id="外设状态条" class="外设状态">${外设是否未保存() ? '有未保存的更改' : '已同步'}</span>
           <button type="button" class="btn 次" onclick="外设撤销()">撤销</button>
-          <button type="button" class="btn 次" onclick="外设恢复默认()">恢复默认</button>
+          <span class="外设重置组">
+            <button type="button" class="btn 次" onclick="外设重置分组('app')">重置工作台</button>
+            <button type="button" class="btn 次" onclick="外设重置分组('login')">重置登录页</button>
+          </span>
           <button type="button" class="btn" onclick="外设保存()">保存设置</button>
         </div>
       </div>
