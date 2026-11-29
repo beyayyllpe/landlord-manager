@@ -703,18 +703,31 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
 
 /* ============ 工具栏 ============ */
 .工具栏 { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
-.工具栏 input, .工具栏 select {
-  padding: 8px 11px;
-  border: 1px solid var(--边框);
-  border-radius: 9px;
-  font-size: 14px;
-  background: var(--卡片);
-  color: var(--文字);
+.工具栏 input:not([type="checkbox"]):not([type="radio"]), .工具栏 select {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13.5px;
+  background: var(--surface-muted);
+  color: var(--ink);
+  transition: border-color .15s, background .15s, box-shadow .15s;
 }
-.工具栏 input:focus, .工具栏 select:focus {
+.工具栏 input:not([type="checkbox"]):not([type="radio"]):hover,
+.工具栏 select:hover {
+  border-color: var(--ink-3);
+  background-color: var(--surface);
+}
+.工具栏 input:not([type="checkbox"]):not([type="radio"]):focus, .工具栏 select:focus {
   outline: none;
   border-color: var(--ink);
+  background-color: var(--surface);
   box-shadow: var(--focus-ring);
+}
+.工具栏 input[type="checkbox"] {
+  accent-color: var(--ink);
+  width: 15px;
+  height: 15px;
 }
 
 /* 提示 toast */
@@ -3861,7 +3874,28 @@ body.有全站背景 table.斑马 tr:hover td:first-child {
 body.有全站背景 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 body.有全站背景 select,
 body.有全站背景 textarea {
-  background: color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 14) * 1%), transparent);
+  background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 0.78%), transparent);
+}
+body.有全站背景 .备忘紧凑输 {
+  background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 0.72%), transparent);
+  border-color: color-mix(in srgb, var(--border) 85%, transparent);
+  border-radius: 999px;
+  padding: 6px 10px 6px 14px;
+}
+body.有全站背景 .备忘紧凑输:focus-within {
+  background: color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 18) * 1%), transparent);
+  border-color: var(--ink);
+}
+body.有全站背景 .备忘紧凑输 input,
+body.有全站背景 .搜房盒 input {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+body.有全站背景 .备忘回车钮 {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  border-color: color-mix(in srgb, var(--border) 75%, transparent);
 }
 body.有全站背景 .高设页头,
 body.有全站背景 .外设顶栏,
