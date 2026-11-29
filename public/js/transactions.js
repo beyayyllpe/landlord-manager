@@ -9,7 +9,7 @@ async function 渲染收支(容器) {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">
         <h2 style="margin:0">支出流水（${月份}）${锁定徽章(月份)}</h2>
         <div style="display:flex;align-items:center;gap:14px">
-          <label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label>
+          ${删除模式开关HTML()}
           <span style="font-size:var(--fs-sm);color:var(--次文字)">本月合计 <b style="color:var(--红);font-size:var(--fs-md);font-variant-numeric:tabular-nums">−¥${数字(合计)}</b></span>
         </div>
       </div>
@@ -25,7 +25,7 @@ async function 渲染收支(容器) {
       </div>`}
       <div class="表格容器"><table>
         <tr><th>日期</th><th>事项</th><th class="数字">金额</th><th class="操作列"></th></tr>
-        ${list.map(t => `<tr><td>${转义(t.日期)}</td><td>${转义(t.事项)}</td><td class="数字" style="color:var(--红)">−¥${数字(t.金额)}</td><td class="操作列">${启用删除 && !锁 ? `<button class="文字链 危" onclick="删除收支(${t.id})">删</button>` : ''}</td></tr>`).join('')}
+        ${list.map(t => `<tr><td>${转义(t.日期)}</td><td>${转义(t.事项)}</td><td class="数字" style="color:var(--红)">−¥${数字(t.金额)}</td><td class="操作列">${启用删除 && !锁 ? 行删钮HTML(`删除收支(${t.id})`) : ''}</td></tr>`).join('')}
         ${list.length ? `<tr class="表格合计行"><td colspan="2" style="font-weight:var(--fw-semibold)">合计（${list.length} 笔）</td><td class="数字" style="color:var(--红);font-weight:var(--fw-semibold)">−¥${数字(合计)}</td><td></td></tr>` : '<tr><td colspan="4" class="空">本月无支出记录</td></tr>'}
       </table></div>
     </div>`;

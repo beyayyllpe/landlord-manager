@@ -81,17 +81,17 @@ async function 渲染日租(容器) {
     </div>
     <div class="卡片">
       <div class="工具栏"><h2 style="margin:0;flex:1">今日入住记录（${中文日期(d.今日)}）　合计 ${金额HTML(概.今日收入)}</h2>
-        <label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label>
+        ${删除模式开关HTML()}
       </div>
       <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">按<b>营业日</b>统计：早上 6 点换日，${短日期(d.今日)} 6:00 到次日 5:59 记的都算这一天。房费 0 元的入住只占房、不入账，不会出现在这里。</p>
       <div class="表格容器"><table>
-        <tr><th>房号</th><th>客人</th><th>晚数</th><th class="数字">金额</th>${启用删除 ? '<th></th>' : ''}</tr>
+        <tr><th>房号</th><th>客人</th><th>晚数</th><th class="数字">金额</th>${启用删除 ? '<th class="操作列"></th>' : ''}</tr>
         ${d.今日入住.map(x => `<tr>
           <td><b>${转义(x.房号 || '—')}</b></td>
           <td>${转义(x.客人 || '—')}</td>
           <td>${x.入住天数} 晚</td>
           <td class="数字">¥${数字(x.金额)}</td>
-          ${启用删除 ? `<td><button class="btn 行内 危险" onclick="删除入住记录(${x.id},'${转义(x.房号 || '')}',${x.金额})">删</button></td>` : ''}
+          ${启用删除 ? `<td class="操作列">${行删钮HTML(`删除入住记录(${x.id},'${转义(x.房号 || '')}',${x.金额})`)}</td>` : ''}
         </tr>`).join('')}
         ${d.今日入住.length ? '' : `<tr><td colspan="${启用删除?5:4}" class="空">今天还没有入住记录</td></tr>`}
       </table></div>

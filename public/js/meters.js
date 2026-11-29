@@ -33,7 +33,7 @@ async function 渲染抄表(容器) {
     </div>` : `<div class="卡片" style="padding:12px 18px;display:flex;align-items:center;gap:8px;color:var(--绿);font-size:var(--fs-sm)"><span class="状态点标" style="color:var(--ok-text)"><i></i>本月全部已抄表</span></div>`}
     <div class="卡片">
       <h2>抄表记录（搜索）</h2>
-      <div class="工具栏"><input id="抄表搜房号" placeholder="按房号搜索" style="width:140px"><div class="日期微调"><button type="button" onclick="步进抄表月(-1)" title="上月">‹</button><span class="日期微调字"><span id="抄表搜日期字">全部月份</span><input type="month" id="抄表搜日期" onchange="同步抄表月字(this.value);过滤抄表()"></span><button type="button" onclick="步进抄表月(1)" title="下月">›</button></div><button type="button" id="抄表清月钮" class="淡操作链" style="display:none" onclick="清空抄表月()">全部月份</button><label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label><span id="抄表计数" style="color:var(--次文字);font-size:13px"></span></div>
+      <div class="工具栏"><input id="抄表搜房号" placeholder="按房号搜索" style="width:140px"><div class="日期微调"><button type="button" onclick="步进抄表月(-1)" title="上月">‹</button><span class="日期微调字"><span id="抄表搜日期字">全部月份</span><input type="month" id="抄表搜日期" onchange="同步抄表月字(this.value);过滤抄表()"></span><button type="button" onclick="步进抄表月(1)" title="下月">›</button></div><button type="button" id="抄表清月钮" class="淡操作链" style="display:none" onclick="清空抄表月()">全部月份</button>${删除模式开关HTML()}<span id="抄表计数" style="color:var(--次文字);font-size:13px"></span></div>
       <div class="表格容器"><table id="抄表记录表">
         <tr><th>房号</th><th>日期</th><th>水表</th><th>实用</th><th class="抄表分组">电表</th><th>实用</th><th></th></tr>
       </table></div>
@@ -91,7 +91,7 @@ window.过滤抄表 = function() {
     return `<td class="${组类}" style="color:var(--次文字);font-variant-numeric:tabular-nums">${前文} → ${现文}</td><td style="color:var(--文字);font-weight:500;font-variant-numeric:tabular-nums">${差 != null ? `${精金额(差)} ${单位}` : '—'}</td>`;
   };
   表.innerHTML = `<tr><th>房号</th><th>日期</th><th>水表</th><th>实用</th><th class="抄表分组">电表</th><th>实用</th><th></th></tr>` +
-    (列表.length ? 列表.map(m => `<tr><td><b>${转义(m.房号)}</b></td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(m.日期)}</td>${读数列((上月[m.id] || {}).水, m.水表, '方')}${读数列((上月[m.id] || {}).电, m.电表, '度', '抄表分组')}<td class="操作列">${启用删除 && !月份锁定(m.日期) ? `<button class="btn 行内 危险" onclick="撤销抄表记录('${转义(m.房号)}','${转义(m.日期)}')">撤销</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="7" class="空">无记录</td></tr>');
+    (列表.length ? 列表.map(m => `<tr><td><b>${转义(m.房号)}</b></td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(m.日期)}</td>${读数列((上月[m.id] || {}).水, m.水表, '方')}${读数列((上月[m.id] || {}).电, m.电表, '度', '抄表分组')}<td class="操作列">${启用删除 && !月份锁定(m.日期) ? 行删钮HTML(`撤销抄表记录('${转义(m.房号)}','${转义(m.日期)}')`, '撤销') : ''}</td></tr>`).join('') : '<tr><td colspan="7" class="空">无记录</td></tr>');
   const 计数 = document.getElementById('抄表计数');
   if (计数) 计数.textContent = (房号词 || 日期词) ? `匹配 ${列表.length} 条` : '';
 };

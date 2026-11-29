@@ -290,7 +290,14 @@ window.切换折叠 = function(键) {
 
 let 全局 = { settings: { 当前月份: '' } };
 let 当前页 = '总览';
-let 启用删除 = false; // 删除模式开关：勾选后各页面的删除/撤销按钮才显示
+let 启用删除 = false; // 删除模式开关：开启后各页面的删除/撤销按钮才显示
+window.切换删除模式 = function() { 启用删除 = !启用删除; 渲染(); };
+function 删除模式开关HTML() {
+  return `<button type="button" class="删模胶囊${启用删除 ? ' 开' : ''}" onclick="切换删除模式()" title="${启用删除 ? '点击退出删除模式' : '开启后可删除记录'}"><span class="删模点"></span><span>删除模式</span></button>`;
+}
+function 行删钮HTML(点击事件, 文案 = '删除') {
+  return `<button type="button" class="行删钮" onclick="${点击事件}"><svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg><span>${文案}</span></button>`;
+}
 
 // ============ 切月锁死（前端） ============
 // 后端已锁定月：读快照、写接口一律拒绝。前端这里负责：显示「🔒 已锁定」标识、隐藏编辑/删除按钮、禁用输入框。

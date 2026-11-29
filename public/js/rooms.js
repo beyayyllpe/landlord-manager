@@ -757,7 +757,7 @@ window.打开预缴模态 = async function(房号) {
     <td>${转义(p.类型)}</td>
     <td class="数字">¥${数字(p.金额)}</td>
     <td>${转义(p.备注 || '')}</td>
-    <td><button class="btn 行内 危险" onclick="删除预缴(${p.id},'${转义(房号)}')">删</button></td>
+    <td class="操作列">${行删钮HTML(`删除预缴(${p.id},'${转义(房号)}')`)}</td>
   </tr>`;
   打开模态(`<h2>预缴 —— ${转义(房号)}　${转义(g.租客 || '')}</h2>
     <div class="汇总网格">

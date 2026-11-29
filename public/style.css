@@ -4464,3 +4464,76 @@ select:not([multiple]):focus {
   color: var(--accent-fg, #FFFFFF);
   font-weight: 600;
 }
+
+/* ============ 全局统一「删除模式」胶囊开关 & 行内删除按钮 ============ */
+.删模胶囊 {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.删模胶囊:hover {
+  border-color: var(--ink-3);
+  color: var(--ink);
+  background: var(--surface);
+}
+.删模点 {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  opacity: .55;
+  transition: background .15s, opacity .15s;
+}
+.删模胶囊.开 {
+  background: var(--danger-bg);
+  border-color: color-mix(in srgb, var(--danger-text) 42%, transparent);
+  color: var(--danger-text);
+  font-weight: 600;
+}
+.删模胶囊.开 .删模点 {
+  background: var(--danger-text);
+  opacity: 1;
+}
+body.有全站背景 .删模胶囊:not(.开) {
+  background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 0.72%), transparent);
+}
+
+.操作列 {
+  white-space: nowrap;
+  width: 1%;
+  text-align: right;
+}
+.行删钮 {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--danger-text) 28%, transparent);
+  background: color-mix(in srgb, var(--danger-bg) 78%, transparent);
+  color: var(--danger-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .14s, color .14s, border-color .14s;
+}
+.行删钮:hover {
+  background: var(--danger-text);
+  border-color: var(--danger-text);
+  color: #FFFFFF;
+}

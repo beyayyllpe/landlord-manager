@@ -363,7 +363,7 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
       }
       const 已退房 = b.状态 === '已退房';
       const 空列 = 已退房;
-      const 操作 = !显示操作列 ? '' : (空列 ? '<td></td>' : `<td class="操作列"><button class="btn 行内 危险" onclick="删除账单('${转义(b.房号)}','${月}')">删</button></td>`);
+      const 操作 = !显示操作列 ? '' : (空列 ? '<td></td>' : `<td class="操作列">${行删钮HTML(`删除账单('${转义(b.房号)}','${月}')`)}</td>`);
       const 房租列 = 空列 ? '—' : (b.房租已预缴 ? '<span class="已预缴">已预缴</span>' : 数字(b.房租));
       const 管理费列 = 空列 ? '—' : (b.管理费已预缴 ? '<span class="已预缴">已预缴</span>' : 数字(b.管理费));
       const 当月实收 = (b.实收 || 0) + (b.补缴 || 0) + (b.新收押金 || 0) + (b.预缴 || 0);
@@ -381,7 +381,7 @@ async function 渲染月租(容器) {
         <option value="欠款" ${账单状态筛选==='欠款'?'selected':''}>欠款</option>
         <option value="未出租" ${账单状态筛选==='未出租'?'selected':''}>未出租</option>
       </select>
-      <label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label>
+      ${删除模式开关HTML()}
     </div>`;
   容器.innerHTML = 月租表HTML(账单, 月, false, 工具栏HTML);
 }
