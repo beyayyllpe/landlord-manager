@@ -22,7 +22,9 @@
   --daily-bg: #E2DCF0;
   --daily-occupied-bg: #D5CCF0;
   --daily-text: #5B4E8C;
-  --daily-occupied-text: #47387D;
+  --daily-occupied-text: #27194D;
+  --daily-occ-a: #C973FF;
+  --daily-occ-b: #AEBAF8;
   --vacant-stripe: rgba(255, 255, 255, 0.48);
   --ok-bg: #D5EADB;
   --ok-text: #2F6845;
@@ -1604,11 +1606,10 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .房态卡:hover { transform: translateY(-2px); box-shadow: var(--阴影浮); }
 .房态卡.在住 {
   background:
-    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--daily-occupied-bg) 88%, #ffffff) 0%, transparent 62%),
-    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--danger-bg) 38%, var(--daily-occupied-bg)) 0%, transparent 66%),
-    radial-gradient(circle at var(--g3, 82% 18%), color-mix(in srgb, var(--info-bg) 52%, var(--daily-occupied-bg)) 0%, transparent 58%),
-    var(--daily-occupied-bg);
-  border-color: color-mix(in srgb, var(--daily-occupied-text) 24%, transparent);
+    radial-gradient(circle at var(--g1, 14% 20%), var(--daily-occ-a) 0%, transparent 68%),
+    radial-gradient(circle at var(--g2, 88% 86%), var(--daily-occ-b) 0%, transparent 72%),
+    linear-gradient(135deg, var(--daily-occ-a) 0%, var(--daily-occ-b) 100%);
+  border-color: color-mix(in srgb, var(--daily-occupied-text) 20%, transparent);
   color: var(--text-daily-occupied);
 }
 .房态卡.脏房 {
@@ -1837,7 +1838,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --daily-bg: rgba(124, 107, 184, .14);
   --daily-occupied-bg: rgba(116, 95, 186, .42);
   --daily-text: #B5A8E8;
-  --daily-occupied-text: #D6CEF5;
+  --daily-occupied-text: #EAE4FF;
+  --daily-occ-a: rgba(201, 115, 255, 0.34);
+  --daily-occ-b: rgba(174, 186, 248, 0.28);
   --vacant-stripe: rgba(255, 255, 255, 0.045);
   --ok-bg: rgba(107, 191, 138, .16);
   --ok-text: #6BBF8A;
@@ -2526,11 +2529,10 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .全景房格.日租在住 {
   background:
-    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--daily-occupied-bg) 88%, #ffffff) 0%, transparent 62%),
-    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--danger-bg) 38%, var(--daily-occupied-bg)) 0%, transparent 66%),
-    radial-gradient(circle at var(--g3, 82% 18%), color-mix(in srgb, var(--info-bg) 52%, var(--daily-occupied-bg)) 0%, transparent 58%),
-    var(--daily-occupied-bg);
-  border-color: color-mix(in srgb, var(--daily-occupied-text) 24%, transparent);
+    radial-gradient(circle at var(--g1, 14% 20%), var(--daily-occ-a) 0%, transparent 68%),
+    radial-gradient(circle at var(--g2, 88% 86%), var(--daily-occ-b) 0%, transparent 72%),
+    linear-gradient(135deg, var(--daily-occ-a) 0%, var(--daily-occ-b) 100%);
+  border-color: color-mix(in srgb, var(--daily-occupied-text) 20%, transparent);
   color: var(--daily-occupied-text);
 }
 
