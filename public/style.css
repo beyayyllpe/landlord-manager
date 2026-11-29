@@ -22,9 +22,9 @@
   --daily-bg: #E2DCF0;
   --daily-occupied-bg: #D5CCF0;
   --daily-text: #5B4E8C;
-  --daily-occupied-text: #27194D;
-  --daily-occ-a: #C973FF;
-  --daily-occ-b: #AEBAF8;
+  --daily-occupied-text: #47387D;
+  --daily-occ-a: color-mix(in srgb, #C973FF 36%, #ffffff);
+  --daily-occ-b: color-mix(in srgb, #AEBAF8 42%, #ffffff);
   --vacant-stripe: rgba(255, 255, 255, 0.48);
   --ok-bg: #D5EADB;
   --ok-text: #2F6845;
@@ -1838,9 +1838,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --daily-bg: rgba(124, 107, 184, .14);
   --daily-occupied-bg: rgba(116, 95, 186, .42);
   --daily-text: #B5A8E8;
-  --daily-occupied-text: #EAE4FF;
-  --daily-occ-a: rgba(201, 115, 255, 0.34);
-  --daily-occ-b: rgba(174, 186, 248, 0.28);
+  --daily-occupied-text: #D8CEF7;
+  --daily-occ-a: rgba(201, 115, 255, 0.20);
+  --daily-occ-b: rgba(174, 186, 248, 0.16);
   --vacant-stripe: rgba(255, 255, 255, 0.045);
   --ok-bg: rgba(107, 191, 138, .16);
   --ok-text: #6BBF8A;
