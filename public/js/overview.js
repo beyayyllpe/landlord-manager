@@ -470,7 +470,6 @@ window.点工作台房间 = async function(房号) {
 
         ${可操作 || b.可计算 ? `
         <div class="总详处理行">
-          <span class="总详处理字">处理</span>
           <div class="分段操作栏">
             ${可操作 ? `<button type="button" class="分段钮 绿" onclick="追缴('${转义(房号)}',true)">追缴</button>` : ''}
             ${b.可计算 ? `<button type="button" class="分段钮 黄" onclick="欠费滚存('${转义(房号)}',true)">欠费滚存</button>` : ''}
