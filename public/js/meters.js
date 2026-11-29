@@ -32,7 +32,7 @@ async function 渲染抄表(容器) {
           <td class="数字"><input type="number" class="抄表输入" id="快电${转义(x.房号)}" placeholder="本月底数" onkeydown="if(event.key==='Enter'){event.preventDefault();window.抄表下个焦点='${转义(下一房)}';快速抄表('${转义(x.房号)}');}"></td>
           <td class="操作列"><button class="btn 行内" onclick="快速抄表('${转义(x.房号)}')">记录</button></td></tr>`;
         }).join('')}</table></div>
-    </div>` : `<div class="卡片" style="padding:12px 18px;display:flex;align-items:center;gap:8px;color:var(--绿);font-size:var(--fs-sm)"><span class="状态点标" style="color:var(--ok-text)"><i></i>本月全部已抄表</span></div>`}
+    </div>` : `<div class="卡片" style="padding:14px 20px;display:flex;align-items:center;gap:10px"><span class="状态点标" style="color:var(--ok-text);font-size:15px;font-weight:var(--fw-semibold);letter-spacing:.01em"><i></i>本月全部已抄表</span></div>`}
     <div class="卡片">
       <h2>抄表记录（搜索）</h2>
       <div class="工具栏">
