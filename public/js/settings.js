@@ -724,7 +724,18 @@ window.套用外观预设 = function(方案) {
   if (!p) return;
   Object.assign(外设草稿, p);
   应用全局外观(外设草稿);
-  刷新设置详情();
+  for (const [k, v] of Object.entries(p)) {
+    const r = document.getElementById('外设滑_' + k);
+    const n = document.getElementById('外设数_' + k);
+    const d = document.querySelector(`[data-dirty-key="${k}"]`);
+    if (r) r.value = String(v);
+    if (n) n.value = String(v);
+    if (d) d.hidden = !外设键已改(k);
+  }
+  document.querySelectorAll('[data-外观预设]').forEach(btn => {
+    btn.classList.toggle('选中', btn.dataset.外观预设 === 方案);
+  });
+  更新外设状态条();
 };
 function 当前风格预设名(c) {
   if (Number(c.appGlass) === 100 && Number(c.appBlur) === 0) return 'solid';
@@ -1080,9 +1091,9 @@ async function 设置_主题() {
       </div>`, '顶对齐'),
     外设行HTML('风格预设', '一键套用常用透明度、模糊与圆角搭配',
       `<div class="外设分段">
-        <button type="button" class="外设分段钮 ${预设命中 === 'glass' ? '选中' : ''}" onclick="套用外观预设('glass')">通透玻璃</button>
-        <button type="button" class="外设分段钮 ${预设命中 === 'paper' ? '选中' : ''}" onclick="套用外观预设('paper')">温润纸感</button>
-        <button type="button" class="外设分段钮 ${预设命中 === 'solid' ? '选中' : ''}" onclick="套用外观预设('solid')">纯色简约</button>
+        <button type="button" class="外设分段钮 ${预设命中 === 'glass' ? '选中' : ''}" data-外观预设="glass" onclick="套用外观预设('glass')">通透玻璃</button>
+        <button type="button" class="外设分段钮 ${预设命中 === 'paper' ? '选中' : ''}" data-外观预设="paper" onclick="套用外观预设('paper')">温润纸感</button>
+        <button type="button" class="外设分段钮 ${预设命中 === 'solid' ? '选中' : ''}" data-外观预设="solid" onclick="套用外观预设('solid')">纯色简约</button>
       </div>`),
     外设行HTML('整体背景明暗', '调暗或提亮工作台整体背景图（0% 为纯黑）',
       外设滑块HTML('appBrightness', 0, 200, 1, c.appBrightness ?? 100), '', 'appBrightness'),
