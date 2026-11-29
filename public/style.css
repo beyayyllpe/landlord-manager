@@ -20,9 +20,9 @@
   --info-bg: #D8E6F5;
   --info-text: #3A6AA3;
   --daily-bg: #E2DCF0;
-  --daily-occupied-bg: #B5A5E3;
+  --daily-occupied-bg: #D5CCF0;
   --daily-text: #5B4E8C;
-  --daily-occupied-text: #352766;
+  --daily-occupied-text: #47387D;
   --ok-bg: #D5EADB;
   --ok-text: #2F6845;
   --focus-ring: 0 0 0 3px rgba(31, 35, 41, 0.16);
@@ -1603,11 +1603,11 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .房态卡:hover { transform: translateY(-2px); box-shadow: var(--阴影浮); }
 .房态卡.在住 {
   background:
-    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--daily-bg)) 0%, transparent 62%),
-    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--daily-occupied-bg) 78%, var(--daily-occupied-text) 22%) 0%, transparent 66%),
-    radial-gradient(circle at var(--g3, 82% 18%), color-mix(in srgb, var(--info-bg) 32%, var(--daily-occupied-bg)) 0%, transparent 58%),
+    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--daily-occupied-bg) 88%, #ffffff) 0%, transparent 62%),
+    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--danger-bg) 38%, var(--daily-occupied-bg)) 0%, transparent 66%),
+    radial-gradient(circle at var(--g3, 82% 18%), color-mix(in srgb, var(--info-bg) 52%, var(--daily-occupied-bg)) 0%, transparent 58%),
     var(--daily-occupied-bg);
-  border-color: color-mix(in srgb, var(--daily-occupied-text) 30%, transparent);
+  border-color: color-mix(in srgb, var(--daily-occupied-text) 24%, transparent);
   color: var(--text-daily-occupied);
 }
 .房态卡.脏房 {
@@ -2524,11 +2524,11 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .全景房格.日租在住 {
   background:
-    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--daily-occupied-bg) 92%, var(--daily-bg)) 0%, transparent 62%),
-    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--daily-occupied-bg) 78%, var(--daily-occupied-text) 22%) 0%, transparent 66%),
-    radial-gradient(circle at var(--g3, 82% 18%), color-mix(in srgb, var(--info-bg) 32%, var(--daily-occupied-bg)) 0%, transparent 58%),
+    radial-gradient(circle at var(--g1, 14% 20%), color-mix(in srgb, var(--daily-occupied-bg) 88%, #ffffff) 0%, transparent 62%),
+    radial-gradient(circle at var(--g2, 88% 86%), color-mix(in srgb, var(--danger-bg) 38%, var(--daily-occupied-bg)) 0%, transparent 66%),
+    radial-gradient(circle at var(--g3, 82% 18%), color-mix(in srgb, var(--info-bg) 52%, var(--daily-occupied-bg)) 0%, transparent 58%),
     var(--daily-occupied-bg);
-  border-color: color-mix(in srgb, var(--daily-occupied-text) 30%, transparent);
+  border-color: color-mix(in srgb, var(--daily-occupied-text) 24%, transparent);
   color: var(--daily-occupied-text);
 }
 
