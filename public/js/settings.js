@@ -245,34 +245,6 @@ async function 等服务重启(旧提交) {
   提示('服务重启超时，请手动刷新页面或检查服务端窗口');
   刷新设置详情();
 }
-// 主题模式：明亮 / 暗黑，存 localStorage，每台设备各记各的
-function 背景槽HTML(标题, 说明, target, hasBg, kind) {
-  const qs = target === 'desktop' ? '' : `target=${target}&`;
-  const src = `/api/login-bg?${qs}t=${Date.now()}`;
-  const 盒样式 = target === 'logo'
-    ? 'cursor:zoom-in;background:#1e2024;padding:14px;max-width:240px'
-    : 'cursor:zoom-in';
-  const 图样式 = target === 'logo' ? ' style="object-fit:contain;max-height:90px"' : '';
-  const accept = target === 'logo'
-    ? 'image/jpeg,image/png,image/webp,image/gif'
-    : 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm';
-  const 钮字 = target === 'logo' ? '上传标题图' : (target === 'mobile' ? '上传手机端背景' : '上传电脑端背景');
-  const 预览 = hasBg
-    ? `<div class="背景预览盒${target === 'mobile' ? ' 竖屏预览' : ''}" title="点击放大预览" style="${盒样式}" onclick="放大预览登录背景('${kind}','${target}')">${kind === 'video'
-        ? `<video src="${src}" autoplay muted loop playsinline></video>`
-        : `<img src="${src}" alt="${标题}预览"${图样式}>`}</div>`
-    : `<p style="color:var(--次文字);font-size:13px;margin:10px 0">${说明}</p>`;
-  return `
-    <div style="flex:1;min-width:240px">
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px;color:var(--文字)">${标题}</div>
-      ${预览}
-      <div class="工具栏" style="margin-bottom:0">
-        <label class="btn" style="cursor:pointer">${钮字}<input type="file" accept="${accept}" style="display:none" onchange="上传登录背景(this,'${target}')"></label>
-        ${hasBg ? `<button class="btn 次" onclick="恢复默认登录背景('${target}')">恢复默认</button>` : ''}
-      </div>
-    </div>`;
-}
-const 外设强调色列表 = ['#18181b', '#2563eb', '#0d9488', '#d97706', '#e11d48'];
 let 外设草稿 = null;
 let 外设快照 = null;
 let 外设预览设备 = 'phone';
@@ -404,19 +376,6 @@ function 更新外设状态条() {
       dot.hidden = !外设键已改(dot.getAttribute('data-dirty-key'));
     });
   }
-}
-
-function 生成Logo滤镜(stroke, strokeColor, shadow) {
-  const parts = [];
-  const s = Number(stroke) || 0;
-  const sc = strokeColor || '#000000';
-  if (s > 0) {
-    const dirs = [[s,0],[-s,0],[0,s],[0,-s],[s*0.7,s*0.7],[-s*0.7,s*0.7],[s*0.7,-s*0.7],[-s*0.7,-s*0.7]];
-    dirs.forEach(([x, y]) => parts.push(`drop-shadow(${x.toFixed(1)}px ${y.toFixed(1)}px 0 ${sc})`));
-  }
-  const sh = Number(shadow) || 0;
-  if (sh > 0) parts.push(`drop-shadow(0 3px ${sh}px rgba(0,0,0,0.62))`);
-  return parts.length ? parts.join(' ') : 'none';
 }
 
 function 应用预览自定义CSS(cssText) {
@@ -815,10 +774,6 @@ function 外设重置分组(分组 = 'all') {
   提示(`已重置${名称}预览，请点击“保存设置”生效`);
 }
 
-function 外设恢复默认() {
-  外设重置分组('all');
-}
-
 async function 外设保存() {
   if (!外设草稿) return;
   const 新设置 = await api('/api/settings', { method: 'POST', body: { 外观: 外设草稿 } });
@@ -981,12 +936,6 @@ function 外设线删(i) {
   刷新装饰线列表();
 }
 
-function 外设显示值(键, 值) {
-  if (['blur', 'bgBlur', 'appBlur', 'logoStroke', 'logoShadow', 'textStroke', 'textShadow', 'subSize', 'formWidth', 'inputRadius', 'cardRadius'].includes(键)) return `${值}px`;
-  if (键 === 'subTracking') return `${(Number(值) / 100).toFixed(2)}em`;
-  return `${值}%`;
-}
-
 const 外设滑块推荐 = 获取外观推荐提示表();
 
 function 外设滑块HTML(键, 最小, 最大, 步长, 当前) {
@@ -1002,10 +951,6 @@ function 外设滑块HTML(键, 最小, 最大, 步长, 当前) {
 
 function 外设开关HTML(键, 开) {
   return `<label class="外设开关"><input type="checkbox" ${开 ? 'checked' : ''} onchange="外设开('${键}',this.checked)"><span class="外设开关轨"></span></label>`;
-}
-
-function 外设取色HTML(键, 值, 标题) {
-  return `<input type="color" class="外设取色" value="${值}" oninput="外设调色('${键}',this.value)" title="${标题}">`;
 }
 
 function 外设行HTML(标签, 说明, 控件, 修饰, 键) {

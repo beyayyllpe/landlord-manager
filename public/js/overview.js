@@ -95,17 +95,6 @@ function 构建总览房源卡片数据(dAll, 账单列表, 日租态, s) {
   return 卡片列表;
 }
 
-function 过滤工作台卡片(列表, 筛选) {
-  if (筛选 === '全部') return 列表;
-  if (筛选 === '欠费') return 列表.filter(x => x.样式类 === '欠费' || x.样式类 === '未交');
-  if (筛选 === '待发') return 列表.filter(x => x.样式类 === '待发');
-  if (筛选 === '已核收') return 列表.filter(x => x.样式类 === '已核收');
-  if (筛选 === '空置') return 列表.filter(x => x.分类 === '空置');
-  if (筛选 === '脏房') return 列表.filter(x => x.样式类 === '空置脏' || x.样式类 === '日租脏房');
-  if (筛选 === '日租') return 列表.filter(x => x.分类 === '日租');
-  return 列表;
-}
-
 function 楼层短标(层) {
   if (层 === '阁楼' || 层 === '其他') return 层;
   const n = parseInt(层);
@@ -628,21 +617,6 @@ async function 渲染总览(容器) {
       </div>
     </div>`;
 }
-function 空置按楼层(空置列表) {
-  const 组 = {};
-  for (const 项 of 空置列表) {
-    const 房号 = typeof 项 === 'object' ? 项.房号 : 项;
-    const 脏 = typeof 项 === 'object' ? !!项.脏 : false;
-    const n = parseInt(房号);
-    const 层 = 房号 === '阁楼' ? '阁楼' : (isNaN(n) ? '其他' : Math.floor(n / 100) + ' 层');
-    (组[层] = 组[层] || []).push({ 房号, 脏 });
-  }
-  const 序 = { '阁楼': 99, '其他': 98 };
-  return Object.entries(组)
-    .sort((a, b) => ((序[a[0]] ?? parseInt(a[0])) - (序[b[0]] ?? parseInt(b[0]))))
-    .map(([层, 房们]) => `<div class="楼层行"><span class="楼层名">${层}</span>${房们.map(f => `<span class="空置房${f.脏 ? ' 脏' : ''}" onclick="切换空置脏净('${转义(f.房号)}')" title="${f.脏 ? '脏房 · 点一下变净房' : '净房 · 点一下变脏房'}">${转义(f.房号)}${f.脏 ? ' 🧹' : ''}</span>`).join('')}</div>`)
-    .join('');
-}
 window.切换空置脏净 = async function(房号) {
   await api('/api/vacant/toggle', { method: 'POST', body: { 房号 } });
   渲染();
@@ -881,7 +855,6 @@ function 备忘录列表HTML(列表) {
   }
   return html;
 }
-function 备忘底栏HTML() { return ''; }
 // 只重绘列表区（勾选、切模式），不请求后端
 function 重绘备忘列表() {
   const 容器 = document.getElementById('备忘列表');

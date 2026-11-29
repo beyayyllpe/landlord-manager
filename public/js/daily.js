@@ -292,11 +292,6 @@ function 时刻到点(iso) {
   const t = new Date(iso);
   return isNaN(t) ? '' : 北京时分(t);
 }
-// 剩余分钟 → "1 小时 20 分" / "45 分"
-function 余时文(分钟) {
-  const m = Math.max(0, Number(分钟) || 0);
-  return m >= 60 ? `${Math.floor(m / 60)} 小时${m % 60 ? ' ' + (m % 60) + ' 分' : ''}` : `${m} 分`;
-}
 
 // 点房间：按当前状态给不同的弹窗
 window.点房间 = function(房号) {
