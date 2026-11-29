@@ -1806,7 +1806,7 @@ function 渲染日志HTML() {
         <div class="日志页尺">
           每页
           <div class="日志分段 小">
-            ${[20, 50, 100].map(sz => `<button type="button" class="${日志每页 === sz ? '选中' : ''}" onclick="改日志每页(${sz})">${sz}</button>`).join('')}
+            ${[20, 50, 100, 500].map(sz => `<button type="button" class="${日志每页 === sz ? '选中' : ''}" onclick="改日志每页(${sz})">${sz}</button>`).join('')}
           </div>
           条
         </div>
