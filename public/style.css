@@ -26,7 +26,6 @@
   --daily-occ-a: color-mix(in srgb, #C973FF 36%, #ffffff);
   --daily-occ-b: color-mix(in srgb, #AEBAF8 42%, #ffffff);
   --vacant-stripe: rgba(255, 255, 255, 0.48);
-  --vacant-stone-stripe: rgba(255, 255, 255, 0.14);
   --ok-bg: #D5EADB;
   --ok-text: #2F6845;
   --ok-a: color-mix(in srgb, #18A5A7 26%, #ffffff);
@@ -1863,7 +1862,6 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --daily-occ-a: rgba(201, 115, 255, 0.20);
   --daily-occ-b: rgba(174, 186, 248, 0.16);
   --vacant-stripe: rgba(255, 255, 255, 0.045);
-  --vacant-stone-stripe: rgba(255, 255, 255, 0.035);
   --ok-bg: rgba(107, 191, 138, .16);
   --ok-text: #6BBF8A;
   --ok-a: rgba(24, 165, 167, 0.22);
@@ -2440,8 +2438,8 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .指标小卡.选中 { transform: translateY(-1px); }
 .指标小卡.红.选中 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); border-color: var(--danger-text); box-shadow: inset 3px 0 0 var(--danger-text); }
 .指标小卡.浅红.选中 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); border-color: var(--danger-border); box-shadow: inset 3px 0 0 var(--danger-border); }
-.指标小卡.灰.选中 { background: repeating-linear-gradient(-45deg, var(--vacant-stone-stripe) 0 9px, rgba(0, 0, 0, 0.11) 9px 18px), color-mix(in srgb, var(--bg-vacant) 80%, var(--text-vacant) 20%); border-color: var(--text-vacant); box-shadow: inset 3px 0 0 var(--text-vacant); }
-.指标小卡.黄.选中 { background: repeating-linear-gradient(-45deg, var(--vacant-stone-stripe) 0 9px, color-mix(in srgb, var(--warn-text) 16%, transparent) 9px 18px), color-mix(in srgb, var(--warn-bg) 82%, var(--warn-text) 18%); border-color: var(--warn-text); box-shadow: inset 3px 0 0 var(--warn-text); }
+.指标小卡.灰.选中 { background: repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--bg-vacant) 55%, transparent) 9px 18px), color-mix(in srgb, var(--bg-vacant) 48%, var(--surface)); border-color: var(--text-vacant); box-shadow: inset 3px 0 0 var(--text-vacant); }
+.指标小卡.黄.选中 { background: repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--warn-bg) 52%, transparent) 9px 18px), color-mix(in srgb, var(--warn-bg) 46%, var(--surface)); border-color: var(--warn-text); box-shadow: inset 3px 0 0 var(--warn-text); }
 .指标小卡.绿.选中 { background: linear-gradient(135deg, var(--ok-a) 0%, var(--ok-b) 100%); border-color: var(--ok-text); box-shadow: inset 3px 0 0 var(--ok-text); }
 .指标小卡.蓝.选中 { background: linear-gradient(135deg, var(--daily-occ-a) 0%, var(--daily-occ-b) 100%); border-color: var(--daily-occupied-text); box-shadow: inset 3px 0 0 var(--daily-occupied-text); }
 .指标主 { display: flex; align-items: baseline; gap: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
@@ -2512,16 +2510,16 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.空置净,
 .全景房格.自住 {
   background:
-    repeating-linear-gradient(-45deg, var(--vacant-stone-stripe) 0 9px, rgba(0, 0, 0, 0.11) 9px 18px),
-    color-mix(in srgb, var(--bg-vacant) 80%, var(--text-vacant) 20%);
-  border-color: color-mix(in srgb, var(--text-vacant) 28%, transparent);
+    repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--bg-vacant) 55%, transparent) 9px 18px),
+    color-mix(in srgb, var(--bg-vacant) 48%, var(--surface));
+  border-color: color-mix(in srgb, var(--text-vacant) 14%, transparent);
   color: var(--text-vacant);
 }
 .全景房格.空置脏 {
   background:
-    repeating-linear-gradient(-45deg, var(--vacant-stone-stripe) 0 9px, color-mix(in srgb, var(--warn-text) 16%, transparent) 9px 18px),
-    color-mix(in srgb, var(--warn-bg) 82%, var(--warn-text) 18%);
-  border-color: color-mix(in srgb, var(--warn-text) 28%, transparent);
+    repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--warn-bg) 52%, transparent) 9px 18px),
+    color-mix(in srgb, var(--warn-bg) 46%, var(--surface));
+  border-color: color-mix(in srgb, var(--warn-text) 16%, transparent);
   color: var(--warn-text);
 }
 .全景房格.日租脏房 {
