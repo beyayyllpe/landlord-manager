@@ -535,6 +535,152 @@ async function main() {
       assert.strictEqual(locked.status, 429);
     });
 
+    await test('16. 换房财务结转、抄表撤销重算与预缴删除回退', async () => {
+      // 准备房源 901、902；把 901 租客带预缴与押金换到 902
+      const curMonth = (await req('GET', '/api/all')).json.settings.当前月份;
+      await req('POST', '/api/houses', { 房号: '901', 房型: '月租' });
+      await req('POST', '/api/houses', { 房号: '902', 房型: '月租' });
+      const r901 = await req('POST', '/api/rooms', {
+        房号: '901', 租客姓名: '周换房', 电话: '13900001111',
+        月租金: 1800, 押金: 1800, 管理费: 100, 房卡押金: 50,
+        水费单价: 5, 电费单价: 1, 水表底度: 10, 电表底度: 100,
+        入住日: `${curMonth}-01`
+      });
+      assert.strictEqual(r901.status, 200);
+
+      // 给 901 录一笔 1 个月房租预缴（1800）
+      const prepayAdd = await req('POST', '/api/prepay', {
+        房号: '901', 月份: curMonth, 金额: 1800, 月数: 1, 类别: '房租', 备注: '测试预缴'
+      });
+      assert.strictEqual(prepayAdd.status, 200);
+      const prepayId = prepayAdd.json.明细[0].id;
+
+      // 换房到 902，新水底 20、新电底 200
+      const sw = await req('POST', '/api/switch', { 原房号: '901', 新房号: '902', 新水底: 20, 新电底: 200 });
+      assert.strictEqual(sw.status, 200);
+      assert.strictEqual(sw.json.房号, '902');
+      assert.strictEqual(Number(sw.json.月租金), 1800);
+      assert.strictEqual(Number(sw.json.押金), 1800);
+      assert.strictEqual(Number(sw.json.管理费), 100);
+      assert.strictEqual(Number(sw.json.水表底度), 20);
+      assert.strictEqual(Number(sw.json.电表底度), 200);
+
+      // 901 应进入空置，902 应继承预缴抵扣（应收仅管理费 100）
+      const sumAfterSw = await req('GET', `/api/summary?month=${curMonth}`);
+      assert.ok(sumAfterSw.json.空置.some(v => v.房号 === '901'));
+      const bills902 = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json;
+      assert.strictEqual(bills902.length, 1);
+      assert.strictEqual(bills902[0].应付租金, 100);
+      assert.strictEqual(bills902[0].房租, 1800);
+
+      // 录水电抄表（水 25-20=5t*5=25，电 250-200=50度*1=50，共 +75 -> 应付租金 175）
+      const mAdd = await req('POST', '/api/meters', { 房号: '902', 日期: `${curMonth}-15`, 水表: 25, 电表: 250 });
+      assert.strictEqual(mAdd.status, 200);
+      let b = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json[0];
+      assert.strictEqual(b.水费, 25);
+      assert.strictEqual(b.电费, 50);
+      assert.strictEqual(b.应付租金, 175);
+
+      // /api/meters/undo 撤销后水电费归零，应付租金回退 100
+      const mUndo = await req('DELETE', `/api/meters/undo?房号=902&月份=${curMonth}`);
+      assert.strictEqual(mUndo.status, 200);
+      b = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json[0];
+      assert.strictEqual(b.水费, 0);
+      assert.strictEqual(b.电费, 0);
+      assert.strictEqual(b.应付租金, 100);
+
+      // 再录一次并用 DELETE /api/meters/:id 删除，同样精准回退
+      const mAdd2 = await req('POST', '/api/meters', { 房号: '902', 日期: `${curMonth}-16`, 水表: 22, 电表: 210 });
+      assert.strictEqual(mAdd2.status, 200);
+      const mId = mAdd2.json.id;
+      const mDel = await req('DELETE', `/api/meters/${mId}`);
+      assert.strictEqual(mDel.status, 200);
+      b = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json[0];
+      assert.strictEqual(b.应付租金, 100);
+
+      // 删除预缴记录后，902 不再免交房租，应付租金恢复 1800 + 100 = 1900
+      const pDel = await req('DELETE', `/api/prepay/${prepayId}`);
+      assert.strictEqual(pDel.status, 200);
+      assert.strictEqual(pDel.json.余额, 0);
+      b = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json[0];
+      assert.strictEqual(b.房租, 1800);
+      assert.strictEqual(b.应付租金, 1900);
+    });
+
+    await test('17. 房间/房源编辑与历史总账单现算口径一致', async () => {
+      const curMonth = (await req('GET', '/api/all')).json.settings.当前月份;
+      const rooms = (await req('GET', '/api/rooms')).json;
+      const r902 = rooms.find(r => r.房号 === '902');
+      assert.ok(r902);
+
+      // 编辑房间月租金 1800 -> 2000、管理费 100 -> 150，应付租金应变为 2150
+      const putRoom = await req('PUT', `/api/rooms/${r902.id}`, { 月租金: 2000, 管理费: 150 });
+      assert.strictEqual(putRoom.status, 200);
+      const b902 = (await req('GET', `/api/bills?month=${curMonth}&房号=902`)).json[0];
+      assert.strictEqual(b902.房租, 2000);
+      assert.strictEqual(b902.管理费, 150);
+      assert.strictEqual(b902.应付租金, 2150);
+
+      // 历史总账单：接口正常返回数组且按月份升序排列
+      const hist = await req('GET', '/api/history');
+      assert.strictEqual(hist.status, 200);
+      assert.ok(Array.isArray(hist.json));
+      for (let i = 1; i < hist.json.length; i++) {
+        assert.ok(hist.json[i].月份 >= hist.json[i - 1].月份);
+      }
+
+      // 在租房间禁止直接 DELETE /api/rooms/:id（必须返回 400 防误删）
+      const delRoomBlocked = await req('DELETE', `/api/rooms/${r902.id}`);
+      assert.strictEqual(delRoomBlocked.status, 400);
+
+      // 正常退房后再清理空置房源 901/902
+      const co902 = await req('POST', '/api/checkout', { 房号: '902', 退房日期: `${curMonth}-20`, 水表: 20, 电表: 200, 退房类型: '正常', 退还金额: 1800 });
+      assert.strictEqual(co902.status, 200);
+      const houses = (await req('GET', '/api/houses')).json;
+      for (const no of ['901', '902']) {
+        const h = houses.find(x => x.房号 === no);
+        if (h) assert.strictEqual((await req('DELETE', `/api/houses/${h.id}`)).status, 200);
+      }
+    });
+
+    await test('18. 前端硬账目汇总计算与外观 Schema 边界裁剪校验', async () => {
+      const vm = require('vm');
+      const schema = require('../public/js/appearance-schema');
+      const clamped = schema.规范化外观配置({
+        appBrightness: 999,
+        appBlur: -5,
+        appGlass: 150,
+        appTextMode: 'invalid-mode',
+        appBgPos: 'unknown-pos',
+        __protoHack: 'bad'
+      });
+      assert.strictEqual(clamped.appBrightness, 200);
+      assert.strictEqual(clamped.appBlur, 0);
+      assert.strictEqual(clamped.appGlass, 100);
+      assert.strictEqual(clamped.appTextMode, 'auto');
+      assert.strictEqual(clamped.appBgPos, 'center');
+      assert.strictEqual(clamped.__protoHack, undefined);
+
+      // 在沙箱中执行 rooms.js 硬账目卡片，核对精确汇总数字
+      const ctx = {
+        window: {},
+        document: {},
+        数字: n => String(Number(n) || 0),
+        转义: s => String(s || ''),
+        api: async () => [],
+      };
+      ctx.window = ctx;
+      vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'rooms.js'), 'utf8'), ctx);
+      const html = ctx.硬账目卡片([
+        { 房号: '201', 月租金: 1500, 管理费: 80 },
+        { 房号: '202', 月租金: 2200, 管理费: 120 },
+      ]);
+      assert.ok(html.includes('2 间在租'));
+      assert.ok(html.includes('¥3700'));
+      assert.ok(html.includes('¥200'));
+      assert.ok(html.includes('¥3900'));
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();
