@@ -1621,9 +1621,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .房态卡.空闲 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.38) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 42%, transparent) 9px 18px),
-    color-mix(in srgb, var(--info-bg) 55%, var(--surface));
-  border-color: color-mix(in srgb, var(--info-text) 24%, transparent);
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.52) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 22%, transparent) 9px 18px),
+    color-mix(in srgb, var(--info-bg) 34%, var(--surface));
+  border-color: color-mix(in srgb, var(--info-text) 16%, transparent);
   color: var(--info-text);
 }
 .房态卡头 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -2475,16 +2475,16 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.空置净,
 .全景房格.自住 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.34) 0 9px, rgba(0, 0, 0, 0.045) 9px 18px),
-    var(--bg-vacant);
-  border-color: color-mix(in srgb, var(--text-vacant) 20%, transparent);
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.48) 0 9px, color-mix(in srgb, var(--bg-vacant) 55%, transparent) 9px 18px),
+    color-mix(in srgb, var(--bg-vacant) 48%, var(--surface));
+  border-color: color-mix(in srgb, var(--text-vacant) 14%, transparent);
   color: var(--text-vacant);
 }
 .全景房格.空置脏 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.34) 0 9px, color-mix(in srgb, var(--warn-text) 10%, transparent) 9px 18px),
-    var(--warn-bg);
-  border-color: color-mix(in srgb, var(--warn-text) 26%, transparent);
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.50) 0 9px, color-mix(in srgb, var(--warn-bg) 52%, transparent) 9px 18px),
+    color-mix(in srgb, var(--warn-bg) 46%, var(--surface));
+  border-color: color-mix(in srgb, var(--warn-text) 16%, transparent);
   color: var(--warn-text);
 }
 .全景房格.日租脏房 {
@@ -2517,9 +2517,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .全景房格.日租空闲 {
   background:
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.38) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 42%, transparent) 9px 18px),
-    color-mix(in srgb, var(--info-bg) 55%, var(--surface));
-  border-color: color-mix(in srgb, var(--info-text) 24%, transparent);
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.52) 0 9px, color-mix(in srgb, var(--daily-occupied-bg) 22%, transparent) 9px 18px),
+    color-mix(in srgb, var(--info-bg) 34%, var(--surface));
+  border-color: color-mix(in srgb, var(--info-text) 16%, transparent);
   color: var(--info-text);
 }
 .全景房格.日租在住 {
