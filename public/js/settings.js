@@ -1965,7 +1965,7 @@ async function 设置_参数() {
           <input id="新房号" placeholder="房号，如 1101" style="width:150px">
           <select id="新房型"><option>月租</option><option>日租</option><option>自住房</option></select>
           <button class="btn" onclick="添加房源()">添加房源</button>
-          <button type="button" class="删除开关 ${房源删除模式 ? '激活' : ''}" onclick="切换房源删除模式()"><i></i>删除模式</button>
+          ${删除模式开关HTML('切换房源删除模式()', 房源删除模式)}
         </div>
         <div class="高设表框"><table>
           <tr><th>房号</th><th>房型</th><th>状态</th><th class="高设操头"></th></tr>

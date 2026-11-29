@@ -302,8 +302,8 @@ function 写状态(键, 值) {
   try { sessionStorage.setItem('ui_' + 键, JSON.stringify(值)); } catch (e) {}
 }
 window.切换删除模式 = function() { 启用删除 = !启用删除; 渲染(); };
-function 删除模式开关HTML() {
-  return `<button type="button" class="删模胶囊${启用删除 ? ' 开' : ''}" onclick="切换删除模式()" title="${启用删除 ? '点击退出删除模式' : '开启后可删除记录'}"><span class="删模点"></span><span>删除模式</span></button>`;
+function 删除模式开关HTML(点击事件 = '切换删除模式()', 开 = 启用删除) {
+  return `<button type="button" class="删模胶囊${开 ? ' 开' : ''}" onclick="${点击事件}" title="${开 ? '点击退出删除模式' : '开启后可删除记录'}"><span class="删模点"></span><span>删除模式</span></button>`;
 }
 function 行删钮HTML(点击事件, 文案 = '删除') {
   return `<button type="button" class="行删钮" onclick="${点击事件}"><svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg><span>${文案}</span></button>`;
