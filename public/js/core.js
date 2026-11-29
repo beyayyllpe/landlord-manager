@@ -507,6 +507,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
         </div>
         <div class="日历浮层月格">${月网格}</div>
         <div class="日历浮层底">
+          ${当前目标.dataset && 当前目标.dataset.allowEmpty === '1' && 选中值 ? `<button type="button" class="日历浮层今钮" data-pick="">全部</button>` : '<span></span>'}
           <button type="button" class="日历浮层今钮" data-pick="${今月}">本月</button>
         </div>`;
     } else {
@@ -544,6 +545,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
         <div class="日历浮层周头"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
         <div class="日历浮层日格">${格们.join('')}</div>
         <div class="日历浮层底">
+          ${当前目标.dataset && 当前目标.dataset.allowEmpty === '1' && 选中值 ? `<button type="button" class="日历浮层今钮" data-pick="">全部</button>` : '<span></span>'}
           <button type="button" class="日历浮层今钮" data-pick="${今日}">今天</button>
         </div>`;
     }

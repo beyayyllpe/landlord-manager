@@ -4375,7 +4375,8 @@ input[type="date"]:not(.透明隐藏) {
 }
 .日历浮层底 {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--border);
@@ -4536,4 +4537,22 @@ body.有全站背景 .删模胶囊:not(.开) {
   background: var(--danger-text);
   border-color: var(--danger-text);
   color: #FFFFFF;
+}
+.抄表分页 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.抄表分页信息 {
+  font-size: 13px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.抄表分页钮组 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }

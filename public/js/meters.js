@@ -1,4 +1,6 @@
 // ============ 水电抄表 ============
+let 抄表页 = 1;
+let 抄表每页 = 50;
 async function 渲染抄表(容器) {
   const 月份 = 全局.settings.当前月份;
   const [所有抄表, 未抄, rooms] = await Promise.all([api('/api/meters'), api(`/api/meters/missing?month=${月份}`), api('/api/rooms')]);
@@ -33,17 +35,27 @@ async function 渲染抄表(容器) {
     </div>` : `<div class="卡片" style="padding:12px 18px;display:flex;align-items:center;gap:8px;color:var(--绿);font-size:var(--fs-sm)"><span class="状态点标" style="color:var(--ok-text)"><i></i>本月全部已抄表</span></div>`}
     <div class="卡片">
       <h2>抄表记录（搜索）</h2>
-      <div class="工具栏"><input id="抄表搜房号" placeholder="按房号搜索" style="width:140px"><div class="日期微调"><button type="button" onclick="步进抄表月(-1)" title="上月">‹</button><span class="日期微调字"><span id="抄表搜日期字">全部月份</span><input type="month" id="抄表搜日期" onchange="同步抄表月字(this.value);过滤抄表()"></span><button type="button" onclick="步进抄表月(1)" title="下月">›</button></div><button type="button" id="抄表清月钮" class="淡操作链" style="display:none" onclick="清空抄表月()">全部月份</button>${删除模式开关HTML()}<span id="抄表计数" style="color:var(--次文字);font-size:13px"></span></div>
+      <div class="工具栏">
+        <input id="抄表搜房号" placeholder="按房号搜索" style="width:140px">
+        <div class="日期微调"><button type="button" onclick="步进抄表月(-1)" title="上月">‹</button><span class="日期微调字"><span id="抄表搜日期字">全部月份</span><input type="month" id="抄表搜日期" data-allow-empty="1" onchange="同步抄表月字(this.value);抄表页=1;过滤抄表()"></span><button type="button" onclick="步进抄表月(1)" title="下月">›</button></div>
+        <button type="button" id="抄表清月钮" class="淡操作链" style="display:none" onclick="清空抄表月()">× 返回全部</button>
+        <select id="抄表每页选" onchange="抄表每页=Number(this.value)||50;抄表页=1;过滤抄表()" title="每页显示条数">
+          ${[20, 50, 100, 500].map(n => `<option value="${n}" ${抄表每页===n?'selected':''}>${n} 条/页</option>`).join('')}
+        </select>
+        ${删除模式开关HTML()}
+        <span id="抄表计数" style="color:var(--次文字);font-size:13px"></span>
+      </div>
       <div class="表格容器"><table id="抄表记录表">
         <tr><th>房号</th><th>日期</th><th>水表</th><th>实用</th><th class="抄表分组">电表</th><th>实用</th><th></th></tr>
       </table></div>
+      <div id="抄表分页" class="抄表分页"></div>
     </div>`;
   window.所有抄表数据 = 所有抄表;
   // 房号 → 房间底度，用于第一条抄表记录的「上月底度」
   window.房间底度 = {};
   for (const r of rooms) if (r.月租金 !== '' && r.月租金 != null) window.房间底度[r.房号] = { 水: r.水表底度, 电: r.电表底度 };
   过滤抄表();
-  document.getElementById('抄表搜房号').addEventListener('input', 过滤抄表);
+  document.getElementById('抄表搜房号').addEventListener('input', () => { 抄表页 = 1; 过滤抄表(); });
 }
 window.同步抄表月字 = function(v) {
   const z = document.getElementById('抄表搜日期字');
@@ -58,6 +70,7 @@ window.步进抄表月 = function(差) {
   const 新值 = typeof 加月 === 'function' ? 加月(基, 差) : 基;
   inp.value = 新值;
   同步抄表月字(新值);
+  抄表页 = 1;
   过滤抄表();
 };
 window.清空抄表月 = function() {
@@ -65,6 +78,11 @@ window.清空抄表月 = function() {
   if (!inp) return;
   inp.value = '';
   同步抄表月字('');
+  抄表页 = 1;
+  过滤抄表();
+};
+window.切抄表页 = function(目标) {
+  抄表页 = Math.max(1, Number(目标) || 1);
   过滤抄表();
 };
 window.过滤抄表 = function() {
@@ -90,10 +108,27 @@ window.过滤抄表 = function() {
     const 现文 = (现 !== '' && 现 != null) ? 现 : '—';
     return `<td class="${组类}" style="color:var(--次文字);font-variant-numeric:tabular-nums">${前文} → ${现文}</td><td style="color:var(--文字);font-weight:500;font-variant-numeric:tabular-nums">${差 != null ? `${精金额(差)} ${单位}` : '—'}</td>`;
   };
+  const 总数 = 列表.length;
+  const 总页 = Math.max(1, Math.ceil(总数 / 抄表每页));
+  if (抄表页 > 总页) 抄表页 = 总页;
+  const 页列表 = 列表.slice((抄表页 - 1) * 抄表每页, 抄表页 * 抄表每页);
   表.innerHTML = `<tr><th>房号</th><th>日期</th><th>水表</th><th>实用</th><th class="抄表分组">电表</th><th>实用</th><th></th></tr>` +
-    (列表.length ? 列表.map(m => `<tr><td><b>${转义(m.房号)}</b></td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(m.日期)}</td>${读数列((上月[m.id] || {}).水, m.水表, '方')}${读数列((上月[m.id] || {}).电, m.电表, '度', '抄表分组')}<td class="操作列">${启用删除 && !月份锁定(m.日期) ? 行删钮HTML(`撤销抄表记录('${转义(m.房号)}','${转义(m.日期)}')`, '撤销') : ''}</td></tr>`).join('') : '<tr><td colspan="7" class="空">无记录</td></tr>');
+    (页列表.length ? 页列表.map(m => `<tr><td><b>${转义(m.房号)}</b></td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(m.日期)}</td>${读数列((上月[m.id] || {}).水, m.水表, '方')}${读数列((上月[m.id] || {}).电, m.电表, '度', '抄表分组')}<td class="操作列">${启用删除 && !月份锁定(m.日期) ? 行删钮HTML(`撤销抄表记录('${转义(m.房号)}','${转义(m.日期)}')`, '撤销') : ''}</td></tr>`).join('') : '<tr><td colspan="7" class="空">无记录</td></tr>');
   const 计数 = document.getElementById('抄表计数');
-  if (计数) 计数.textContent = (房号词 || 日期词) ? `匹配 ${列表.length} 条` : '';
+  if (计数) 计数.textContent = (房号词 || 日期词) ? `匹配 ${总数} 条` : `共 ${总数} 条`;
+  const 分页区 = document.getElementById('抄表分页');
+  if (分页区) {
+    if (总页 <= 1) {
+      分页区.innerHTML = '';
+    } else {
+      分页区.innerHTML = `
+        <span class="抄表分页信息">共 ${总数} 条 · 第 ${抄表页} / ${总页} 页</span>
+        <div class="抄表分页钮组">
+          <button type="button" class="btn 次 小" ${抄表页<=1?'disabled':''} onclick="切抄表页(${抄表页-1})">上一页</button>
+          <button type="button" class="btn 次 小" ${抄表页>=总页?'disabled':''} onclick="切抄表页(${抄表页+1})">下一页</button>
+        </div>`;
+    }
+  }
 };
 window.解锁上月读数 = function(类型, 房号) {
   const 跨 = document.getElementById(`只读上月${类型}${房号}`);
