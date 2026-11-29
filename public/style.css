@@ -831,7 +831,8 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
 }
 .模态框.窄 { max-width: 420px; }
 .模态框 h2 { margin-bottom: 16px; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
-.模态底栏 { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.模态底栏,
+.模态底部 { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .大号输入 {
   width: 200px;
   padding: 10px 14px;
