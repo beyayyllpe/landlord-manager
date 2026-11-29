@@ -3879,23 +3879,27 @@ body.有全站背景 select:not([multiple]) {
   background-color: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 0.72%), transparent);
   border-color: color-mix(in srgb, var(--border) 85%, transparent);
 }
-body.有全站背景 .备忘紧凑输 {
+body.有全站背景 .备忘紧凑输,
+body.有全站背景 .待办底输 {
   background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 0.72%), transparent);
   border-color: color-mix(in srgb, var(--border) 85%, transparent);
   border-radius: 999px;
   padding: 6px 10px 6px 14px;
 }
-body.有全站背景 .备忘紧凑输:focus-within {
+body.有全站背景 .备忘紧凑输:focus-within,
+body.有全站背景 .待办底输:focus-within {
   background: color-mix(in srgb, var(--surface) calc(min(100, var(--app-glass, 72) + 18) * 1%), transparent);
   border-color: var(--ink);
 }
 body.有全站背景 .备忘紧凑输 input,
+body.有全站背景 .待办底输 input,
 body.有全站背景 .搜房盒 input {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
 }
-body.有全站背景 .备忘回车钮 {
+body.有全站背景 .备忘回车钮,
+body.有全站背景 .待办底输 button {
   border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   border-color: color-mix(in srgb, var(--border) 75%, transparent);

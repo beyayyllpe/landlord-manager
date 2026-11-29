@@ -33,7 +33,7 @@ async function 渲染抄表(容器) {
     </div>` : `<div class="卡片" style="padding:12px 18px;display:flex;align-items:center;gap:8px;color:var(--绿);font-size:var(--fs-sm)"><span class="状态点标" style="color:var(--ok-text)"><i></i>本月全部已抄表</span></div>`}
     <div class="卡片">
       <h2>抄表记录（搜索）</h2>
-      <div class="工具栏"><input id="抄表搜房号" placeholder="按房号搜索" style="width:140px"><input type="month" id="抄表搜日期" style="width:150px"><label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label><span id="抄表计数" style="color:var(--次文字);font-size:13px"></span></div>
+      <div class="工具栏"><input id="抄表搜房号" placeholder="按房号搜索" style="width:140px"><div class="日期微调"><button type="button" onclick="步进抄表月(-1)" title="上月">‹</button><span class="日期微调字"><span id="抄表搜日期字">全部月份</span><input type="month" id="抄表搜日期" onchange="同步抄表月字(this.value);过滤抄表()"></span><button type="button" onclick="步进抄表月(1)" title="下月">›</button></div><button type="button" id="抄表清月钮" class="淡操作链" style="display:none" onclick="清空抄表月()">全部月份</button><label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label><span id="抄表计数" style="color:var(--次文字);font-size:13px"></span></div>
       <div class="表格容器"><table id="抄表记录表">
         <tr><th>房号</th><th>日期</th><th>水表</th><th>实用</th><th class="抄表分组">电表</th><th>实用</th><th></th></tr>
       </table></div>
@@ -44,8 +44,29 @@ async function 渲染抄表(容器) {
   for (const r of rooms) if (r.月租金 !== '' && r.月租金 != null) window.房间底度[r.房号] = { 水: r.水表底度, 电: r.电表底度 };
   过滤抄表();
   document.getElementById('抄表搜房号').addEventListener('input', 过滤抄表);
-  document.getElementById('抄表搜日期').addEventListener('change', 过滤抄表);
 }
+window.同步抄表月字 = function(v) {
+  const z = document.getElementById('抄表搜日期字');
+  const q = document.getElementById('抄表清月钮');
+  if (z) z.textContent = v ? 中文年月(v) : '全部月份';
+  if (q) q.style.display = v ? '' : 'none';
+};
+window.步进抄表月 = function(差) {
+  const inp = document.getElementById('抄表搜日期');
+  if (!inp) return;
+  const 基 = inp.value || (全局.settings && 全局.settings.当前月份) || 今天().slice(0, 7);
+  const 新值 = typeof 加月 === 'function' ? 加月(基, 差) : 基;
+  inp.value = 新值;
+  同步抄表月字(新值);
+  过滤抄表();
+};
+window.清空抄表月 = function() {
+  const inp = document.getElementById('抄表搜日期');
+  if (!inp) return;
+  inp.value = '';
+  同步抄表月字('');
+  过滤抄表();
+};
 window.过滤抄表 = function() {
   const 房号词 = (document.getElementById('抄表搜房号')?.value || '').trim().toLowerCase();
   const 日期词 = (document.getElementById('抄表搜日期')?.value || '').trim();
