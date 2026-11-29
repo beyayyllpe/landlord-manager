@@ -32,6 +32,9 @@
   --ok-b: color-mix(in srgb, #BFFFC7 52%, #ffffff);
   --danger-a: #F9957F;
   --danger-b: #F2F5D0;
+  --unpaid-a: #FB6F63;
+  --unpaid-b: #FB9383;
+  --unpaid-c: color-mix(in srgb, #FB9383 55%, #ffffff);
   --dirty-a: #F2E6B8;
   --dirty-b: #F2BFB4;
   --dirty-c: #F1CCA6;
@@ -656,7 +659,7 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
   flex: 0 0 auto;
 }
 .徽章.已核收 { background: linear-gradient(135deg, var(--ok-a) 0%, var(--ok-b) 100%); color: var(--ok-text); }
-.徽章.未交 { background: linear-gradient(135deg, var(--danger-a) 0%, var(--danger-b) 100%); color: var(--danger-text); }
+.徽章.未交 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); color: var(--danger-text); }
 .徽章.欠款 { background: linear-gradient(135deg, var(--danger-a) 0%, var(--danger-b) 100%); color: var(--danger-text); }
 .徽章.未出租 { background: var(--surface-subtle); color: var(--ink-3); }
 .徽章.已退房 { background: var(--daily-bg); color: var(--daily-text); }
@@ -1865,6 +1868,9 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --ok-b: rgba(191, 255, 199, 0.14);
   --danger-a: rgba(249, 149, 127, 0.34);
   --danger-b: rgba(242, 245, 208, 0.18);
+  --unpaid-a: rgba(248, 54, 31, 0.28);
+  --unpaid-b: rgba(251, 111, 99, 0.22);
+  --unpaid-c: rgba(251, 147, 131, 0.14);
   --dirty-a: rgba(242, 230, 184, 0.16);
   --dirty-b: rgba(242, 191, 180, 0.20);
   --dirty-c: rgba(241, 204, 166, 0.18);
@@ -2431,7 +2437,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .指标小卡.蓝 { border-color: var(--border); box-shadow: inset 3px 0 0 var(--info-text), var(--阴影); }
 .指标小卡.选中 { transform: translateY(-1px); }
 .指标小卡.红.选中 { background: linear-gradient(135deg, var(--danger-a) 0%, var(--danger-b) 100%); border-color: var(--danger-text); box-shadow: inset 3px 0 0 var(--danger-text); }
-.指标小卡.浅红.选中 { background: linear-gradient(135deg, var(--danger-a) 0%, var(--danger-b) 100%); border-color: var(--danger-border); box-shadow: inset 3px 0 0 var(--danger-border); }
+.指标小卡.浅红.选中 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); border-color: var(--danger-border); box-shadow: inset 3px 0 0 var(--danger-border); }
 .指标小卡.灰.选中 { background: repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--bg-vacant) 55%, transparent) 9px 18px), color-mix(in srgb, var(--bg-vacant) 48%, var(--surface)); border-color: var(--text-vacant); box-shadow: inset 3px 0 0 var(--text-vacant); }
 .指标小卡.黄.选中 { background: repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--warn-bg) 52%, transparent) 9px 18px), color-mix(in srgb, var(--warn-bg) 46%, var(--surface)); border-color: var(--warn-text); box-shadow: inset 3px 0 0 var(--warn-text); }
 .指标小卡.绿.选中 { background: linear-gradient(135deg, var(--ok-a) 0%, var(--ok-b) 100%); border-color: var(--ok-text); box-shadow: inset 3px 0 0 var(--ok-text); }
@@ -2526,13 +2532,21 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   box-shadow: inset 3px 0 0 var(--daily-text);
   color: var(--warn-text);
 }
-.全景房格.欠费,
-.全景房格.未交 {
+.全景房格.欠费 {
   background:
     radial-gradient(circle at var(--g1, 14% 20%), var(--danger-a) 0%, transparent 68%),
     radial-gradient(circle at var(--g2, 88% 86%), var(--danger-b) 0%, transparent 72%),
     linear-gradient(135deg, var(--danger-a) 0%, var(--danger-b) 100%);
   border-color: color-mix(in srgb, var(--danger-text) 26%, transparent);
+  color: var(--danger-text);
+}
+.全景房格.未交 {
+  background:
+    radial-gradient(circle at var(--g1, 14% 20%), var(--unpaid-c) 0%, transparent 66%),
+    radial-gradient(circle at var(--g2, 88% 86%), var(--unpaid-a) 0%, transparent 70%),
+    radial-gradient(circle at var(--g3, 82% 18%), var(--unpaid-b) 0%, transparent 62%),
+    linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-b) 52%, var(--unpaid-a) 100%);
+  border-color: color-mix(in srgb, var(--danger-text) 30%, transparent);
   color: var(--danger-text);
 }
 .全景房格.未抄,
