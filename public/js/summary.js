@@ -189,7 +189,7 @@ function 渲染汇总对比图() {
   });
 }
 let 账单月份筛选 = ''; let 账单盈亏筛选 = '全部'; let 账单排序字段 = ''; let 全部趋势模式 = '累计';
-let 账单页 = 1; let 账单每页 = 50;
+let 账单页 = 1; let 账单每页 = Number(localStorage.getItem('账单每页')) || 50;
 window.显示全部账单 = async function() {
   const el = document.getElementById('账单tab内容');
   if (!el) return;
@@ -217,7 +217,7 @@ window.显示全部账单 = async function() {
             <button type="button" onclick="步进全部账单月(1)" title="下月">›</button>
           </div>
           <button type="button" id="账单清月钮" class="淡操作链" style="${账单月份筛选 ? '' : 'display:none'}" onclick="设置全部账单月('')">× 返回全部</button>
-          <select id="账单每页选" class="账单选框" onchange="账单每页=Number(this.value)||50;账单页=1;渲染全部账单表()" title="每页显示条数">
+          <select id="账单每页选" class="账单选框" onchange="账单每页=Number(this.value)||50;localStorage.setItem('账单每页',String(账单每页));账单页=1;渲染全部账单表()" title="每页显示条数">
             ${[20, 50, 100, 500].map(n => `<option value="${n}" ${账单每页===n?'selected':''}>${n} 条/页</option>`).join('')}
           </select>
           <select id="账单盈亏筛" class="账单选框" onchange="账单盈亏筛选=this.value;账单页=1;渲染全部账单表()">

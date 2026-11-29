@@ -1,6 +1,6 @@
 // ============ 水电抄表 ============
 let 抄表页 = 1;
-let 抄表每页 = 50;
+let 抄表每页 = Number(localStorage.getItem('抄表每页')) || 50;
 async function 渲染抄表(容器) {
   const 月份 = 全局.settings.当前月份;
   const [所有抄表, 未抄, rooms] = await Promise.all([api('/api/meters'), api(`/api/meters/missing?month=${月份}`), api('/api/rooms')]);
@@ -39,7 +39,7 @@ async function 渲染抄表(容器) {
         <input id="抄表搜房号" placeholder="按房号搜索" style="width:140px">
         <div class="日期微调"><button type="button" onclick="步进抄表月(-1)" title="上月">‹</button><span class="日期微调字"><span id="抄表搜日期字">全部月份</span><input type="month" id="抄表搜日期" data-allow-empty="1" onchange="同步抄表月字(this.value);抄表页=1;过滤抄表()"></span><button type="button" onclick="步进抄表月(1)" title="下月">›</button></div>
         <button type="button" id="抄表清月钮" class="淡操作链" style="display:none" onclick="清空抄表月()">× 返回全部</button>
-        <select id="抄表每页选" onchange="抄表每页=Number(this.value)||50;抄表页=1;过滤抄表()" title="每页显示条数">
+        <select id="抄表每页选" onchange="抄表每页=Number(this.value)||50;localStorage.setItem('抄表每页',String(抄表每页));抄表页=1;过滤抄表()" title="每页显示条数">
           ${[20, 50, 100, 500].map(n => `<option value="${n}" ${抄表每页===n?'selected':''}>${n} 条/页</option>`).join('')}
         </select>
         ${删除模式开关HTML()}
