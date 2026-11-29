@@ -4119,8 +4119,8 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
 
 .回顶悬浮钮 {
   position: fixed;
-  right: 24px;
-  bottom: 28px;
+  right: 96px;
+  bottom: 116px;
   z-index: var(--z-sticky);
   width: 40px;
   height: 40px;
@@ -4147,4 +4147,7 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
   background: var(--ink);
   color: var(--surface);
   border-color: var(--ink);
+}
+@media (max-width: 760px) {
+  .回顶悬浮钮 { right: 18px; bottom: 24px; }
 }
