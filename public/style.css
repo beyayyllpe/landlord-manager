@@ -2455,19 +2455,19 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.淡化 { opacity: .14; filter: grayscale(75%); }
 .全景房格.淡化:hover { opacity: .5; filter: none; }
 .全景房格.已核收 {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--ok-bg) 86%, var(--surface)) 0%, color-mix(in srgb, var(--ok-bg) 90%, var(--ok-text) 10%) 100%);
-  border-color: color-mix(in srgb, var(--ok-text) 16%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ok-bg) 52%, var(--surface)) 0%, color-mix(in srgb, var(--ok-bg) 82%, var(--ok-text) 18%) 100%);
+  border-color: color-mix(in srgb, var(--ok-text) 22%, transparent);
   color: var(--ok-text);
 }
 .全景房格.空置净,
 .全景房格.自住 {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--bg-vacant) 84%, var(--surface)) 0%, var(--bg-vacant) 100%);
-  border-color: color-mix(in srgb, var(--text-vacant) 14%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--bg-vacant) 48%, var(--surface)) 0%, color-mix(in srgb, var(--bg-vacant) 90%, var(--text-vacant) 10%) 100%);
+  border-color: color-mix(in srgb, var(--text-vacant) 18%, transparent);
   color: var(--text-vacant);
 }
 .全景房格.空置脏 {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--warn-bg) 86%, var(--surface)) 0%, color-mix(in srgb, var(--warn-bg) 90%, var(--warn-text) 10%) 100%);
-  border-color: color-mix(in srgb, var(--warn-text) 18%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--warn-bg) 50%, var(--surface)) 0%, color-mix(in srgb, var(--warn-bg) 82%, var(--warn-text) 18%) 100%);
+  border-color: color-mix(in srgb, var(--warn-text) 24%, transparent);
   color: var(--warn-text);
 }
 .全景房格.日租脏房 {
@@ -2478,24 +2478,24 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 }
 .全景房格.欠费,
 .全景房格.未交 {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--danger-bg) 86%, var(--surface)) 0%, color-mix(in srgb, var(--danger-bg) 90%, var(--danger-text) 10%) 100%);
-  border-color: color-mix(in srgb, var(--danger-text) 18%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--danger-bg) 48%, var(--surface)) 0%, color-mix(in srgb, var(--danger-bg) 82%, var(--danger-text) 18%) 100%);
+  border-color: color-mix(in srgb, var(--danger-text) 24%, transparent);
   color: var(--danger-text);
 }
 .全景房格.未抄,
 .全景房格.待发 {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--info-bg) 86%, var(--surface)) 0%, color-mix(in srgb, var(--info-bg) 90%, var(--info-text) 10%) 100%);
-  border-color: color-mix(in srgb, var(--info-text) 18%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--info-bg) 48%, var(--surface)) 0%, color-mix(in srgb, var(--info-bg) 82%, var(--info-text) 18%) 100%);
+  border-color: color-mix(in srgb, var(--info-text) 24%, transparent);
   color: var(--info-text);
 }
 .全景房格.日租空闲 {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--info-bg) 50%, var(--surface)) 0%, color-mix(in srgb, var(--info-bg) 82%, var(--surface)) 100%);
-  border-color: color-mix(in srgb, var(--info-text) 16%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--info-bg) 45%, var(--surface)) 0%, color-mix(in srgb, var(--info-bg) 70%, var(--daily-occupied-bg) 30%) 100%);
+  border-color: color-mix(in srgb, var(--info-text) 22%, transparent);
   color: var(--info-text);
 }
 .全景房格.日租在住 {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--daily-occupied-bg) 86%, var(--surface)) 0%, color-mix(in srgb, var(--daily-occupied-bg) 88%, var(--daily-occupied-text) 12%) 100%);
-  border-color: color-mix(in srgb, var(--daily-occupied-text) 20%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--daily-occupied-bg) 55%, var(--surface)) 0%, color-mix(in srgb, var(--daily-occupied-bg) 84%, var(--daily-occupied-text) 18%) 100%);
+  border-color: color-mix(in srgb, var(--daily-occupied-text) 26%, transparent);
   color: var(--daily-occupied-text);
 }
 
