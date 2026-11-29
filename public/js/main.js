@@ -109,13 +109,13 @@ async function 渲染() {
   const 容器 = document.getElementById('内容');
   const 同页重绘 = 上次渲染页 === 当前页;
   const 原滚动 = 同页重绘 ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
+  if (同页重绘 && 容器) 容器.style.minHeight = 容器.offsetHeight + 'px';
   上次渲染页 = 当前页;
   if (容器) 容器.dataset.page = 当前页;
   更新顶栏时间();
   await 页面渲染[当前页](容器);
-  if (同页重绘 && 原滚动 > 0) {
-    requestAnimationFrame(() => window.scrollTo(0, 原滚动));
-  }
+  if (同页重绘 && 原滚动 > 0) window.scrollTo(0, 原滚动);
+  if (容器) 容器.style.minHeight = '';
 }
 
 

@@ -3713,9 +3713,8 @@ body.still *, body.still *::before, body.still *::after {
   pointer-events: none;
   overflow: hidden;
   display: none;
-  transform: translateZ(0);
-  will-change: transform;
-  contain: strict;
+  background: var(--bg);
+  transform: translate3d(0, 0, 0);
 }
 body.有全站背景 .全站背景层 { display: block; }
 .全站背景层 img {
@@ -3771,6 +3770,7 @@ body.有全站背景 .账单卡 {
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
   border-radius: var(--app-radius, 12px);
   box-shadow: var(--glass-edge), var(--glass-shadow);
+  transform: translateZ(0);
 }
 /* 浮层：弹窗、抽屉、下拉菜单使用更高不透明度 */
 body.有全站背景 .模态框,
