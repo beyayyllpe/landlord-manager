@@ -1885,7 +1885,7 @@ async function 设置_参数() {
             <td style="color:var(--ink-3);font-variant-numeric:tabular-nums">${转义((k.锁定时间 || '').slice(0, 10))}</td>
             <td class="高设操列">
               <div class="分段操作栏" style="justify-content:flex-end">
-                <button type="button" class="分段钮 红 激活" onclick="解锁月('${转义(k.月份)}')">解锁</button>
+                <button type="button" class="分段钮 红" onclick="解锁月('${转义(k.月份)}')">解锁</button>
                 <button type="button" class="分段钮" onclick="锁定月('${转义(k.月份)}')">重新锁定</button>
               </div>
             </td>
