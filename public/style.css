@@ -1937,6 +1937,19 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .总览左栏 { min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 #总览工作台容器 { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .总览右栏 { min-width: 0; display: flex; flex-direction: column; height: 0; min-height: 100%; }
+@media (min-width: 1101px) {
+  .页面:has(> .总览双栏) {
+    height: calc(100vh - 56px);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+  .页面:has(> .总览双栏) .总览全景双栏 { height: 100%; }
+  .页面:has(> .总览双栏) .全景卡 { height: 100%; overflow: hidden; }
+  .页面:has(> .总览双栏) .待处理卡 { height: 100%; overflow-y: auto; }
+}
 .总览收支网格 { grid-template-columns: 1fr 1fr; gap: 10px; }
 .总览收支网格 .汇总项 { padding: 12px 14px; }
 .总览收支网格 .汇总项 .数值 { font-size: var(--fs-xl); }
@@ -2471,13 +2484,14 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景图例 { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; font-size: 12px; color: var(--ink-3); }
 .全景图例 span { display: inline-flex; align-items: center; gap: 5px; }
 
-.全景楼层表 { display: flex; flex-direction: column; flex: 1; justify-content: space-between; gap: 7px; }
-.全景楼层行 { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 12px; padding: 0 4px; }
-.全景层标 { font-size: var(--fs-xs); color: var(--ink-3); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
-.全景房格行 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+.全景楼层表 { display: flex; flex-direction: column; flex: 1; min-height: 0; justify-content: space-between; gap: clamp(4px, 0.7vh, 10px); }
+.全景楼层行 { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: stretch; gap: 12px; padding: 0 4px; flex: 1; min-height: 0; }
+.全景层标 { font-size: var(--fs-xs); color: var(--ink-3); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; display: flex; align-items: center; }
+.全景房格行 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; height: 100%; min-height: 0; }
 .全景房格 {
-  min-height: 54px;
-  padding: 6px 11px;
+  height: 100%;
+  min-height: 40px;
+  padding: clamp(4px, 0.65vh, 10px) 11px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -2493,8 +2507,8 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   text-align: left;
   transition: transform .1s, border-color .14s, box-shadow .14s, opacity .15s;
 }
-.全景房格 .格号 { font-size: 15px; font-weight: var(--fw-bold); line-height: 1.15; }
-.全景房格 .格副 { font-size: 11.5px; font-weight: var(--fw-medium); line-height: 1.15; opacity: .88; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.全景房格 .格号 { font-size: clamp(13px, 1.5vh, 15px); font-weight: var(--fw-bold); line-height: 1.1; }
+.全景房格 .格副 { font-size: clamp(10.5px, 1.15vh, 11.5px); font-weight: var(--fw-medium); line-height: 1.1; opacity: .88; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .全景房格:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
 .全景房格.联动高亮 { opacity: 1 !important; filter: none !important; transform: translateY(-2px) scale(1.03); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1), 0 0 0 2px color-mix(in srgb, currentColor 48%, transparent); z-index: 2; }
 .全景房格.淡化 { opacity: .14; filter: grayscale(75%); }
