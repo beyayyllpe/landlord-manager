@@ -1065,12 +1065,6 @@ async function 设置_主题() {
       外设分段HTML('theme', [['明亮', '明亮'], ['暗黑', '暗黑'], ['跟随系统', '跟随系统']], c.theme)),
     外设行HTML(`主色调（${实际暗 ? '暗黑' : '明亮'}模式独立）`, `仅对当前「${实际暗 ? '暗黑' : '明亮'}」模式生效，切换明暗互不影响；决定按钮、高亮与选中态`,
       主色调选择器HTML()),
-    外设行HTML('风格预设', '一键套用常用透明度、模糊与圆角搭配',
-      `<div class="外设分段">
-        <button type="button" class="外设分段钮 ${预设命中 === 'glass' ? '选中' : ''}" onclick="套用外观预设('glass')">通透玻璃</button>
-        <button type="button" class="外设分段钮 ${预设命中 === 'paper' ? '选中' : ''}" onclick="套用外观预设('paper')">温润纸感</button>
-        <button type="button" class="外设分段钮 ${预设命中 === 'solid' ? '选中' : ''}" onclick="套用外观预设('solid')">纯色简约</button>
-      </div>`),
     外设行HTML('紧凑模式', '减少卡片内边距，适合小屏或信息多的页面',
       外设开关HTML('compact', c.compact), '', 'compact'),
     外设行HTML('减少动效', '关掉过渡、动画与移动端背景模糊，提升流畅度',
@@ -1084,8 +1078,12 @@ async function 设置_主题() {
       `<div class="外设磁贴列 单格">
         ${外设磁贴HTML('工作台背景', 'app', Boolean(外设meta.appHasBg), 'image', '')}
       </div>`, '顶对齐'),
-    外设行HTML('背景焦点位置', '控制主体保留位置，避免人物头部或关键区域被裁切',
-      外设分段HTML('appBgPos', [['top', '偏上'], ['center', '居中'], ['bottom', '偏下']], c.appBgPos || 'center'), '', 'appBgPos'),
+    外设行HTML('风格预设', '一键套用常用透明度、模糊与圆角搭配',
+      `<div class="外设分段">
+        <button type="button" class="外设分段钮 ${预设命中 === 'glass' ? '选中' : ''}" onclick="套用外观预设('glass')">通透玻璃</button>
+        <button type="button" class="外设分段钮 ${预设命中 === 'paper' ? '选中' : ''}" onclick="套用外观预设('paper')">温润纸感</button>
+        <button type="button" class="外设分段钮 ${预设命中 === 'solid' ? '选中' : ''}" onclick="套用外观预设('solid')">纯色简约</button>
+      </div>`),
     外设行HTML('整体背景明暗', '调暗或提亮工作台整体背景图（0% 为纯黑）',
       外设滑块HTML('appBrightness', 0, 200, 1, c.appBrightness ?? 100), '', 'appBrightness'),
     外设行HTML('整体背景模糊', '给工作台整体背景图添加柔和模糊',
