@@ -677,8 +677,8 @@ window.打开详情 = async function(房号) {
 
       <footer class="房详底栏">
         ${有预缴 ? `<button type="button" class="btn 成功" onclick="关闭模态();打开预缴模态('${转义(房号)}')">预缴明细</button>` : ''}
-        <button type="button" class="btn 次" onclick="请求关闭模态()">关闭</button>
-        <button type="button" class="btn" onclick="关闭模态();打开编辑模态('${转义(房号)}')">编辑</button>
+        <button type="button" class="btn 次" onclick="关闭模态();打开编辑模态('${转义(房号)}')">编辑</button>
+        <button type="button" class="btn" onclick="请求关闭模态()">关闭</button>
       </footer>
     </div>`);
 };
@@ -708,9 +708,9 @@ window.打开退房模态 = async function(房号) {
         <div class="字段"><label>手机</label><input id="退电话" value="${转义(房?.电话 || '')}"></div>
         <div class="字段"><label>身份证</label><input id="退身份证" value="${转义(房?.身份证 || '')}"></div>
       </div>
-      <div class="行">
-        <div class="字段"><label style="font-weight:600"><input type="checkbox" id="退押金" checked style="margin-right:6px">押金（勾选后退还）</label></div>
-        <div class="字段"><label style="font-weight:600"><input type="checkbox" id="退房卡押金" checked style="margin-right:6px">房卡押金（勾选后退还）</label></div>
+      <div class="行 退房押金组">
+        <label class="退房押金项"><input type="checkbox" id="退押金" checked><span class="退房勾"></span><span>押金（勾选后退还）</span></label>
+        <label class="退房押金项"><input type="checkbox" id="退房卡押金" checked><span class="退房勾"></span><span>房卡押金（勾选后退还）</span></label>
       </div>
       ${预缴房 ? `<div class="字段"><label>留存金额（预缴剩余，已自动算好，可改）</label><input id="退留存" type="number" value="${精金额(默认留存)}"></div>` : ''}
       <div class="行四">
@@ -726,9 +726,9 @@ window.打开退房模态 = async function(房号) {
       </div>
       <div class="字段"><label>备注</label><input id="退备注" placeholder="选填，如：押金抵扣、水电争议等"></div>
     </div>
-    <div style="margin-top:14px;display:flex;gap:8px">
-      <button class="btn 危险" onclick="确认退房('${转义(房号)}')">确认退房</button>
+    <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">
       <button class="btn 次" onclick="请求关闭模态()">取消</button>
+      <button class="btn" onclick="确认退房('${转义(房号)}')">确认退房</button>
     </div>`);
 };
 window.确认退房 = async function(房号) {
@@ -813,9 +813,9 @@ window.打开换房模态 = function(原房号) {
         <div class="字段"><label>新房电表底度</label><input id="换电底" type="number"></div>
       </div>
     </div>
-    <div style="margin-top:14px;display:flex;gap:8px">
-      <button class="btn" onclick="确认换房('${转义(原房号)}')">确认换房</button>
+    <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">
       <button class="btn 次" onclick="请求关闭模态()">取消</button>
+      <button class="btn" onclick="确认换房('${转义(原房号)}')">确认换房</button>
     </div>`);
 };
 window.确认换房 = async function(原房号) {

@@ -2440,8 +2440,8 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .指标小卡.选中 { transform: translateY(-1px); }
 .指标小卡.红.选中 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); border-color: var(--danger-text); box-shadow: inset 3px 0 0 var(--danger-text); }
 .指标小卡.浅红.选中 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); border-color: var(--danger-border); box-shadow: inset 3px 0 0 var(--danger-border); }
-.指标小卡.灰.选中 { background: repeating-linear-gradient(-45deg, var(--vacant-stone-stripe) 0 9px, rgba(0, 0, 0, 0.065) 9px 18px), color-mix(in srgb, var(--bg-vacant) 86%, var(--text-vacant) 14%); border-color: var(--text-vacant); box-shadow: inset 3px 0 0 var(--text-vacant); }
-.指标小卡.黄.选中 { background: repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--warn-bg) 58%, transparent) 9px 18px), color-mix(in srgb, var(--warn-bg) 70%, var(--surface)); border-color: var(--warn-text); box-shadow: inset 3px 0 0 var(--warn-text); }
+.指标小卡.灰.选中 { background: repeating-linear-gradient(-45deg, var(--vacant-stone-stripe) 0 9px, rgba(0, 0, 0, 0.11) 9px 18px), color-mix(in srgb, var(--bg-vacant) 80%, var(--text-vacant) 20%); border-color: var(--text-vacant); box-shadow: inset 3px 0 0 var(--text-vacant); }
+.指标小卡.黄.选中 { background: repeating-linear-gradient(-45deg, var(--vacant-stone-stripe) 0 9px, color-mix(in srgb, var(--warn-text) 16%, transparent) 9px 18px), color-mix(in srgb, var(--warn-bg) 82%, var(--warn-text) 18%); border-color: var(--warn-text); box-shadow: inset 3px 0 0 var(--warn-text); }
 .指标小卡.绿.选中 { background: linear-gradient(135deg, var(--ok-a) 0%, var(--ok-b) 100%); border-color: var(--ok-text); box-shadow: inset 3px 0 0 var(--ok-text); }
 .指标小卡.蓝.选中 { background: linear-gradient(135deg, var(--daily-occ-a) 0%, var(--daily-occ-b) 100%); border-color: var(--daily-occupied-text); box-shadow: inset 3px 0 0 var(--daily-occupied-text); }
 .指标主 { display: flex; align-items: baseline; gap: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
@@ -2512,16 +2512,16 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .全景房格.空置净,
 .全景房格.自住 {
   background:
-    repeating-linear-gradient(-45deg, var(--vacant-stone-stripe) 0 9px, rgba(0, 0, 0, 0.065) 9px 18px),
-    color-mix(in srgb, var(--bg-vacant) 86%, var(--text-vacant) 14%);
-  border-color: color-mix(in srgb, var(--text-vacant) 24%, transparent);
+    repeating-linear-gradient(-45deg, var(--vacant-stone-stripe) 0 9px, rgba(0, 0, 0, 0.11) 9px 18px),
+    color-mix(in srgb, var(--bg-vacant) 80%, var(--text-vacant) 20%);
+  border-color: color-mix(in srgb, var(--text-vacant) 28%, transparent);
   color: var(--text-vacant);
 }
 .全景房格.空置脏 {
   background:
-    repeating-linear-gradient(-45deg, var(--vacant-stripe) 0 9px, color-mix(in srgb, var(--warn-bg) 58%, transparent) 9px 18px),
-    color-mix(in srgb, var(--warn-bg) 70%, var(--surface));
-  border-color: color-mix(in srgb, var(--warn-text) 20%, transparent);
+    repeating-linear-gradient(-45deg, var(--vacant-stone-stripe) 0 9px, color-mix(in srgb, var(--warn-text) 16%, transparent) 9px 18px),
+    color-mix(in srgb, var(--warn-bg) 82%, var(--warn-text) 18%);
+  border-color: color-mix(in srgb, var(--warn-text) 28%, transparent);
   color: var(--warn-text);
 }
 .全景房格.日租脏房 {
@@ -3993,4 +3993,63 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* ============ 退房弹窗押金勾选框（统一卡片式主题风格） ============ */
+.退房押金组 {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.退房押金项 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--app-radius-sm, 8px);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .15s, background .15s;
+}
+.退房押金项:hover {
+  border-color: var(--ink-3);
+}
+.退房押金项 input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.退房押金项 .退房勾 {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  transition: background .15s, border-color .15s;
+}
+.退房押金项 input:checked + .退房勾 {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.退房押金项 input:checked + .退房勾::after {
+  content: '';
+  width: 4.5px;
+  height: 8.5px;
+  border: solid var(--surface);
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg) translate(-0.5px, -0.5px);
+}
+.退房押金项:has(input:checked) {
+  border-color: color-mix(in srgb, var(--ink) 32%, var(--border));
+  background: var(--surface);
 }

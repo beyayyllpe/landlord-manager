@@ -134,7 +134,7 @@ window.打开退房详情 = function(id) {
       <div class="分段操作栏">
         ${!月份锁定(r.日期) && 距今天数(r.日期) <= 3 ? `<button type="button" class="分段钮 红" onclick="撤销退房(${r.id})">撤销退房</button>` : ''}
         ${启用删除 && !月份锁定(r.日期) ? `<button type="button" class="分段钮 红" onclick="删除退房(${r.id})">删除记录</button>` : ''}
-        <button type="button" class="分段钮" onclick="请求关闭模态()">关闭</button>
+        <button type="button" class="btn" onclick="请求关闭模态()">关闭</button>
       </div>
     </div>`);
 };

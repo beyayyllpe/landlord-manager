@@ -131,7 +131,7 @@ async function 加载租客账单列表() {
       ${b.转下月 ? `<div class="账单底度" style="color:var(--红)">本月已欠费滚存 ¥${数字(b.转下月)} 到下月</div>` : ''}
       ${b.状态==='欠款' ? `<div class="账单底度" style="color:var(--红)">欠 ¥${数字(b.欠款)}</div>` : ''}
       ${b.房间备注 ? `<div class="账单备注">房间备注：${转义(b.房间备注)}</div>` : ''}
-      <div style="margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <div style="margin-top:12px;display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap">
         ${!月份锁定(b.月份) && b.可计算 && !b.已发送 ? `<button class="btn 成功" onclick="标记已发送('${转义(b.房号)}','${b.月份}',${idx})">发送账单</button>` : ''}
         ${b.可计算 ? `<button class="btn 次 小 仅电脑复制图钮" onclick="复制账单图片(${idx})">复制图片</button>` : ''}
         ${b.可计算 ? `<button class="btn 次 小 仅手机分享图钮" onclick="分享账单图片(${idx})">分享图片</button>` : ''}
