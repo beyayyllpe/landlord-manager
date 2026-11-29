@@ -1836,8 +1836,13 @@ function 重绘日志视图() {
 // 高级设置：五分页卡片布局（账单与月份 / 变量设置 / 房源信息 / 备案信息 / 日志）
 async function 设置_参数() {
   const s = 全局.settings;
-  const [房源, rooms] = await Promise.all([api('/api/houses'), api('/api/rooms')]);
+  const [房源, rooms, 房态包] = await Promise.all([
+    api('/api/houses'),
+    api('/api/rooms'),
+    高级设置页签 === '房源信息' ? api('/api/roomstatus').catch(() => ({ 房间: [] })) : Promise.resolve({ 房间: [] })
+  ]);
   const 在租集合 = new Set(rooms.filter(r => r.月租金 !== '' && r.月租金 != null).map(r => r.房号));
+  const 日租态Map = new Map(((房态包 && 房态包.房间) || []).map(x => [x.房号, x]));
   const 分段 = (s.工资分段 || []).slice().sort((a, b) => String(a.起始月份).localeCompare(String(b.起始月份)));
   const 锁定列表 = (全局.月度快照 || []).slice().sort((a, b) => String(a.月份).localeCompare(String(b.月份)));
 
@@ -1971,13 +1976,16 @@ async function 设置_参数() {
           <tr><th>房号</th><th>房型</th><th>状态</th><th class="高设操头"></th></tr>
           ${房源.map(h => {
             const 在租 = 在租集合.has(h.房号);
+            const 日态 = 日租态Map.get(h.房号);
+            const 日占 = 日态 && 日态.状态 && 日态.状态 !== '空闲';
             const 房型 = h.房型 || '月租';
             const 房型类 = 房型 === '日租' ? '黄' : (房型 === '自住房' ? '紫' : '次');
+            const 状态字 = 在租 ? '在租' : (日占 ? `日租${日态.状态}` : '<span style="color:var(--ink-3)">空置</span>');
             return `<tr>
               <td><b>${转义(h.房号)}</b></td>
-              <td><button class="btn 行内 ${房型类}" onclick="切换房型(${h.id},'${房型}')">${房型}</button></td>
-              <td>${在租 ? '在租' : '<span style="color:var(--ink-3)">空置</span>'}</td>
-              <td class="高设操列">${房源删除模式 && !在租 ? 行删钮HTML(`删除单个房源(${h.id},'${转义(h.房号)}')`) : ''}</td>
+              <td><button class="btn 行内 ${房型类}" onclick="切换房型(${h.id},'${房型}','${转义(h.房号)}')">${房型}</button></td>
+              <td>${状态字}</td>
+              <td class="高设操列">${房源删除模式 && !在租 && !日占 ? 行删钮HTML(`删除单个房源(${h.id},'${转义(h.房号)}')`) : ''}</td>
             </tr>`;
           }).join('')}
           ${房源.length ? '' : '<tr><td colspan="4" class="空">暂无房源，请先添加</td></tr>'}
@@ -2325,10 +2333,22 @@ window.添加房源 = async function() {
   if (r.错误) { 提示(r.错误); return; }
   提示('已添加'); 刷新设置详情();
 };
-window.切换房型 = async function(id, 当前) {
+window.切换房型 = async function(id, 当前, 房号) {
   const 顺序 = ['月租', '日租', '自住房'];
   const i = 顺序.indexOf(当前 || '月租');
   const 新 = 顺序[(i + 1) % 顺序.length];
+  if (房号) {
+    const [rooms, 房态包] = await Promise.all([api('/api/rooms'), api('/api/roomstatus').catch(() => ({ 房间: [] }))]);
+    const 月租房 = rooms.find(r => r.房号 === 房号 && r.月租金 !== '' && r.月租金 != null);
+    const 日租房 = ((房态包 && 房态包.房间) || []).find(x => x.房号 === 房号 && x.状态 && x.状态 !== '空闲');
+    if (月租房) {
+      const 客 = 月租房.租客姓名 ? `（租客：${转义(月租房.租客姓名)}）` : '';
+      if (!await 询问确认('确认切换房型？', `房号「<b>${转义(房号)}</b>」当前正在<b>月租出租</b>${客}，切换为「${新}」可能影响账单与房态，确定继续？`)) return;
+    } else if (日租房) {
+      const 态文 = 日租房.状态 === '在住' ? `<b>日租未退房</b>${日租房.客人 ? `（客人：${转义(日租房.客人)}）` : ''}` : `<b>日租${转义(日租房.状态)}</b>`;
+      if (!await 询问确认('确认切换房型？', `房号「<b>${转义(房号)}</b>」当前${态文}，切换为「${新}」后将不再显示在日租房态，确定继续？`)) return;
+    }
+  }
   await api(`/api/houses/${id}`, { method: 'PUT', body: { 房型: 新 } });
   提示('已切换为' + 新); 刷新设置详情();
 };
