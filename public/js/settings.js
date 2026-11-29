@@ -1861,7 +1861,11 @@ async function 设置_参数() {
           <div><h2>当前月份</h2><p>账单默认录入的月份</p></div>
         </div>
         <div class="高设月行">
-          <input id="设月份" class="高设月框" type="month" value="${s.当前月份}">
+          <div class="日期微调">
+            <button type="button" onclick="步进设月份(-1)" title="上月">‹</button>
+            <span class="日期微调字"><span id="设月份字">${中文年月(s.当前月份)}</span><input id="设月份" type="month" value="${s.当前月份}" onchange="同步设月份字(this.value)"></span>
+            <button type="button" onclick="步进设月份(1)" title="下月">›</button>
+          </div>
           <button class="btn" onclick="保存设置()">保存</button>
           <span class="高设竖线"></span>
           <button class="btn 次" onclick="切下月()">切到下月</button>
@@ -2265,6 +2269,17 @@ window.执行加密备份导入 = async function() {
   window._待导入加密包 = null;
   关闭模态();
   提示('加密备份已解密并导入'); 全局 = await api('/api/all'); 渲染();
+};
+window.同步设月份字 = function(v) {
+  const z = document.getElementById('设月份字');
+  if (z && v) z.textContent = 中文年月(v);
+};
+window.步进设月份 = function(差) {
+  const inp = document.getElementById('设月份');
+  if (!inp) return;
+  const 新值 = typeof 加月 === 'function' ? 加月(inp.value || 全局.settings.当前月份, 差) : inp.value;
+  inp.value = 新值;
+  同步设月份字(新值);
 };
 window.保存设置 = async function() {
   const s = await api('/api/settings', { method: 'POST', body: { 当前月份: document.getElementById('设月份').value } });
