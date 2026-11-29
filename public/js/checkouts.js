@@ -4,7 +4,7 @@ async function 渲染退房(容器) {
   容器.innerHTML = `
     <div class="卡片">
       <h2>退房记录</h2>
-      <div class="工具栏"><input id="退房搜房号" placeholder="按房号或姓名搜索" style="width:170px"><label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--次文字);cursor:pointer;white-space:nowrap"><input type="checkbox" ${启用删除?'checked':''} onchange="启用删除=this.checked;渲染()" style="cursor:pointer">删除模式</label><span id="退房计数" style="color:var(--次文字);font-size:13px"></span></div>
+      <div class="工具栏"><input id="退房搜房号" placeholder="按房号或姓名搜索" style="width:170px"><span id="退房计数" style="color:var(--次文字);font-size:13px"></span></div>
       <div class="表格容器"><table id="退房记录表" style="table-layout:fixed">
         <colgroup><col style="width:14%"><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:14%"><col style="width:7%"></colgroup>
         <tr><th>日期</th><th>房号</th><th>姓名</th><th>总押金</th><th>水电总额</th><th>卫生费</th><th>退还金额</th><th></th></tr>
