@@ -410,7 +410,6 @@ function 渲染预览舞台到(后缀) {
   const 是电脑 = 外设预览设备 === 'desktop';
   shell.className = '外设预览壳' + (是电脑 ? ' 电脑' : '');
   stage.className = '外设预览舞台' + (是电脑 ? ' 电脑' : '') + (c.bgFit === 'fit' ? ' 完整图' : '');
-  stage.style.setProperty('--preview-accent', c.accent || '#18181b');
 
   const 基准宽 = 是电脑 ? 1280 : 390;
   const 壳宽 = shell.clientWidth || (是电脑 ? 450 : 292);
@@ -618,7 +617,6 @@ function 更新外设预览() {
 function 外设调色(键, 值) {
   if (!外设草稿) return;
   外设草稿[键] = 值;
-  if (键 === 'accent') 应用全局外观(外设草稿);
   更新外设预览();
 }
 
@@ -679,7 +677,7 @@ function 外设选(键, 值, 按钮El) {
   if (!外设草稿) return;
   外设草稿[键] = 值;
   if (键 === 'theme') 切换主题(值);
-  if (['accent', 'radius', 'card', 'density', 'appTextMode', 'appBgPos'].includes(键)) 应用全局外观(外设草稿);
+  if (['appTextMode', 'appBgPos'].includes(键)) 应用全局外观(外设草稿);
   if (按钮El && 按钮El.parentElement) {
     Array.from(按钮El.parentElement.children).forEach(el => el.classList.remove('选中'));
     按钮El.classList.add('选中');
