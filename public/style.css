@@ -3562,7 +3562,7 @@ body.still *, body.still *::before, body.still *::after {
 .全站背景层 {
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: -1;
   pointer-events: none;
   overflow: hidden;
   display: none;
@@ -3578,7 +3578,6 @@ body.有全站背景 .全站背景层 { display: block; }
   transform-origin: center;
 }
 body.有全站背景 { background: transparent; }
-body.有全站背景 .应用壳 { position: relative; z-index: 1; }
 body.有全站背景 .顶栏 {
   background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 1%), transparent);
   backdrop-filter: blur(18px) saturate(1.25);
@@ -3664,7 +3663,24 @@ body.有全站背景 .主站备案底栏 {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
 }
 
-/* 全局字体加深模式（适配亮/暗自定义背景图） */
+body.有全站背景.still *,
+body.有全站背景.全透无磨砂 * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+@media (max-width: 720px) {
+  body.有全站背景 .卡片,
+  body.有全站背景 .高设卡,
+  body.有全站背景 .总账单主卡,
+  body.有全站背景 .账单卡,
+  body.有全站背景 .日志主卡,
+  body.有全站背景 .日志概卡 {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* 全局字体加深模式（适配亮/暗自定义背景图；提亮纯白仅在有背景图时生效，防止无背景图时白底白字） */
 :root[data-text-mode="dark"] {
   --ink: #090B0E;
   --ink-2: #111827;
@@ -3677,7 +3693,7 @@ body.有全站背景 .主站备案底栏 {
 :root[data-text-mode="dark"] body {
   font-weight: 500;
 }
-:root[data-text-mode="light"] {
+:root[data-text-mode="light"] body.有全站背景 {
   --ink: #FFFFFF;
   --ink-2: #F3F4F6;
   --ink-3: #E5E7EB;
@@ -3685,21 +3701,19 @@ body.有全站背景 .主站备案底栏 {
   --次文字: #E5E7EB;
   --text-main: #FFFFFF;
   --text-sub: #E5E7EB;
-}
-:root[data-text-mode="light"] body {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.52);
 }
-:root[data-text-mode="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-:root[data-text-mode="light"] select,
-:root[data-text-mode="light"] textarea {
+:root[data-text-mode="light"] body.有全站背景 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-text-mode="light"] body.有全站背景 select,
+:root[data-text-mode="light"] body.有全站背景 textarea {
   color: #1F2329;
   text-shadow: none;
 }
-:root[data-text-mode="light"] .btn,
-:root[data-text-mode="light"] .全景房格,
-:root[data-text-mode="light"] .房态卡:not(.空闲),
-:root[data-text-mode="light"] .徽章,
-:root[data-text-mode="light"] .附件徽章 {
+:root[data-text-mode="light"] body.有全站背景 .btn,
+:root[data-text-mode="light"] body.有全站背景 .全景房格,
+:root[data-text-mode="light"] body.有全站背景 .房态卡:not(.空闲),
+:root[data-text-mode="light"] body.有全站背景 .徽章,
+:root[data-text-mode="light"] body.有全站背景 .附件徽章 {
   text-shadow: none;
 }
 

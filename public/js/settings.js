@@ -370,8 +370,10 @@ function 应用全局外观(cfg) {
     }
   }
   if (typeof document !== 'undefined' && document.body && document.body.classList) {
+    const 玻璃 = c.appGlass != null && !Number.isNaN(Number(c.appGlass)) ? Number(c.appGlass) : 72;
     document.body.classList.toggle('compact', Boolean(c.compact));
     document.body.classList.toggle('still', Boolean(c.reduceMotion));
+    document.body.classList.toggle('全透无磨砂', 玻璃 <= 0);
     同步全站背景DOM();
     if (!全站背景已探测 && typeof fetch === 'function') {
       全站背景已探测 = true;
@@ -1194,7 +1196,7 @@ async function 设置_主题() {
   ].join(''));
 
   const 高级面板 = 面板('adv', [
-    外设行HTML('自定义 CSS', '绝对优先覆盖，支持 ::before/::after 加字',
+    外设行HTML('登录页自定义 CSS', '仅作用于登录页与右侧实时预览，不影响后台工作台样式',
       `<textarea class="外设代码框" oninput="外设字('customCss',this.value)" placeholder="示例：\n.双线英 { color: #f6d594; font-weight: 700; }">${转义(c.customCss || '')}</textarea>`, '顶对齐'),
   ].join(''));
 
