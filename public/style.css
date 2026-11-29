@@ -4165,8 +4165,8 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
 .账单月框,
 .账单选框 {
   height: 34px;
-  padding: 0 12px;
-  border-radius: var(--app-radius-sm, 9px);
+  padding: 0 14px;
+  border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface-muted);
   color: var(--ink);

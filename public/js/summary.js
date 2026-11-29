@@ -215,7 +215,7 @@ window.显示全部账单 = async function() {
             <span class="日期微调字"><span id="账单月份搜字">${账单月份筛选 ? 中文年月(账单月份筛选) : '全部月份'}</span><input type="month" id="账单月份搜" data-allow-empty="1" value="${账单月份筛选}" onchange="设置全部账单月(this.value)"></span>
             <button type="button" onclick="步进全部账单月(1)" title="下月">›</button>
           </div>
-          ${账单月份筛选 ? `<button type="button" class="淡操作链" onclick="设置全部账单月('')">× 返回全部</button>` : ''}
+          <button type="button" id="账单清月钮" class="淡操作链" style="${账单月份筛选 ? '' : 'display:none'}" onclick="设置全部账单月('')">× 返回全部</button>
           <select id="账单盈亏筛" class="账单选框" onchange="账单盈亏筛选=this.value;渲染全部账单表()">
             <option value="全部" ${账单盈亏筛选==='全部'?'selected':''}>全部</option>
             <option value="盈利" ${账单盈亏筛选==='盈利'?'selected':''}>盈利</option>
@@ -238,8 +238,10 @@ window.设置全部账单月 = function(v) {
   账单月份筛选 = v || '';
   const inp = document.getElementById('账单月份搜');
   const z = document.getElementById('账单月份搜字');
+  const q = document.getElementById('账单清月钮');
   if (inp) inp.value = 账单月份筛选;
   if (z) z.textContent = 账单月份筛选 ? 中文年月(账单月份筛选) : '全部月份';
+  if (q) q.style.display = 账单月份筛选 ? '' : 'none';
   渲染全部账单表();
 };
 window.步进全部账单月 = function(差) {
