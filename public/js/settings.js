@@ -281,44 +281,7 @@ let 外设图版本 = Date.now();
 let 全站背景已探测 = false;
 
 function 默认外观配置() {
-  return {
-    theme: 主题 || '跟随系统',
-    compact: false,
-    reduceMotion: false,
-    cardRadius: 12,
-    fontScale: 100,
-    appBrightness: 100,
-    appBlur: 0,
-    appGlass: 72,
-    appTextMode: 'auto',
-    appBgPos: 'center',
-    bgFit: 'fill',
-    overlay: 35,
-    bgBlur: 0,
-    blur: 10,
-    autoContrast: true,
-    logoSize: 100,
-    logoTint: '',
-    titleY: 24,
-    formY: 62,
-    formStyle: 'glass',
-    formWidth: 320,
-    inputRadius: 23,
-    btnText: '登 录',
-    textColor: '#ffffff',
-    textWeight: '500',
-    textShadow: 8,
-    texts: [
-      { text: 'Rental Keeper', line: true, color: '#ffffff', y: 34, x: 50, size: 13, tracking: 42 },
-      { text: 'Property · Billing · Occupancy', line: false, color: '#ffffff', y: 39, x: 50, size: 12, tracking: 18 }
-    ],
-    dividers: [],
-    widgets: {
-      clock: { on: false, style: 'dial', color: '#ffffff', y: 14, x: 50, size: 100 },
-      lunar: { mode: 'hide', solarTerm: true, color: '#ffffff', y: 26, x: 50, size: 100 }
-    },
-    customCss: ''
-  };
+  return 创建默认外观配置(typeof 主题 === 'string' && 主题 ? 主题 : '跟随系统');
 }
 
 function 深拷贝外观(obj) {
@@ -831,26 +794,22 @@ function 外设撤销() {
   外设草稿 = 深拷贝外观(外设快照);
   if (外设草稿.theme && 外设草稿.theme !== 主题) 切换主题(外设草稿.theme);
   应用全局外观(外设草稿);
+  更新外设状态条();
   刷新设置详情();
   提示('已撤销未保存的更改');
 }
 
-const 外设参数分组 = {
-  app: ['theme', 'compact', 'reduceMotion', 'cardRadius', 'fontScale', 'appBrightness', 'appBlur', 'appGlass', 'appTextMode', 'appBgPos'],
-  login: ['bgFit', 'overlay', 'bgBlur', 'blur', 'autoContrast', 'logoSize', 'logoStroke', 'logoShadow', 'logoTint', 'titleY', 'formY', 'formStyle', 'formWidth', 'inputRadius', 'btnText', 'textColor', 'textWeight', 'textStroke', 'textStrokeColor', 'textShadow', 'subSize', 'subTracking', 'texts', 'dividers', 'widgets', 'customCss'],
-};
-
 function 外设重置分组(分组 = 'all') {
   const 默认 = 默认外观配置();
   if (!外设草稿) 外设草稿 = 深拷贝外观(默认);
-  const 键表 = 分组 === 'app' ? 外设参数分组.app
-    : 分组 === 'login' ? 外设参数分组.login
-    : [...外设参数分组.app, ...外设参数分组.login];
+  const 键表 = 获取外观分组键(分组);
   键表.forEach(k => {
+    if (!(k in 默认)) return;
     const v = 默认[k];
     外设草稿[k] = (v && typeof v === 'object') ? 深拷贝外观(v) : v;
   });
   if (分组 !== 'login') 应用全局外观(外设草稿);
+  更新外设状态条();
   刷新设置详情();
   const 名称 = 分组 === 'app' ? '工作台外观' : 分组 === 'login' ? '登录页设置' : '默认外观';
   提示(`已重置${名称}预览，请点击“保存设置”生效`);
@@ -1028,21 +987,7 @@ function 外设显示值(键, 值) {
   return `${值}%`;
 }
 
-const 外设滑块推荐 = {
-  cardRadius: '推荐 8–16px',
-  fontScale: '推荐 95%–110%',
-  appBrightness: '推荐 85%–115%',
-  appBlur: '推荐 0–8px',
-  appGlass: '推荐 65%–85%',
-  overlay: '推荐 20%–45%',
-  bgBlur: '推荐 0–12px',
-  logoSize: '推荐 80%–140%',
-  titleY: '推荐 18%–32%',
-  formWidth: '推荐 300–380px',
-  formY: '推荐 48%–62%',
-  inputRadius: '推荐 10–24px',
-  blur: '推荐 8–16px',
-};
+const 外设滑块推荐 = 获取外观推荐提示表();
 
 function 外设滑块HTML(键, 最小, 最大, 步长, 当前) {
   const 单位 = ['blur', 'bgBlur', 'appBlur', 'formWidth', 'inputRadius', 'cardRadius'].includes(键) ? 'px' : '%';

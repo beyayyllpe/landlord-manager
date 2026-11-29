@@ -11,6 +11,7 @@ const 数据目录 = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) :
 const 数据文件 = path.join(数据目录, '数据.json');
 const 每日备份目录 = path.join(数据目录, '备份', 'daily');
 const 附件库 = require('./lib/附件与归档');
+const { 规范化外观配置 } = require('./public/js/appearance-schema');
 const 附件根目录 = path.join(数据目录, '附件');
 const 附件待上传目录 = path.join(附件根目录, '待上传');
 const 附件在租目录 = path.join(附件根目录, '在租');
@@ -1165,38 +1166,7 @@ app.post('/api/settings', (req, res) => {
   }
   if ('外观' in 补丁) {
     if (补丁.外观 && typeof 补丁.外观 === 'object' && !Array.isArray(补丁.外观)) {
-      const 允许 = [
-        'theme','compact','reduceMotion','cardRadius','fontScale',
-        'appBrightness','appBlur','appGlass','appTextMode','appBgPos',
-        'bgFit','overlay','bgBlur','blur','autoContrast',
-        'logoSize','logoTint','logoStroke','logoShadow','titleY','formY',
-        'formStyle','formWidth','inputRadius','btnText',
-        'textColor','textWeight','textShadow','textStroke','textStrokeColor','subSize','subTracking',
-        'texts','dividers','widgets','customCss'
-      ];
-      const 净 = {};
-      for (const k of 允许) {
-        if (k in 补丁.外观) 净[k] = 补丁.外观[k];
-      }
-      const 夹 = (键, 最小, 最大) => {
-        if (!(键 in 净)) return;
-        const n = Number(净[键]);
-        if (Number.isNaN(n)) delete 净[键];
-        else 净[键] = Math.max(最小, Math.min(最大, n));
-      };
-      夹('appBrightness', 0, 200);
-      夹('appBlur', 0, 30);
-      夹('appGlass', 0, 100);
-      夹('bgBlur', 0, 30);
-      夹('blur', 0, 30);
-      夹('overlay', 0, 100);
-      夹('cardRadius', 0, 32);
-      夹('fontScale', 75, 150);
-      if ('appTextMode' in 净 && !['auto', 'dark', 'light'].includes(净.appTextMode)) 净.appTextMode = 'auto';
-      if ('appBgPos' in 净 && !['top', 'center', 'bottom'].includes(净.appBgPos)) 净.appBgPos = 'center';
-      if (Array.isArray(净.texts)) 净.texts = 净.texts.slice(0, 10);
-      if (Array.isArray(净.dividers)) 净.dividers = 净.dividers.slice(0, 10);
-      补丁.外观 = 净;
+      补丁.外观 = 规范化外观配置(补丁.外观);
     } else {
       delete 补丁.外观;
     }
