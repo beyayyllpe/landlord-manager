@@ -28,6 +28,8 @@
   --vacant-stripe: rgba(255, 255, 255, 0.48);
   --ok-bg: #D5EADB;
   --ok-text: #2F6845;
+  --ok-a: #EAD6EE;
+  --ok-b: #A0F1EA;
   --focus-ring: 0 0 0 3px rgba(31, 35, 41, 0.16);
 
   /* 字号与字重阶梯 */
