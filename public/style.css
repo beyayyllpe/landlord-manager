@@ -2372,7 +2372,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   --收支绿字: #3f6e58;
   --收支红: #c98a80;
   --收支红淡: #e8c4bc;
-  padding: 18px 20px 20px;
+  padding: 14px 18px 16px;
 }
 :root[data-theme="dark"] .收支新卡 {
   --收支绿: #5E9C7E;
@@ -2413,7 +2413,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
-  margin: 0 4px 12px 48px;
+  margin: 0 4px 10px 48px;
 }
 .指标小卡 {
   display: flex;
@@ -2466,20 +2466,20 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   flex: 1;
   min-height: 0;
 }
-.全景卡, .待处理卡 { margin-bottom: 0; padding: 18px 20px; border-radius: 14px; display: flex; flex-direction: column; min-height: 0; }
-.全景卡头 { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.全景卡, .待处理卡 { margin-bottom: 0; padding: 14px 18px; border-radius: 14px; display: flex; flex-direction: column; min-height: 0; }
+.全景卡头 { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
 .全景卡头 h3 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
 .全景卡头 span { font-size: var(--fs-xs); color: var(--ink-3); }
-.全景图例 { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; font-size: 12px; color: var(--ink-3); }
+.全景图例 { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; font-size: 12px; color: var(--ink-3); }
 .全景图例 span { display: inline-flex; align-items: center; gap: 5px; }
 
-.全景楼层表 { display: flex; flex-direction: column; flex: 1; justify-content: space-between; gap: 12px; }
-.全景楼层行 { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 12px; padding: 2px 4px; }
+.全景楼层表 { display: flex; flex-direction: column; flex: 1; justify-content: space-between; gap: 7px; }
+.全景楼层行 { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 12px; padding: 0 4px; }
 .全景层标 { font-size: var(--fs-xs); color: var(--ink-3); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
-.全景房格行 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.全景房格行 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
 .全景房格 {
-  min-height: 68px;
-  padding: 10px 12px;
+  min-height: 54px;
+  padding: 6px 11px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -2491,7 +2491,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 4px;
+  gap: 2px;
   text-align: left;
   transition: transform .1s, border-color .14s, box-shadow .14s, opacity .15s;
 }
