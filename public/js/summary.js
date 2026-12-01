@@ -106,6 +106,7 @@ async function 渲染账单(容器) {
       <div class="总账单右">
         <div class="总账单右顶">
           <button type="button" class="淡操作链" onclick="汇总月份=全局.settings.当前月份;渲染()">本月</button>
+          <button type="button" class="淡操作链" onclick="打开分享账单弹窗('${月}')">分享账单</button>
           <button type="button" class="黑胶囊钮" onclick="显示全部账单()">全部账单</button>
         </div>
         <div class="总账单两列">

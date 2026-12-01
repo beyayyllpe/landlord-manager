@@ -514,6 +514,14 @@ window.点工作台房间 = async function(房号) {
             ${可操作 ? `<button type="button" class="分段钮 红" onclick="平账('${转义(房号)}',true)">平账</button>` : ''}
           </div>
         </div>` : ''}
+        ${(Number(b.补收押金) > 0 || ((Number(房.待补押金) || 0) + (Number(房.待补房卡押金) || 0) > 0 && 实收总 > 0)) ? `
+        <div class="总详处理行" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:8px;border-top:1px dashed var(--border)">
+          ${Number(b.补收押金) > 0
+            ? `<span style="font-size:12.5px;color:var(--ink-2)">本月已划入「新收押金」<b>¥${数字(b.补收押金)}</b>（输错可撤销退回实收并重划）</span>
+               <button type="button" class="btn 次 小" onclick="撤销划转押金('${转义(房号)}','${转义(月份)}')">撤销划入押金</button>`
+            : `<span style="font-size:12.5px;color:var(--ink-2)">尚待补押金 <b>¥${数字((Number(房.待补押金) || 0) + (Number(房.待补房卡押金) || 0))}</b>（本月可划 ¥${数字(实收总)}）</span>
+               <button type="button" class="btn 次 小" onclick="打开划转押金弹窗('${转义(房号)}','${转义(月份)}')">划入押金</button>`}
+        </div>` : ''}
       </div>
 
       <div class="总详节头" style="margin-top:18px">
@@ -788,6 +796,20 @@ window.确认划转押金 = async function(房号, 月份) {
   关闭模态();
   全局 = await api('/api/all');
   渲染();
+};
+window.撤销划转押金 = async function(房号, 月份, 回调刷新) {
+  const 目标月 = 月份 || (全局.settings && 全局.settings.当前月份) || '';
+  if (!(await 询问确认('撤销划入押金？', `将把 ${转义(房号)}（${转义(目标月)}）已划入「新收押金」的金额原路退回本月实收/补缴，并恢复待补押金，方便重新划入。`))) return;
+  const r = await api('/api/rooms/revert-deposit', { method: 'POST', body: { 房号, 月份: 目标月 } });
+  if (r && r.错误) { 提示(r.错误); return; }
+  提示(`已撤销划入 ¥${数字(r.退回金额)}，现可重新划入押金`);
+  全局 = await api('/api/all');
+  if (typeof 回调刷新 === 'function') { 回调刷新(); return; }
+  关闭模态();
+  await 渲染();
+  if (await 询问确认('是否立即重新划入押金？', `${转义(房号)} 已恢复待补押金 ¥${数字((r.待补押金 || 0) + (r.待补房卡押金 || 0))}，现在打开划转窗口重填吗？`)) {
+    打开划转押金弹窗(房号, 目标月);
+  }
 };
 // 欠费滚存：把本月拖欠金额结转到下月账单
 window.欠费滚存 = async function(房号, 来自详情 = false) {

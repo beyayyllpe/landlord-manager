@@ -699,6 +699,177 @@ async function main() {
       assert.ok(text.includes('¥3900'));
     });
 
+    await test('19. 深层财务口径：早补结转防双重扣减、溢缴自动冲抵剩余结转与核算零误报', async () => {
+      // 切到独立测试月 2027-01
+      const setM = await req('POST', '/api/settings', { 当前月份: '2027-01' });
+      assert.strictEqual(setM.status, 200);
+      await req('POST', '/api/houses', { 房号: '701', 房型: '月租' });
+      const add = await req('POST', '/api/rooms', {
+        房号: '701', 租客姓名: '结转测试', 月租金: 1000, 管理费: 20, 押金: 1000, 房卡押金: 50,
+        入住日: '2026-12-10', 水表底度: 10, 电表底度: 100
+      });
+      assert.strictEqual(add.status, 200);
+      // 模拟上月结转 300；抄表前先追缴 200（早补），抄表后实收 1120（本月应付 1020 + 剩余结转 100）
+      await req('POST', '/api/bills/adjust', { 房号: '701', 月份: '2027-01', 结转: 300, 补缴: 200, 抄表前: true });
+      await req('POST', '/api/meters', { 房号: '701', 日期: '2027-01-10', 水表: 10, 电表: 100 });
+      await req('POST', '/api/bills/collect', { 房号: '701', 月份: '2027-01', 实收: 1120, 强制: true });
+      const bills = (await req('GET', '/api/bills?month=2027-01')).json;
+      const b701 = bills.find(x => x.房号 === '701');
+      assert.ok(b701, '应生成 701 账单');
+      assert.strictEqual(b701.已收, 1320, '已收应 = 实收1120 + 补缴200，不双扣');
+      assert.strictEqual(b701.冲结转, 300, '早补200 + 溢缴100 应冲抵全部 300 结转');
+      assert.strictEqual(b701.本月可用, 1020, '本月可用应等于本月应付 1020');
+      assert.strictEqual(b701.状态, '已核收');
+      const audit = (await req('POST', '/api/audit-month', { 月份: '2027-01' })).json;
+      assert.ok(!(audit.第一条异常 || []).some(x => x.房号 === '701'), '701 核算不应误报差异');
+    });
+
+    await test('20. 押金全周期：暂未交押金保留房卡 -> 划入新收押金总收入不变 -> 撤销划入退回重划', async () => {
+      await req('POST', '/api/houses', { 房号: '702', 房型: '月租' });
+      const add = await req('POST', '/api/rooms', {
+        房号: '702', 租客姓名: '押金测试', 月租金: 1000, 管理费: 20, 押金: 0, 房卡押金: 100,
+        待补押金: 1000, 待补房卡押金: 0, 押金不计入入住月: true,
+        入住日: '2026-12-05', 水表底度: 20, 电表底度: 200
+      });
+      assert.strictEqual(add.status, 200);
+      await req('POST', '/api/meters', { 房号: '702', 日期: '2027-01-05', 水表: 20, 电表: 200 });
+      await req('POST', '/api/bills/collect', { 房号: '702', 月份: '2027-01', 实收: 2020, 强制: true });
+      const sumBefore = (await req('GET', '/api/summary?month=2027-01')).json.月租已收;
+      // 划入 1000 押金
+      const appDep = await req('POST', '/api/rooms/apply-deposit', { 房号: '702', 月份: '2027-01', 押金金额: 1000, 房卡金额: 0 });
+      assert.strictEqual(appDep.status, 200);
+      assert.strictEqual(appDep.json.押金, 1000);
+      assert.strictEqual(appDep.json.房卡押金, 100, '已有房卡押金应保留不归零');
+      assert.strictEqual(appDep.json.待补押金, 0);
+      const sumAfter = (await req('GET', '/api/summary?month=2027-01')).json.月租已收;
+      assert.strictEqual(sumAfter, sumBefore, '划转押金后当月月租总收入必须一分不变');
+      // 撤销划入押金（输错重划）
+      const rev = await req('POST', '/api/rooms/revert-deposit', { 房号: '702', 月份: '2027-01' });
+      assert.strictEqual(rev.status, 200);
+      assert.strictEqual(rev.json.退回金额, 1000);
+      assert.strictEqual(rev.json.押金, 0);
+      assert.strictEqual(rev.json.房卡押金, 100);
+      assert.strictEqual(rev.json.待补押金, 1000);
+      const sumRev = (await req('GET', '/api/summary?month=2027-01')).json.月租已收;
+      assert.strictEqual(sumRev, sumBefore, '撤销划入后总收入仍保持一致');
+      // 重新划入正确金额 1000
+      const reApp = await req('POST', '/api/rooms/apply-deposit', { 房号: '702', 月份: '2027-01', 押金金额: 1000, 房卡金额: 0 });
+      assert.strictEqual(reApp.status, 200);
+      assert.strictEqual(reApp.json.押金, 1000);
+    });
+
+    await test('21. 切月 5 大盲区门禁：未抄表在租房拦截、待划押金检测、退房倒补结清与后端双保险', async () => {
+      await req('POST', '/api/houses', { 房号: '703', 房型: '月租' });
+      await req('POST', '/api/rooms', {
+        房号: '703', 租客姓名: '未抄测试', 月租金: 900, 管理费: 20, 押金: 900, 房卡押金: 50,
+        入住日: '2026-12-08', 水表底度: 5, 电表底度: 50
+      });
+      // 先将前序测试遗留房在 2027-01 的欠款平账清理，确保精准命中未抄表 409 拦截
+      const preAudit = (await req('POST', '/api/audit-month', { 月份: '2027-01' })).json;
+      for (const d of (preAudit.欠款房 || [])) {
+        await req('POST', '/api/bills/collect', { 房号: d.房号, 月份: '2027-01', 平账: true });
+      }
+      // 703 本月未抄表，直接调 /api/settle 应被后端 409 拦截
+      const audit1 = (await req('POST', '/api/audit-month', { 月份: '2027-01' })).json;
+      assert.ok((audit1.未抄表房 || []).some(x => x.房号 === '703'), '核算应检出未抄表房 703');
+      const settleBlock = await req('POST', '/api/settle', { 月份: '2027-01' });
+      assert.strictEqual(settleBlock.status, 409, '有未抄表房时后端 /api/settle 必须拦截');
+      assert.ok((settleBlock.json.未抄表房 || []).some(x => x.房号 === '703'), '409 响应应携带未抄表房 703');
+      // 给 703 抄表并核收结清
+      await req('POST', '/api/meters', { 房号: '703', 日期: '2027-01-08', 水表: 5, 电表: 50 });
+      await req('POST', '/api/bills/collect', { 房号: '703', 月份: '2027-01', 实收: 920, 强制: true });
+      // 测试退房倒补识别与结清
+      await req('POST', '/api/houses', { 房号: '704', 房型: '月租' });
+      await req('POST', '/api/rooms', {
+        房号: '704', 租客姓名: '倒补测试', 月租金: 800, 管理费: 20, 押金: 100, 房卡押金: 0,
+        入住日: '2026-12-01', 水表底度: 0, 电表底度: 0
+      });
+      const co = await req('POST', '/api/checkout', {
+        房号: '704', 日期: '2027-01-12', 上月水底: 0, 上月电底: 0, 退房水底: 10, 退房电底: 200,
+        退房卫生费: 100, 房间损耗: 0, 退押金: true, 退房卡押金: false
+      });
+      assert.strictEqual(co.status, 200);
+      assert.ok(co.json.退入金额 < 0, '押金不足抵扣时应产生负数退入金额（退房倒补）');
+      const audit2 = (await req('POST', '/api/audit-month', { 月份: '2027-01' })).json;
+      assert.ok((audit2.退房倒补 || []).some(x => x.房号 === '704'), '核算应检出未结清的退房倒补');
+      const settled = await req('POST', `/api/checkouts/${co.json.id}/settled`);
+      assert.strictEqual(settled.status, 200);
+      const audit3 = (await req('POST', '/api/audit-month', { 月份: '2027-01' })).json;
+      assert.ok(!(audit3.退房倒补 || []).some(x => x.房号 === '704'), '标记结清后不再提示退房倒补');
+    });
+
+    await test('22. 历史交租日覆盖固化防串号与 /api/audit/fix-rentday 修正校验', async () => {
+      // 703 退房后换新租客（新入住日 22 号），2027-01 固化后交租日应锁定原 8 号不串成 22 号
+      const settleOk = await req('POST', '/api/settle', { 月份: '2027-01', 忽略未抄表: true });
+      assert.strictEqual(settleOk.status, 200);
+      assert.strictEqual(settleOk.json.自检.通过, true, '切月数据自检必须通过');
+      await req('POST', '/api/settings', { 当前月份: '2027-02' });
+      // 退掉 703 并换 22 号入住的新租客
+      await req('POST', '/api/checkout', {
+        房号: '703', 日期: '2027-02-05', 上月水底: 5, 上月电底: 50, 退房水底: 5, 退房电底: 50,
+        退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: true
+      });
+      await req('POST', '/api/rooms', {
+        房号: '703', 租客姓名: '新租客703', 月租金: 950, 管理费: 20, 押金: 950, 房卡押金: 50,
+        入住日: '2027-02-22', 水表底度: 5, 电表底度: 50
+      });
+      // 解锁 2027-01 重算，703 的交租日应保持 8 号而非 22 号
+      await req('POST', '/api/unlock', { 月份: '2027-01' });
+      const bOld = (await req('GET', '/api/bills?month=2027-01')).json.find(x => x.房号 === '703');
+      assert.strictEqual(bOld.交租日, 8, '已固化历史账单的交租日不应串成新租客 22 号');
+      // 手动调 /api/audit/fix-rentday 改成 9 号也应生效
+      const fix = await req('POST', '/api/audit/fix-rentday', { 月份: '2027-01', 房号: '703', 日: 9 });
+      assert.strictEqual(fix.status, 200);
+      const bFixed = (await req('GET', '/api/bills?month=2027-01')).json.find(x => x.房号 === '703');
+      assert.strictEqual(bFixed.交租日期, '2027-01-09');
+      // 原样重新锁定 2027-01
+      const relock = await req('POST', '/api/settle', { 月份: '2027-01', 强制覆盖: true });
+      assert.strictEqual(relock.status, 200);
+    });
+
+    await test('23. 离租房预缴归属与切月自检账实一致、工资分段与支出锁定月拦截', async () => {
+      // 给 703 录入一笔 2027-02 预缴后当月退房，验证离租房已收包含预缴且切月自检 100% 一致
+      const pre = await req('POST', '/api/prepay', { 房号: '703', 月份: '2027-02', 类型: '房租', 金额: 1900, 备注: '预缴2月' });
+      assert.strictEqual(pre.status, 200);
+      await req('POST', '/api/checkout', {
+        房号: '703', 日期: '2027-02-25', 上月水底: 5, 上月电底: 50, 退房水底: 5, 退房电底: 50,
+        退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: true
+      });
+      const sumFeb = (await req('GET', '/api/summary?month=2027-02')).json;
+      assert.ok(sumFeb.月租已收 >= 1900, '离租房当月预缴必须计入月租已收');
+      // 验证支出写入已锁定月 2027-01 被 400 拦截，写入当前月 2027-02 成功
+      const expLock = await req('POST', '/api/transactions', { 日期: '2027-01-15', 事项: '锁月测试', 金额: 50 });
+      assert.strictEqual(expLock.status, 400, '已锁定月必须拒绝新增支出');
+      const expOk = await req('POST', '/api/transactions', { 日期: '2027-02-15', 事项: '维修测试', 金额: 88 });
+      assert.strictEqual(expOk.status, 200);
+      // 工资分段变量生效（未来月份工资为 0，历史/当前真实月份命中最新分段）
+      const sal = await req('POST', '/api/settings', { 工资分段: [{ 起始月份: '2024-03', 金额: 4000 }, { 起始月份: '2026-10', 金额: 5200 }] });
+      assert.strictEqual(sal.status, 200);
+      const sumFuture = (await req('GET', '/api/summary?month=2027-02')).json;
+      assert.strictEqual(sumFuture.工资, 0, '未来月份工资应为 0');
+      const sumPast = (await req('GET', '/api/summary?month=2026-10')).json;
+      assert.strictEqual(sumPast.工资, 5200, '2026-10 工资应命中最新分段 5200');
+    });
+
+    await test('24. 平账抹平 vs 强制核收核算区分与备忘录 paper 持久化', async () => {
+      // 701 在 2027-02 抄表后少收 20 并开启平账，核算第 1 条应通过并记录到平账明细
+      await req('POST', '/api/meters', { 房号: '701', 日期: '2027-02-10', 水表: 10, 电表: 100 });
+      await req('POST', '/api/bills/collect', { 房号: '701', 月份: '2027-02', 实收: 1000, 平账: true });
+      const auditFlat = (await req('POST', '/api/audit-month', { 月份: '2027-02' })).json;
+      assert.ok(!(auditFlat.第一条异常 || []).some(x => x.房号 === '701'), '平账房不应报错');
+      assert.ok((auditFlat.平账明细 || []).some(x => x.房号 === '701'), '平账差额应记录进平账明细供复核');
+      // 备忘录增改删 + paper 字段持久化
+      const mAdd = await req('POST', '/api/memos', { 内容: '[color=#DC2626]测试备忘[/color]' });
+      assert.strictEqual(mAdd.status, 200);
+      const mUpd = await req('PUT', `/api/memos/${mAdd.json.id}`, { paper: 'linen', 完成: true });
+      assert.strictEqual(mUpd.status, 200);
+      assert.strictEqual(mUpd.json.paper, 'linen');
+      const mList = (await req('GET', '/api/memos')).json;
+      assert.ok(mList.some(x => x.id === mAdd.json.id && x.paper === 'linen' && x.完成 === true));
+      const mDel = await req('DELETE', `/api/memos/${mAdd.json.id}`);
+      assert.strictEqual(mDel.status, 200);
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();

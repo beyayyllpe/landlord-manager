@@ -1896,7 +1896,17 @@ async function 设置_参数() {
           <span class="锁月计数"><b>${快照Map.size}</b> 已锁${未锁数 > 0 ? ` · ${未锁数} 待锁` : ''}</span>
         </div>`, `
         <div class="锁月列表">${锁定列表.map(锁月卡HTML).join('')}</div>
-        <p class="锁月脚注">2026-08 之前的历史汇总永久锁定，不在此列。</p>`) : ''}`;
+        <p class="锁月脚注">2026-08 之前的历史汇总永久锁定，不在此列。</p>`) : ''}
+
+      <div class="高设卡">
+        <div class="高设卡头">
+          <div><h2>系统全量回归测试</h2><p>在独立临时目录中运行全部财务口径、核心业务、附件与归档端到端校验（不碰真实数据、不保存日志文件）</p></div>
+        </div>
+        <div class="高设卡底">
+          <span class="注">实时打印详细版终端日志，与命令行加 true 参数一致</span>
+          <button type="button" class="btn" onclick="打开回归测试终端()">运行全量回归测试</button>
+        </div>
+      </div>`;
   } else if (高级设置页签 === '变量设置') {
     主体 = `
       <div class="高设卡">
@@ -2297,8 +2307,8 @@ window.保存设置 = async function() {
   const s = await api('/api/settings', { method: 'POST', body: { 当前月份: document.getElementById('设月份').value } });
   全局.settings = s; 提示('已保存'); 渲染();
 };
-// 一键切到下月（命令行终端式逐行核验 → 全部通过后固化切月）
-window.切下月 = async function() {
+// 一键切到下月（命令行终端式 5 步核验 → 全部通过后固化切月）
+window.切下月 = async function(选项 = {}) {
   const 当前月 = 全局.settings.当前月份;
   const 下月 = 加月(当前月, 1);
   打开模态(`
@@ -2316,51 +2326,80 @@ window.切下月 = async function() {
   const 停顿 = ms => new Promise(r => setTimeout(r, ms));
 
   打行('info', `> 开始核验 ${转义(当前月)} 账目...`);
-  await 停顿(160);
+  await 停顿(140);
   const 核 = await api('/api/audit-month', { method: 'POST', body: { 月份: 当前月 } });
   if (核 && 核.错误) { 打行('err', `✕ 核验接口报错：${转义(核.错误)}`); return; }
 
-  // [1/4] 欠款与滚存检查
-  打行('info', `[1/4] 检查本月欠款与滚存状态...`);
-  await 停顿(140);
+  // [1/5] 欠款与滚存检查（强拦截）
+  打行('info', `[1/5] 检查本月欠款与滚存状态...`);
+  await 停顿(120);
   if (核.欠款房 && 核.欠款房.length) {
     打行('err', `✕ 未通过：仍有 ${核.欠款房.length} 间房欠款未处理（${核.欠款房.map(x => `${转义(x.房号)} 欠¥${x.欠}`).join('，')}）`);
     底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="关闭模态();前往修改月份('月租','${转义(当前月)}')">去处理欠款</button>`;
     return;
   }
-  打行('ok', `✓ [1/4] 全部房间已结清或已欠费滚存`);
+  打行('ok', `✓ [1/5] 全部房间已结清或已欠费滚存`);
 
-  // [2/4] 第1条：逐房应付 vs 实收+欠款
-  打行('info', `[2/4] 第1条核验：重算房租/管理费/水电/损耗 vs 实收与欠款...`);
-  await 停顿(140);
+  // [2/5] 未抄表在租房检查
+  打行('info', `[2/5] 检查本月是否漏抄表...`);
+  await 停顿(120);
+  const 未抄 = 核.未抄表房 || [];
+  if (未抄.length && !选项.忽略未抄表) {
+    打行('err', `✕ 发现 ${未抄.length} 间在租房本月未抄表（${未抄.map(x => 转义(x.房号)).join('、')}），直接切月会导致本月实收 0 被锁死！`);
+    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button>
+      <button type="button" class="btn 次" onclick="切下月({忽略未抄表:true,忽略风控:${!!选项.忽略风控}})">确认忽略未抄表并继续</button>
+      <button type="button" class="btn" onclick="关闭模态();前往修改月份('抄表','${转义(当前月)}')">去抄表</button>`;
+    return;
+  }
+  打行(未抄.length ? 'warn' : 'ok', 未抄.length ? `⚠ [2/5] 已手动忽略 ${未抄.length} 间未抄表房` : `✓ [2/5] 所有在租房均已抄表或为新租房`);
+
+  // [3/5] 第1条：逐房应付 vs 实收+欠款（强拦截）
+  打行('info', `[3/5] 第1条核验：重算房租/管理费/水电/损耗 vs 实收与欠款...`);
+  await 停顿(120);
   if (!核.第一条通过) {
     打行('err', `✕ 第1条未通过：发现 ${核.第一条异常.length} 间房实收与应付不符：`);
     for (const f of 核.第一条异常) 打行('err', `  · ${转义(f.房号)}：${转义(f.问题)}`);
     底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">打开问题房间修正</button>`;
     return;
   }
-  打行('ok', `✓ [2/4] 第1条核验通过（逐房应付与实收/欠款完全一致）`);
+  打行('ok', `✓ [3/5] 第1条核验通过（逐房应付与实收/欠款完全一致）`);
 
-  // [3/4] 第2条：总账单实时引用
-  打行('info', `[3/4] 第2条核验：核对总账单汇总（月租 ¥${核.新汇总.月租} / 日租 ¥${核.新汇总.日租} / 支出 ¥${核.新汇总.支出}）...`);
-  await 停顿(140);
-  打行('ok', `✓ [3/4] 第2条核验通过（总账单实时引用与明细一致）`);
+  // [4/5] 综合风控检查：待划押金 / 退房倒补 / 结转核对 / 退房结算差异 / 交租日异常
+  打行('info', `[4/5] 综合风控核验（待划押金 / 退房倒补 / 结转核对 / 交租日 / 总账单）...`);
+  await 停顿(120);
+  const 风控项 = [];
+  for (const d of (核.待划押金房 || [])) 风控项.push(`待划押金：${转义(d.房号)} 尚待补 ¥${d.待补押金 + d.待补房卡押金}（本月可划 ¥${d.可划}）`);
+  for (const t of (核.退房倒补 || [])) 风控项.push(`退房倒补未结清：${转义(t.房号)}（${转义(t.日期)}）租客应补 ¥${t.应补}`);
+  for (const c of ((核.结转核对 && 核.结转核对.行) || [])) 风控项.push(`结转核对：${转义(c.房号)} 上月转下月 ¥${c.上月转下月} vs 本月结转 ¥${c.本月结转}`);
+  for (const s of (核.退房结算差异 || [])) 风控项.push(`退房结算差异：${转义(s.房号)} 旧 ¥${s.旧} → 新 ¥${s.新}`);
+  for (const r of (核.交租日异常 || [])) 风控项.push(`交租日串号：${转义(r.房号)} ${转义(r.说明)}`);
+  if (风控项.length && !选项.忽略风控) {
+    打行('warn', `⚠ 发现 ${风控项.length} 项待确认风险：`);
+    for (const w of 风控项) 打行('warn', `  · ${w}`);
+    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button>
+      <button type="button" class="btn 次" onclick="核算月('${转义(当前月)}')">打开核算处理</button>
+      <button type="button" class="btn" onclick="切下月({忽略未抄表:${!!选项.忽略未抄表},忽略风控:true})">已知晓，继续切月 →</button>`;
+    return;
+  }
+  打行('ok', `✓ [4/5] 综合风控与总账单核对通过（月租 ¥${核.新汇总.月租} / 日租 ¥${核.新汇总.日租} / 支出 ¥${核.新汇总.支出}）`);
 
-  // [4/4] 执行固化切月与自检
-  打行('info', `[4/4] 正在固化 ${转义(当前月)} 至历史总账单与月度快照，并切换至 ${转义(下月)}...`);
-  const r = await api('/api/settle', { method: 'POST', body: { 月份: 当前月 } });
+  // [5/5] 执行固化与自检，确认自检 100% 一致后再切到下月
+  打行('info', `[5/5] 正在固化 ${转义(当前月)} 至历史总账单与月度快照并执行自检...`);
+  const r = await api('/api/settle', { method: 'POST', body: { 月份: 当前月, 忽略未抄表: !!选项.忽略未抄表 } });
   if (r && r.错误) {
-    打行('err', `✕ 切月失败：${转义(r.错误)}`);
+    打行('err', `✕ 固化失败（未切月）：${转义(r.错误)}`);
+    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
+    return;
+  }
+  if (r.自检 && !r.自检.通过) {
+    打行('err', `✕ 自检发现差异（已拦截切月）：${r.自检.差异列表.map(转义).join('；')}`);
+    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
     return;
   }
   await api('/api/settings', { method: 'POST', body: { 当前月份: 下月 } });
   全局 = await api('/api/all');
-  if (r.自检 && !r.自检.通过) {
-    打行('warn', `⚠ 已切至 ${转义(下月)}，但自检发现差异：${r.自检.差异列表.map(转义).join('；')}`);
-  } else {
-    打行('ok', `✓ [4/4] 固化完成，数据自检 100% 一致！`);
-    打行('ok', `★ 已成功切换至 ${转义(下月)}，${转义(当前月)} 已锁定。`);
-  }
+  打行('ok', `✓ [5/5] 固化完成，数据自检 100% 一致！`);
+  打行('ok', `★ 已成功切换至 ${转义(下月)}，${转义(当前月)} 已锁定。`);
   底栏.innerHTML = `<button type="button" class="btn" onclick="关闭模态();渲染()">完成</button>`;
 };
 // 解锁某月：只删掉快照，不重算历史总账单；改完后需先「核算」再「锁定」
@@ -2597,10 +2636,11 @@ window.核算房详情 = async function(房号, 月份) {
           <label class="房详项"><span>其它金额</span><input class="房详框" type="number" step="0.01" value="${b.房间损耗 || ''}" placeholder="0" onchange="核算详改逐房('${房}','${月}','房间损耗',this.value,${已发})"></label>
           <label class="房详项"><span>其它说明</span><input class="房详框" type="text" value="${转义(b.损耗说明 || '')}" placeholder="备注" onchange="核算详改逐房文本('${房}','${月}','损耗说明',this.value,${已发})"></label>
         </div>
-        ${可改押金 ? `<div class="房详网格3" style="margin-top:10px">
-          <label class="房详项"><span>押金（入住月应付）</span><input class="房详框" type="number" step="0.01" value="${房间.押金 ?? ''}" onchange="核算详改押金('${房}','${月}','押金',this.value,${已发})"></label>
-          <label class="房详项"><span>房卡押金</span><input class="房详框" type="number" step="0.01" value="${房间.房卡押金 ?? ''}" onchange="核算详改押金('${房}','${月}','房卡押金',this.value,${已发})"></label>
-        </div>` : ''}
+        <div class="房详网格3" style="margin-top:10px">
+          <label class="房详项"><span>本月交租日（1–31号）${账单记.交租日覆盖 ? ' *' : ''}</span><input class="房详框" type="number" min="1" max="31" value="${b.交租日 || (b.交租日期 ? Number(String(b.交租日期).slice(8, 10)) : '')}" placeholder="如 15" onchange="核算详改交租日('${房}','${月}',this.value)"></label>
+          ${可改押金 ? `<label class="房详项"><span>押金（入住月应付）</span><input class="房详框" type="number" step="0.01" value="${房间.押金 ?? ''}" onchange="核算详改押金('${房}','${月}','押金',this.value,${已发})"></label>
+          <label class="房详项"><span>房卡押金</span><input class="房详框" type="number" step="0.01" value="${房间.房卡押金 ?? ''}" onchange="核算详改押金('${房}','${月}','房卡押金',this.value,${已发})"></label>` : ''}
+        </div>
       </div>
 
       <div class="房详分区">
@@ -2616,6 +2656,7 @@ window.核算房详情 = async function(房号, 月份) {
         <div class="房详开关行">
           <label class="房详胶囊开关 ${账单记.强制 ? '开' : ''}"><input type="checkbox" ${账单记.强制 ? 'checked' : ''} onchange="核算详改布尔('${房}','${月}','强制',this.checked)"><span>强制核收（已结清）</span></label>
           <label class="房详胶囊开关 ${账单记.平账 ? '开' : ''}"><input type="checkbox" ${账单记.平账 ? 'checked' : ''} onchange="核算详改布尔('${房}','${月}','平账',this.checked)"><span>平账（抹平差额）</span></label>
+          ${Number(b.补收押金) > 0 ? `<button type="button" class="btn 次 小" style="margin-left:auto" onclick="撤销划转押金('${房}','${月}',()=>核算房详情('${房}','${月}'))">撤销划入押金（¥${数字(b.补收押金)}）</button>` : ''}
         </div>
       </div>
     </div>`;
@@ -2694,6 +2735,71 @@ window.核算确认交租日 = async function(房号, 月份) {
   const r = await api('/api/audit/fix-rentday', { method: 'POST', body: { 月份, 房号, 日 } });
   if (r && r.错误) 提示(r.错误); else 提示(`${房号} 交租日已改为 ${r.交租日} 号`);
   return 核算月(月份);
+};
+window.核算详改交租日 = async function(房号, 月份, 值) {
+  const 日 = Math.round(Number(值));
+  if (!(日 >= 1 && 日 <= 31)) { 提示('交租日须为 1–31 号'); return 核算房详情(房号, 月份); }
+  const r = await api('/api/audit/fix-rentday', { method: 'POST', body: { 月份, 房号, 日 } });
+  if (r && r.错误) 提示(r.错误); else 提示(`${房号}（${月份}）交租日已改为 ${r.交租日} 号`);
+  全局 = await api('/api/all');
+  return 核算房详情(房号, 月份);
+};
+// 高级设置：前端实时运行全量回归测试终端（SSE 流式打印详细日志，不保存日志文件）
+window.打开回归测试终端 = function() {
+  if (window._回归测试SSE) { try { window._回归测试SSE.close(); } catch {} window._回归测试SSE = null; }
+  打开模态(`
+    <h2>系统全量回归测试（实时详细日志）</h2>
+    <div id="回归终端" class="核验终端" style="max-height:58vh"></div>
+    <div id="回归终端底栏" class="核算底栏">
+      <span id="回归终端状态" style="font-size:12.5px;color:var(--ink-3);margin-right:auto">正在启动隔离测试环境…</span>
+      <button type="button" class="btn 次" onclick="关闭回归测试终端()">停止并关闭</button>
+    </div>`);
+  const 终端 = document.getElementById('回归终端');
+  const 状态 = document.getElementById('回归终端状态');
+  const 底栏 = document.getElementById('回归终端底栏');
+  const 打行 = (级别, 文) => {
+    if (!终端) return;
+    const t = new Date().toTimeString().slice(0, 8);
+    终端.insertAdjacentHTML('beforeend', `<div class="行"><span class="时">[${t}]</span><span class="${级别}">${转义(文)}</span></div>`);
+    终端.scrollTop = 终端.scrollHeight;
+  };
+  打行('info', '> 正在拉起全量回归测试（详细模式，不写磁盘日志）...');
+  const es = new EventSource('/api/system/regression-test');
+  window._回归测试SSE = es;
+  es.addEventListener('log', e => {
+    try {
+      const { stream, line } = JSON.parse(e.data);
+      if (!line && line !== '') return;
+      let cls = stream === 'err' ? 'err' : 'info';
+      if (/\[PASS\]|\[OK\]|全部通过|通过/.test(line)) cls = 'ok';
+      else if (/\[FAIL\]|Error:|AssertionError|失败/.test(line)) cls = 'err';
+      else if (/^===|^---/.test(line.trim())) cls = 'warn';
+      打行(cls, line);
+    } catch {}
+  });
+  es.addEventListener('done', e => {
+    try { es.close(); } catch {}
+    window._回归测试SSE = null;
+    let info = { code: 1, elapsedSec: 0 };
+    try { info = JSON.parse(e.data); } catch {}
+    const 成功 = info.code === 0;
+    打行(成功 ? 'ok' : 'err', 成功 ? `★ 全部回归测试通过！总耗时 ${info.elapsedSec}s` : `✕ 回归测试未通过（exit=${info.code}，耗时 ${info.elapsedSec}s）`);
+    if (状态) 状态.textContent = 成功 ? `全部通过 · ${info.elapsedSec}s` : `发现异常 · ${info.elapsedSec}s`;
+    if (底栏) 底栏.innerHTML = `<span style="font-size:12.5px;color:${成功 ? 'var(--绿)' : 'var(--红)'};font-weight:600;margin-right:auto">${成功 ? `✓ 全部通过（${info.elapsedSec}s）` : `✕ 测试失败（exit=${info.code}）`}</span>
+      <button type="button" class="btn 次" onclick="打开回归测试终端()">重新测试</button>
+      <button type="button" class="btn" onclick="关闭回归测试终端()">关闭</button>`;
+  });
+  es.onerror = () => {
+    if (!window._回归测试SSE) return;
+    try { es.close(); } catch {}
+    window._回归测试SSE = null;
+    打行('err', '✕ 连接中断或测试服务不可用（请确认登录状态或稍后重试）');
+    if (状态) 状态.textContent = '连接已中断';
+  };
+};
+window.关闭回归测试终端 = function() {
+  if (window._回归测试SSE) { try { window._回归测试SSE.close(); } catch {} window._回归测试SSE = null; }
+  关闭模态();
 };
 // 核算终端核验：逐行打印每一项检查结果，问题行可点击跳到对应房间
 window.核算终端核验 = async function(月份) {

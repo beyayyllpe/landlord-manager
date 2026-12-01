@@ -1108,7 +1108,7 @@ function 生成账单(data, 房, 月份) {
   const 待发送 = 可计算 && !已发送;      // 抄了水电但还没发账单 → 总览状态页显示「待发送账单」
   // 应付 = 本月房租/管理费/水电/损耗/押金（不含上月结转；上月结转单独列，见下方）
   const 应付租金 = 可计算 ? 舍入(房租实际 + 管理费实际 + 水电.水费 + 水电.电费 + 房间损耗 + 押金应付) : null;
-  const 已收 = 舍入(Number(记录.实收 || 0) + 补缴 + 新收押金); // 本账总已收：实收 + 全部追缴(早补+晚补) + 新收押金
+  const 已收 = 舍入(Number(记录.实收 || 0) + 补缴 + 押金应付); // 本账核对已收：实收 + 全部追缴 + 入住月押金应付（次月划转的补收押金单独列在「新收押金」，不混入本月房租抵扣）
   // 上月结转（旧欠款）与本月分开：追缴先冲上月结转；若实收超出本月应付且结转仍有余款，超出部分自动冲抵剩余结转（已收 = 冲结转 + 本月可用）
   const 追缴冲结转 = 舍入(早补结转 + 晚补结转);
   const 剩余结转 = 舍入(结转 - 追缴冲结转);
@@ -1203,8 +1203,20 @@ function 退房房新收押金(data, 房号, 月份) {
   }
   return 合计;
 }
+// 固化某房历史账单的交租日覆盖：退房/换房/切月前调用，防止换新租客后历史月解锁重算串成新租客入住日
+function 固化房交租日(data, 房, 截止月 = '') {
+  if (!房 || !房.入住日) return;
+  const 号 = 交租日(房);
+  if (!(号 >= 1 && 号 <= 31)) return;
+  for (const b of (data.bills || [])) {
+    if (b.房号 !== 房.房号) continue;
+    if (截止月 && b.月份 && b.月份 > 截止月) continue;
+    if (!b.交租日覆盖) b.交租日覆盖 = 号;
+  }
+}
 // 固化某月：算月租/日租/支出写进历史总账单，并把当月账单明细写进 月度快照（切月、重新锁定、补快照共用）
 function 固化月份(data, 月份) {
+  for (const 房 of (data.rooms || [])) 固化房交租日(data, 房, 月份);
   const 月租已收 = 算月已收(data, 月份);
   const 日租已收 = data.daily.filter(d => (d.日期 || '').startsWith(月份)).reduce((s, d) => s + (Number(d.金额) || 0), 0);
   const 支出 = data.transactions.filter(t => (t.日期 || '').startsWith(月份)).reduce((s, t) => s + (Number(t.金额) || 0), 0);
@@ -1943,6 +1955,8 @@ app.post('/api/checkout', (req, res) => {
     data.transactions.push(流水);
     记录.流水id = 流水.id;
   }
+  // 退房前固化该房历史账单的交租日覆盖，避免后续新租客入住后历史月解锁重算串号
+  固化房交租日(data, 房, 月份);
   // 退房后从 rooms 移除该房，房号留在房源表 → 自动变空置
   记录.附件 = (房.附件 || []).map(a => ({ ...a }));
   记录.保留至 = 附件库.加年(记录.日期, 附件保留年限(data));
@@ -1994,6 +2008,13 @@ app.post('/api/rooms/apply-deposit', (req, res) => {
     账.补缴明细 = [...(Array.isArray(账.补缴明细) ? 账.补缴明细 : []), { 日期: 北京日期(), 金额: -扣补缴, 来源: '划转至新收押金' }];
   }
   账.补收押金 = 舍入((Number(账.补收押金) || 0) + 划总);
+  const 旧拆 = 账.补收押金项 || { 押金: 0, 房卡: 0, 扣实收: 0, 扣补缴: 0 };
+  账.补收押金项 = {
+    押金: 舍入((Number(旧拆.押金) || 0) + 划押),
+    房卡: 舍入((Number(旧拆.房卡) || 0) + 划卡),
+    扣实收: 舍入((Number(旧拆.扣实收) || 0) + 扣实收),
+    扣补缴: 舍入((Number(旧拆.扣补缴) || 0) + 扣补缴),
+  };
   记财务(账, '划转新收押金', 划总);
   const 旧押 = 舍入(Number(房.押金) || 0), 旧卡 = 舍入(Number(房.房卡押金) || 0);
   const 旧待押 = Math.max(0, 舍入(Number(房.待补押金) || 0)), 旧待卡 = Math.max(0, 舍入(Number(房.待补房卡押金) || 0));
@@ -2006,11 +2027,47 @@ app.post('/api/rooms/apply-deposit', (req, res) => {
   写数据(data);
   res.json({ ok: true, 房号, 月份: 目标月, 押金: 房.押金, 房卡押金: 房.房卡押金, 待补押金: 房.待补押金, 待补房卡押金: 房.待补房卡押金, 补收押金: 账.补收押金 });
 });
+// 撤销划转补交押金：把指定月份已划入「新收押金」的金额原路退回该月实收/补缴，并恢复房间待补押金，方便输错重划
+app.post('/api/rooms/revert-deposit', (req, res) => {
+  const data = 读数据();
+  const { 房号, 月份 } = req.body;
+  const 房 = data.rooms.find(r => r.房号 === 房号);
+  if (!房) return res.status(404).json({ 错误: '房间不存在' });
+  const 目标月 = String(月份 || data.settings.当前月份 || '').slice(0, 7);
+  if (月份已锁定(data, 目标月)) return res.status(400).json({ 错误: `${目标月} 已锁定，请先在设置里解锁该月后再撤销押金划转` });
+  const 账 = data.bills.find(b => b.房号 === 房号 && b.月份 === 目标月);
+  const 补总 = 舍入(Number(账 && 账.补收押金) || 0);
+  if (!账 || !(补总 > 0)) return res.status(400).json({ 错误: `${目标月} 该房没有已划入的补收押金记录` });
+  const 拆 = 账.补收押金项 || null;
+  const 退实收 = 拆 ? 舍入(Number(拆.扣实收) || 0) : 补总;
+  const 退补缴 = 拆 ? 舍入(Number(拆.扣补缴) || 0) : 0;
+  let 退押 = 拆 ? 舍入(Number(拆.押金) || 0) : Math.min(补总, 舍入(Number(房.押金) || 0));
+  let 退卡 = 拆 ? 舍入(Number(拆.房卡) || 0) : 舍入(Math.max(0, 补总 - 退押));
+  const 旧押 = 舍入(Number(房.押金) || 0), 旧卡 = 舍入(Number(房.房卡押金) || 0);
+  const 旧待押 = Math.max(0, 舍入(Number(房.待补押金) || 0)), 旧待卡 = Math.max(0, 舍入(Number(房.待补房卡押金) || 0));
+  账.实收 = 舍入((Number(账.实收) || 0) + 退实收);
+  if (退补缴 > 0) {
+    账.补缴 = 舍入((Number(账.补缴) || 0) + 退补缴);
+    账.补缴明细 = [...(Array.isArray(账.补缴明细) ? 账.补缴明细 : []), { 日期: 北京日期(), 金额: 退补缴, 来源: '撤销押金划转退回' }];
+  }
+  delete 账.补收押金;
+  delete 账.补收押金项;
+  记财务(账, '撤销划转新收押金', -补总);
+  房.押金 = Math.max(0, 舍入(旧押 - 退押));
+  房.房卡押金 = Math.max(0, 舍入(旧卡 - 退卡));
+  房.待补押金 = 舍入(旧待押 + 退押);
+  房.待补房卡押金 = 舍入(旧待卡 + 退卡);
+  记操作日志(data, 当前操作人(), '撤销划转押金', `${房号} (${目标月})`, `退回 ¥${补总} 至 ${目标月} 实收/补缴；房间押金 ¥${旧押}→¥${房.押金}，房卡 ¥${旧卡}→¥${房.房卡押金}，恢复待补 ¥${房.待补押金}+¥${房.待补房卡押金}`);
+  写数据(data);
+  res.json({ ok: true, 房号, 月份: 目标月, 退回金额: 补总, 押金: 房.押金, 房卡押金: 房.房卡押金, 待补押金: 房.待补押金, 待补房卡押金: 房.待补房卡押金 });
+});
 app.post('/api/switch', (req, res) => {
   const data = 读数据();
   const { 原房号, 新房号, 新水底, 新电底 } = req.body;
   const 原房 = data.rooms.find(r => r.房号 === 原房号);
   if (!原房) return res.status(404).json({ 错误: '原房间不存在' });
+  // 换房前固化原房历史账单交租日，防后续串号
+  固化房交租日(data, 原房, data.settings.当前月份 || '');
   if (!data.房源.some(h => h.房号 === 新房号)) return res.status(400).json({ 错误: `新房号「${新房号}」不在房源清单里，请先在「设置 → 房源信息」添加` });
   let 新房 = data.rooms.find(r => r.房号 === 新房号);
   if (新房 && 租客存在(新房)) return res.status(400).json({ 错误: `新房 ${新房号} 已有租客` });
@@ -3326,6 +3383,17 @@ function 核算月份差异(data, 月份) {
       : (b.结转 || 0) - (b.实收 || 0) - (b.补缴 || 0);
     if (未清 > 0.01) 欠款房.push({ 房号: b.房号, 欠: 舍入(未清) });
   }
+  const 未抄表房 = [];
+  const 待划押金房 = [];
+  for (const b of 现算账单) {
+    if (b.状态 === '未出租' || b.状态 === '已退房') continue;
+    if (!b.可计算) 未抄表房.push({ 房号: b.房号, 租客: b.租客 || '' });
+    const 房 = data.rooms.find(r => r.房号 === b.房号);
+    const 待押 = Math.max(0, 舍入(Number(房 && 房.待补押金) || 0));
+    const 待卡 = Math.max(0, 舍入(Number(房 && 房.待补房卡押金) || 0));
+    const 可划 = 舍入((Number(b.实收) || 0) + (Number(b.补缴) || 0));
+    if (待押 + 待卡 > 0 && 可划 > 0) 待划押金房.push({ 房号: b.房号, 待补押金: 待押, 待补房卡押金: 待卡, 可划 });
+  }
   const 退房倒补 = (data.退房记录 || [])
     .filter(r => String(r.日期 || '').slice(0, 7) === 月份 && (Number(r.退入金额) || 0) < 0 && !r.倒补已结清)
     .map(r => ({ id: r.id, 房号: r.房号, 日期: r.日期, 应补: Math.abs(Number(r.退入金额) || 0) }));
@@ -3333,7 +3401,7 @@ function 核算月份差异(data, 月份) {
     月份,
     有差异: 汇总差异.length > 0 || 房间差异.length > 0 || !第一条通过,
     有参考快照: Boolean(参考快照),
-    第一条通过, 第一条异常, 平账明细, 退房倒补,
+    第一条通过, 第一条异常, 平账明细, 退房倒补, 未抄表房, 待划押金房,
     第二条通过,
     第三条通过,
     欠款房,
@@ -3366,28 +3434,87 @@ app.post('/api/settle', (req, res) => {
     }
     if (核.汇总差异.length > 0) 强制差异 = 核.汇总差异;
   }
-  // 切月（固化为当前月）前检测：有欠款未滚存就阻止，避免欠款被锁死进快照、无法跨月结转。
-  // 重新锁定历史月（月份 ≠ 当前月）不在此列——那是修旧账，不是切月。
+  // 切月（固化为当前月）前检测：欠款未滚存、未抄表在租房、第 1 条逐房核算双保险拦截
   if (月份 === data.settings.当前月份) {
-    const 欠款房 = [];
-    for (const 房 of data.rooms) {
-      const 账单 = 生成账单(data, 房, 月份);
-      if (账单.状态 === '已核收') continue; // 已核收/平账 = 已了结，不算欠
-      const 未清 = 账单.可计算
-        ? (账单.应付租金 || 0) - (账单.本月可用 != null ? 账单.本月可用 : ((账单.已收 != null ? 账单.已收 : ((账单.实收 || 0) + (账单.补缴 || 0))) - (账单.冲结转 || 0))) + (账单.结转未付 || 0) - (账单.转下月 || 0)
-        : (账单.结转 || 0) - (账单.实收 || 0) - (账单.补缴 || 0);
-      if (未清 > 0) 欠款房.push({ 房号: 房.房号, 欠: 舍入(未清) });
+    const 核当月 = 核算月份差异(data, 月份);
+    if (核当月.欠款房.length) return res.status(400).json({ 错误: '还有房间欠款未处理，请先欠费滚存再切月', 欠款房: 核当月.欠款房 });
+    if (!核当月.第一条通过 && !req.body.强制覆盖) {
+      return res.status(409).json({ 错误: `本月存在 ${核当月.第一条异常.length} 间房实收与应付不符，请先修正后再切月`, 第一条异常: 核当月.第一条异常 });
     }
-    if (欠款房.length) return res.status(400).json({ 错误: '还有房间欠款未处理，请先欠费滚存再切月', 欠款房 });
+    if (核当月.未抄表房.length && !req.body.忽略未抄表 && !req.body.强制覆盖) {
+      return res.status(409).json({ 错误: `本月还有 ${核当月.未抄表房.length} 间在租房未抄表（${核当月.未抄表房.map(x => x.房号).join('、')}），请先抄表或确认忽略后再切月`, 未抄表房: 核当月.未抄表房 });
+    }
   }
   const 记录 = 固化月份(data, 月份);
   if (data.解锁前快照 && data.解锁前快照[月份]) delete data.解锁前快照[月份]; if (data.解锁前流水) delete data.解锁前流水[月份];
   const 快照 = data.月度快照.find(k => k.月份 === 月份);
   const 自检 = 切月数据自检(data, 月份, 记录, 快照);
+  if (!自检.通过 && !req.body.强制覆盖) {
+    return res.status(409).json({ 错误: `固化自检发现数据差异：${自检.差异列表.join('；')}`, 自检 });
+  }
   记操作日志(data, 当前操作人(), '锁定/固化月份', 月份, 自检.通过 ? '已生成月度快照并锁定（数据自检一致）' : `已锁定，但自检发现差异：${自检.差异列表.join('；')}`);
   if (强制差异) 记操作日志(data, 当前操作人(), '强制锁定（未确认核算差异）', 月份, 强制差异.map(x => `${x.项目} ${x.旧值}→${x.新值}`).join('，'));
   写数据(data);
   res.json({ ...记录, 自检 });
+});
+
+// 前端高级参数手动触发全量回归测试（SSE 实时流式推送详细日志，不保存日志文件）
+let 回归测试运行中 = false;
+app.get('/api/system/regression-test', (req, res) => {
+  if (回归测试运行中) return res.status(409).json({ 错误: '已有回归测试正在运行，请稍候完成' });
+  const 脚本 = path.join(__dirname, 'test', '18 项核心回归测试.js');
+  if (!fs.existsSync(脚本)) return res.status(404).json({ 错误: '未找到回归测试脚本' });
+  回归测试运行中 = true;
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+  const 推送 = (ev, payload) => {
+    try { res.write(`event: ${ev}\ndata: ${JSON.stringify(payload)}\n\n`); } catch {}
+  };
+  const startMs = Date.now();
+  推送('meta', { startedAt: new Date().toISOString() });
+  const { spawn } = require('child_process');
+  const child = spawn(process.execPath, [脚本, 'true'], {
+    cwd: __dirname,
+    env: { ...process.env, NO_LOG_FILE: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let bufOut = '', bufErr = '';
+  const 发流 = (chunk, isErr) => {
+    const s = chunk.toString('utf8');
+    if (isErr) {
+      bufErr += s;
+      const ps = bufErr.split(/\r?\n/); bufErr = ps.pop() || '';
+      for (const l of ps) 推送('log', { stream: 'err', line: l });
+    } else {
+      bufOut += s;
+      const ps = bufOut.split(/\r?\n/); bufOut = ps.pop() || '';
+      for (const l of ps) 推送('log', { stream: 'out', line: l });
+    }
+  };
+  child.stdout.on('data', c => 发流(c, false));
+  child.stderr.on('data', c => 发流(c, true));
+  child.on('close', code => {
+    if (bufOut) 推送('log', { stream: 'out', line: bufOut });
+    if (bufErr) 推送('log', { stream: 'err', line: bufErr });
+    回归测试运行中 = false;
+    推送('done', { code: code ?? 1, elapsedSec: Number(((Date.now() - startMs) / 1000).toFixed(1)) });
+    try { res.end(); } catch {}
+  });
+  child.on('error', err => {
+    回归测试运行中 = false;
+    推送('log', { stream: 'err', line: '启动测试进程失败：' + (err && err.message || err) });
+    推送('done', { code: 1, elapsedSec: Number(((Date.now() - startMs) / 1000).toFixed(1)) });
+    try { res.end(); } catch {}
+  });
+  req.on('close', () => {
+    if (!child.killed && child.exitCode === null) {
+      try { child.kill(); } catch {}
+    }
+    回归测试运行中 = false;
+  });
 });
 // 试算核算某月（纯只读，不改任何数据）
 app.post('/api/audit-month', (req, res) => {
