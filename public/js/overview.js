@@ -879,7 +879,10 @@ function 备忘录卡片(列表) {
           <h2>待办事项</h2>
           <span class="待办计数" id="备忘待办数">${待办} 项未完成</span>
         </div>
-        <button type="button" class="淡操作链" id="备忘清完钮" style="${已完 ? '' : 'display:none'}" onclick="清除已完成备忘()">清除已完成</button>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button type="button" class="淡操作链" id="备忘清完钮" style="${已完 ? '' : 'display:none'}" onclick="清除已完成备忘()">清除已完成</button>
+          <button type="button" class="备忘展板钮" onclick="打开悬浮备忘写板()" title="打开悬浮备忘写板" aria-label="打开悬浮备忘写板"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+        </div>
       </div>
       <div class="待办滚动区" id="备忘列表">${备忘录列表HTML(列表)}</div>
       <div class="待办底输">
@@ -890,9 +893,15 @@ function 备忘录卡片(列表) {
       </div>
     </div>`;
 }
-// Markdown 渲染：先转义 HTML 防 XSS，再把 MD 标记转成安全 HTML（标题/加粗/斜体/列表/代码/链接/删除线）
+// Markdown 与安全格式渲染：先转义 HTML 防 XSS，再白名单解析颜色/高亮/加粗/斜体/列表/代码/链接/删除线
 function 内联MD(文本) {
   let s = 文本;
+  // 兼容白名单颜色标签（如 <span style="color:red">...</span> 或 [红]...[/红]）
+  s = s.replace(/&lt;span\s+style=(?:&quot;|&#39;)color\s*:\s*(red|green|blue|orange|#[0-9a-fA-F]{3,6})\s*;?(?:&quot;|&#39;)&gt;([\s\S]*?)&lt;\/span&gt;/gi, '<span style="color:$1">$2</span>');
+  s = s.replace(/\[红\]([\s\S]*?)\[\/红\]/g, '<span class="备忘红字">$1</span>');
+  s = s.replace(/\[绿\]([\s\S]*?)\[\/绿\]/g, '<span class="备忘绿字">$1</span>');
+  s = s.replace(/\[蓝\]([\s\S]*?)\[\/蓝\]/g, '<span class="备忘蓝字">$1</span>');
+  s = s.replace(/==([^=]+)==/g, '<mark class="备忘高亮">$1</mark>');
   s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
@@ -901,6 +910,7 @@ function 内联MD(文本) {
   return s;
 }
 function 渲染MD(文本) {
+  if (typeof window.写板渲染MD === 'function') return window.写板渲染MD(文本);
   let 列表 = null, 代码块 = false, html = '';
   for (const 原始行 of String(文本 ?? '').split(/\r?\n/)) {
     const 行 = 转义(原始行); // 先转义，内联MD 在其上再处理
@@ -918,19 +928,29 @@ function 渲染MD(文本) {
   if (列表) html += `</${列表}>`;
   return html;
 }
-// 折叠预览：取第一行、剥掉常见 MD 标记，纯文本显示
-function 备忘预览(内容) {
-  const 首行 = String(内容 || '').split(/\r?\n/)[0].trim();
-  return 首行.replace(/^#{1,6}\s+/, '').replace(/^[-*+>]\s+/, '').replace(/[`*_~]/g, '').slice(0, 40);
+// 剥掉所有格式与颜色标记，仅用于判断纯文本长度（决定是否需要展开/收起按钮）
+function 备忘纯文本(内容) {
+  return String(内容 || '')
+    .replace(/\[(?:color|bg|size|align)=[^\]]+\]([\s\S]*?)\[\/(?:color|bg|size|align)\]/gi, '$1')
+    .replace(/<\/?span[^>]*>/gi, '')
+    .replace(/<\/?(?:u|small)>/gi, '')
+    .replace(/\[\/?(红|绿|蓝)\]/g, '')
+    .replace(/==/g, '')
+    .replace(/^#{1,6}\s+/gm, '').replace(/^[-*+>]\s+/gm, '').replace(/[`*_~]/g, '')
+    .trim();
 }
 function 备忘内容HTML(m) {
   const 内容 = m.内容 || '';
-  const 需要折叠 = 内容.includes('\n') || 内容.length > 40; // 多行/长内容才折叠，短内容整条直接显示
+  const 纯文 = 备忘纯文本(内容);
+  const 需要折叠 = 内容.includes('\n') || 纯文.length > 40; // 按纯文本长度判断，格式标签不计入长度
   const 展开 = 备忘展开.has(m.id);
   const 折叠钮 = 需要折叠 ? `<button class="备忘折叠钮" onclick="切换备忘展开(${m.id})">${展开 ? '▴ 收起' : '▾ 展开'}</button>` : '';
-  // 展开/收起只用独立按钮触发，内容区不绑点击 → 鼠标选中复制文字不会误触折叠
+  // 收起态也保留第一行的颜色/底色/加粗/字号等完整格式，仅单行省略截断
   if (展开) return `<div class="备忘内容 备忘展开">${渲染MD(内容)}</div>${折叠钮}`;
-  if (需要折叠) return `<div class="备忘内容 备忘可折叠">${转义(备忘预览(内容))}</div>${折叠钮}`;
+  if (需要折叠) {
+    const 首行 = String(内容).split(/\r?\n/).find(l => l.trim().length > 0) || '';
+    return `<div class="备忘内容 备忘可折叠">${渲染MD(首行)}</div>${折叠钮}`;
+  }
   return `<div class="备忘内容">${渲染MD(内容)}</div>`;
 }
 window.切换备忘展开 = function(id) { 备忘展开.has(id) ? 备忘展开.delete(id) : 备忘展开.add(id); 重绘备忘列表(); };

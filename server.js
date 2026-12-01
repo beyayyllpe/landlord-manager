@@ -1688,7 +1688,7 @@ function 组装档案(data, 房, 记录) {
           if (账) 月账单.push({ ...账, 月份: m });
         } else {
           const 账 = 生成账单(data, 房, m);
-          if (账 && 账.租客) 月账单.push({ ...账, 月份: m });
+          if (账 && 账.状态 !== '未出租' && 账.状态 !== '已退房' && (账.可计算 || 账.实收 > 0 || 账.补缴 > 0)) 月账单.push({ ...账, 月份: m });
         }
       } catch (e) { 记系统错误('归档逐月账单', e, 'archive'); }
     }
@@ -1879,9 +1879,22 @@ function 返回退租快照(req, res, 名) {
   const 记录 = (data.退房记录 || []).find(r => r.归档目录 === 目录名);
   if (!记录) return res.status(404).json({ 错误: '归档不存在' });
   const 文件 = 附件绝对路径(`归档/${记录.归档目录}/快照.enc`);
+  const 档案文件 = 附件绝对路径(`归档/${记录.归档目录}/档案.enc`);
   if (!文件 || !fs.existsSync(文件)) return res.status(404).json({ 错误: '快照文件丢失' });
   try {
-    const html = 附件库.解密字节(fs.readFileSync(文件), 读自动备份密钥()).toString('utf8');
+    let html;
+    if (档案文件 && fs.existsSync(档案文件)) {
+      const 档案 = JSON.parse(附件库.解密字节(fs.readFileSync(档案文件), 读自动备份密钥()).toString('utf8'));
+      // 兼容旧版归档漏掉「无姓名房间入住月」的情况：若归档缺入住月，从历史快照/记录补全展示
+      const 起月 = /^\d{4}-\d{2}-\d{2}$/.test(String(档案.入住日 || '')) ? String(档案.入住日).slice(0, 7) : '';
+      if (起月 && Array.isArray(档案.月账单) && !档案.月账单.some(b => b.月份 === 起月) && 档案.房间快照) {
+        const 补档 = 组装档案(data, 档案.房间快照, 记录);
+        if (补档.月账单 && 补档.月账单.length > 档案.月账单.length) 档案.月账单 = 补档.月账单;
+      }
+      html = 附件库.生成快照HTML(档案);
+    } else {
+      html = 附件库.解密字节(fs.readFileSync(文件), 读自动备份密钥()).toString('utf8');
+    }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:");
     res.setHeader('X-Content-Type-Options', 'nosniff');

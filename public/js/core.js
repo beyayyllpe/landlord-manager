@@ -699,3 +699,89 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   });
 }
 
+// ============ 全站 PS 风格数字输入框：禁用滚轮误改 + 按住左右滑动调参（慢划高精度、快划高步进） ============
+(function 启用数字左右滑调() {
+  if (typeof document === 'undefined') return;
+  // 禁止鼠标滚轮误改聚焦中的数字框
+  document.addEventListener('wheel', e => {
+    const el = document.activeElement;
+    if (el && el.tagName === 'INPUT' && el.type === 'number') e.preventDefault();
+  }, { passive: false });
+
+  document.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    let inp = null;
+    if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'number') {
+      // 已聚焦的输入框允许正常拖选文本（按住 Alt 仍可滑调）；未聚焦时直接按住左右滑即可调参
+      if (document.activeElement === e.target && !e.altKey) return;
+      inp = e.target;
+    } else if (e.target && e.target.closest) {
+      const lbl = e.target.closest('label');
+      if (lbl) {
+        const cand = lbl.querySelector('input[type="number"]');
+        if (cand && e.target !== cand) inp = cand;
+      }
+    }
+    if (!inp || inp.disabled || inp.readOnly) return;
+
+    const 起点X = e.clientX;
+    let 上次X = 起点X;
+    let 已进入滑调 = false;
+    let 当前值 = Number(inp.value);
+    if (!Number.isFinite(当前值)) 当前值 = 0;
+
+    const stepAttr = Number(inp.step);
+    const 允许小数 = Number.isFinite(stepAttr) && stepAttr > 0 && stepAttr < 1;
+    const minVal = inp.min !== '' && Number.isFinite(Number(inp.min)) ? Number(inp.min) : 0;
+    const maxVal = inp.max !== '' && Number.isFinite(Number(inp.max)) ? Number(inp.max) : Infinity;
+
+    const 移动 = ev => {
+      const dx = ev.clientX - 上次X;
+      上次X = ev.clientX;
+      if (!已进入滑调) {
+        if (Math.abs(ev.clientX - 起点X) < 5) return;
+        已进入滑调 = true;
+        document.body.classList.add('数字滑调中');
+        inp.classList.add('滑调中');
+        if (document.activeElement === inp) inp.blur();
+      }
+      if (dx === 0) return;
+      const 速 = Math.abs(dx);
+      // 速度感应：滑得慢高精度，滑得快自动加速（Alt 极细 0.1x，Shift 极快 10x）
+      let 基准 = 允许小数 ? 0.1 : 1;
+      let 倍率 = 1;
+      if (ev.altKey) { 倍率 = 允许小数 ? 0.1 : 0.2; }
+      else if (ev.shiftKey) { 倍率 = 10; }
+      else if (速 <= 2) { 倍率 = 允许小数 ? 0.5 : 0.5; }
+      else if (速 <= 6) { 倍率 = 1; }
+      else if (速 <= 14) { 倍率 = 3; }
+      else if (速 <= 28) { 倍率 = 8; }
+      else { 倍率 = 20; }
+
+      当前值 = Math.min(maxVal, Math.max(minVal, 当前值 + dx * 基准 * 倍率));
+      const 显示值 = 允许小数
+        ? Math.round(当前值 * 100) / 100
+        : Math.round(当前值);
+      inp.value = String(显示值);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    const 松开 = () => {
+      window.removeEventListener('mousemove', 移动);
+      window.removeEventListener('mouseup', 松开);
+      if (已进入滑调) {
+        document.body.classList.remove('数字滑调中');
+        inp.classList.remove('滑调中');
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        // 阻止松手瞬间误触发 label 点击聚焦
+        const 拦点 = ce => { ce.preventDefault(); ce.stopPropagation(); };
+        window.addEventListener('click', 拦点, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', 拦点, { capture: true }), 80);
+      }
+    };
+
+    window.addEventListener('mousemove', 移动);
+    window.addEventListener('mouseup', 松开);
+  });
+})();
+
