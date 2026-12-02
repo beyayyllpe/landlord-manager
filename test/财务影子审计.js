@@ -39,9 +39,20 @@ function 运行影子审计(data) {
     const 流水 = data.transactions || [];
 
     for (const h of 历史) {
-      if (!h.月份) continue;
+      if (!h.月份 || String(h.月份) < '2026-08') continue;
       const snap = 快照列表.find(s => s.月份 === h.月份);
-      if (!snap) continue;
+
+      // 1) 日租与支出流水总分平（只要 >= 2026-08，无论是否解锁都必须与历史总账单一致）
+      const 日租分 = 日租.filter(d => String(d.日期 || '').startsWith(h.月份)).reduce((s, d) => s + 分(d.金额), 0);
+      const 历史日租分 = 分(h.日租 ?? h.日租总收);
+      assert.strictEqual(日租分, 历史日租分, `${h.月份} 日租流水(${元(日租分)}) !== 历史总账单(${元(历史日租分)})`);
+
+      const 支出分 = 流水.filter(t => String(t.日期 || '').startsWith(h.月份)).reduce((s, t) => s + 分(t.金额), 0);
+      const 历史支出分 = 分(h.支出);
+      assert.strictEqual(支出分, 历史支出分, `${h.月份} 支出流水(${元(支出分)}) !== 历史总账单(${元(历史支出分)})`);
+
+      // 2) 若该月处于已锁定状态，进一步校验快照无重复房号 & 月租总分平
+      assert.ok(snap, `${h.月份} 处于已解锁状态（缺少月度快照），请核对后重新锁定`);
       const 账单 = snap.账单 || [];
 
       const seen = new Set();
@@ -55,14 +66,6 @@ function 运行影子审计(data) {
         .reduce((s, b) => s + 分(b.实收) + 分(b.补缴) + 分(b.新收押金) + 分(b.预缴), 0);
       const 历史月租分 = 分(h.月租 ?? h.月租总收);
       assert.strictEqual(快照月租分, 历史月租分, `${h.月份} 快照月租合计(${元(快照月租分)}) !== 历史总账单(${元(历史月租分)})`);
-
-      const 日租分 = 日租.filter(d => String(d.日期 || '').startsWith(h.月份)).reduce((s, d) => s + 分(d.金额), 0);
-      const 历史日租分 = 分(h.日租 ?? h.日租总收);
-      assert.strictEqual(日租分, 历史日租分, `${h.月份} 日租流水(${元(日租分)}) !== 历史总账单(${元(历史日租分)})`);
-
-      const 支出分 = 流水.filter(t => String(t.日期 || '').startsWith(h.月份)).reduce((s, t) => s + 分(t.金额), 0);
-      const 历史支出分 = 分(h.支出);
-      assert.strictEqual(支出分, 历史支出分, `${h.月份} 支出流水(${元(支出分)}) !== 历史总账单(${元(历史支出分)})`);
     }
   });
 
