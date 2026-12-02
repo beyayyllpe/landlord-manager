@@ -8,6 +8,7 @@ const suites = [
   { name: '核心财务与全功能回归', file: path.join(testDir, 'finance.test.js') },
   { name: '附件与退房归档端到端', file: path.join(testDir, 'attachments.test.js') },
   { name: '附件与快照单元测试', file: path.join(testDir, '附件与归档.test.js') },
+  { name: '真实账本独立影子审计', file: path.join(testDir, '财务影子审计.js') },
 ];
 
 // 命令行参数控制：传入 true/1 输出详细日志，否则默认单行简洁进度；环境变量 NO_LOG_FILE=1 时不落盘日志（供前端终端调用）
