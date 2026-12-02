@@ -7,3 +7,8 @@ data/
 # 系统/编辑器杂项文件
 .DS_Store
 *.log
+
+# 本地临时预览与截图目录
+.playwright-cli/
+.preview/
+.shots/
