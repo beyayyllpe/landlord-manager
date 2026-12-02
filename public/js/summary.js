@@ -396,9 +396,11 @@ window.删除账单 = async function(房号, 月份) {
 // 月租表（独立导航页「月租」可编辑；「汇总」页引用为只读）
 function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
   const 在租账单 = 账单.filter(b => b.状态 !== '未出租');
-  const 应收 = 在租账单.reduce((s, b) => s + (b.应付租金 || 0), 0);
-  const 实收 = 在租账单.reduce((s, b) => s + (b.实收 || 0) + (b.补缴 || 0) + (b.新收押金 || 0) + (b.预缴 || 0), 0);
-  const 未收 = Math.max(0, 应收 - 实收);
+  const 应收分 = 在租账单.reduce((s, b) => s + Math.round((Number(b.应付租金) || 0) * 100), 0);
+  const 实收分 = 在租账单.reduce((s, b) => s + Math.round(((Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0)) * 100), 0);
+  const 应收 = 应收分 / 100;
+  const 实收 = 实收分 / 100;
+  const 未收 = Math.max(0, 应收分 - 实收分) / 100;
   const 进度 = 应收 > 0 ? Math.min(100, Math.round((实收 / 应收) * 100)) : 0;
   const 显示账单 = 账单状态筛选 === '全部' ? 账单 : 账单.filter(b => b.状态 === 账单状态筛选);
   const 有押金 = 显示账单.some(b => (b.新收押金 || 0) > 0);

@@ -784,13 +784,18 @@ window.追缴 = async function(房号, 来自详情 = false) {
 window.确认追缴 = async function(房号) {
   const 金额 = Number(document.getElementById('追缴金额')?.value);
   if (!(金额 > 0)) { 提示('请输入大于 0 的追缴金额'); return; }
+  if (window._追缴提交中) return;
   const 日期 = document.getElementById('追缴日期')?.value || 今天();
   if (!(await 询问确认('确认追缴？', `${转义(房号)}　追缴 ¥${数字(金额)}（${日期}）`))) return;
   const 月份 = 全局.settings.当前月份;
-  const r = await api('/api/bills/arrears', { method: 'POST', body: { 房号, 月份, 金额, 日期 } });
-  if (r.错误) { 提示(r.错误); return; }
-  提示('已追缴'); 关闭模态(); await 渲染();
-  await 检查并询问补押金(房号, 金额, 月份);
+  const requestId = `arr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  window._追缴提交中 = true;
+  try {
+    const r = await api('/api/bills/arrears', { method: 'POST', body: { 房号, 月份, 金额, 日期, requestId } });
+    if (r.错误) { 提示(r.错误); return; }
+    提示('已追缴'); 关闭模态(); await 渲染();
+    await 检查并询问补押金(房号, 金额, 月份);
+  } finally { window._追缴提交中 = false; }
 };
 // 缴费后检测待补押金/房卡押金：若押金未交齐，询问是否从本次收款划入「新收押金」列
 window.检查并询问补押金 = async function(房号, 本次收款, 月份) {

@@ -1073,6 +1073,41 @@ async function main() {
       assert.strictEqual(sum06.月租已收, listTotal, '算月已收与月度账单列表实收合计必须 100% 恒等');
     });
 
+    await test('31. 追缴 requestId 幂等防重：同笔请求重复提交不翻倍记账', async () => {
+      await req('POST', '/api/houses', { 房号: '885', 房型: '月租' });
+      await req('POST', '/api/rooms', {
+        房号: '885', 租客姓名: '幂等测试', 月租金: 1000, 管理费: 20, 押金: 1000,
+        水表底度: 10, 电表底度: 10, 入住日: '2027-07-05',
+      });
+      const reqId = 'test-arrears-req-001';
+      const a1 = await req('POST', '/api/bills/arrears', { 房号: '885', 月份: '2027-07', 金额: 300, 日期: '2027-07-10', requestId: reqId });
+      assert.strictEqual(a1.status, 200);
+      assert.strictEqual(a1.json.补缴, 300);
+      const a2 = await req('POST', '/api/bills/arrears', { 房号: '885', 月份: '2027-07', 金额: 300, 日期: '2027-07-10', requestId: reqId });
+      assert.strictEqual(a2.status, 200);
+      assert.strictEqual(a2.json.补缴, 300, '相同 requestId 重复提交应幂等跳过，不能变成 600');
+      assert.strictEqual(a2.json.幂等跳过, true);
+    });
+
+    await test('32. 安全加固：GET 回归接口已禁用、跨站 Origin 拦截、解锁密钥限流', async () => {
+      const getReg = await req('GET', '/api/system/regression-test');
+      assert.notStrictEqual(getReg.status, 200, 'GET /api/system/regression-test 应已禁用');
+      // 跨站 Origin 应被 403 拦截
+      const badOrigin = await fetch(`${BASE}/api/settings`, {
+        method: 'POST',
+        headers: { Cookie: cookie, 'Content-Type': 'application/json', Origin: 'https://evil.example.com' },
+        body: JSON.stringify({ 水价: 5 }),
+      });
+      assert.strictEqual(badOrigin.status, 403, '跨站 Origin 应返回 403');
+      // 连续 5 次错误解锁备份密钥后触发 429 限流
+      for (let i = 0; i < 5; i++) {
+        const u = await req('POST', '/api/backup/unlock', { 密钥: 'wrong-key-12345678' });
+        assert.strictEqual(u.status, 400);
+      }
+      const u6 = await req('POST', '/api/backup/unlock', { 密钥: 'wrong-key-12345678' });
+      assert.strictEqual(u6.status, 429, '连续 5 次输错备份密钥应触发 429 限流');
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();

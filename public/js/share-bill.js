@@ -223,8 +223,8 @@ function renderRooms(){
       <div class="room-d"><div class="grid2">
         <div><span>房租</span><b>¥\${fmt(b.房租)}</b></div>
         <div><span>管理费</span><b>¥\${fmt(b.管理费)}</b></div>
-        <div><span>水费\${b.用水量!==''?' ('+b.用水量+'方)':''}</span><b>¥\${fmt(b.水费)}</b></div>
-        <div><span>电费\${b.用电量!==''?' ('+b.用电量+'度)':''}</span><b>¥\${fmt(b.电费)}</b></div>
+        <div><span>水费\${b.用水量!==''?' ('+esc(b.用水量)+'方)':''}</span><b>¥\${fmt(b.水费)}</b></div>
+        <div><span>电费\${b.用电量!==''?' ('+esc(b.用电量)+'度)':''}</span><b>¥\${fmt(b.电费)}</b></div>
         \${b.房间损耗? \`<div><span>其它损耗</span><b>¥\${fmt(b.房间损耗)}</b></div>\` : ''}
         \${b.结转? \`<div><span>上月结转</span><b>¥\${fmt(b.结转)}</b></div>\` : ''}
         \${b.新收押金? \`<div><span>新收押金</span><b>¥\${fmt(b.新收押金)}</b></div>\` : ''}

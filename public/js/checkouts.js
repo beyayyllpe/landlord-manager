@@ -52,7 +52,7 @@ window.打开退租快照 = function(id) {
 function 归档条HTML(r) {
   const 附件 = r.附件 || [];
   const 附件html = 附件.length
-    ? 附件.map(a => `<span class="归档附件项"><a href="javascript:void(0)" onclick="查看附件('${a.pid}','${转义(a.名称 || '')}')">${转义(a.类型)}：${转义(a.名称)}</a> <button type="button" class="文字链" onclick="下载附件('${a.pid}','${转义(a.名称 || '')}')">下载</button></span>`).join('　')
+    ? 附件.map(a => `<span class="归档附件项"><a href="javascript:void(0)" data-pid="${转义(a.pid)}" data-name="${转义(a.名称 || '')}" onclick="查看附件(this.dataset.pid,this.dataset.name)">${转义(a.类型)}：${转义(a.名称)}</a> <button type="button" class="文字链" data-pid="${转义(a.pid)}" data-name="${转义(a.名称 || '')}" onclick="下载附件(this.dataset.pid,this.dataset.name)">下载</button></span>`).join('　')
     : '<span style="color:var(--次文字)">无附件</span>';
   const 可清归档 = r.归档状态 === '已归档' || r.归档状态 === '待归档' || !!r.归档目录 || 附件.length > 0;
   const 删档钮 = 可清归档
@@ -143,11 +143,20 @@ window.打开退房详情 = function(id) {
     </div>`);
 };
 window.撤销退房 = async function(id) {
+  if (window._退房操作中) return;
   const r = (window.退房数据 || []).find(x => x.id === id);
   if (!await 询问确认('撤销退房', `确定撤销「${转义(r?.房号 || '')}」的退房？房间将恢复为在租状态，退还流水一并删除。`)) return;
-  const 结果 = await api(`/api/checkouts/undo/${id}`, { method: 'POST' });
-  if (结果.错误) { 提示(结果.错误); return; }
-  提示(`已撤销 ${结果.房号} 的退房`); 关闭模态(); 渲染();
+  window._退房操作中 = true;
+  try {
+    const 结果 = await api(`/api/checkouts/undo/${id}`, { method: 'POST' });
+    if (结果 && 结果.错误) { 提示(结果.错误); return; }
+    提示(`已撤销 ${结果.房号} 的退房`); 关闭模态(); 渲染();
+  } finally { window._退房操作中 = false; }
 };
-window.删除退房 = async function(id) { if (!await 询问确认('删除退房记录', '确定删除这条退房记录？')) return; await api(`/api/checkouts/${id}`, { method: 'DELETE' }); 提示('已删除'); 渲染(); };
+window.删除退房 = async function(id) {
+  if (!await 询问确认('删除退房记录', '确定删除这条退房记录？')) return;
+  const r = await api(`/api/checkouts/${id}`, { method: 'DELETE' });
+  if (r && r.错误) { 提示(r.错误); return; }
+  提示('已删除'); 关闭模态(); 渲染();
+};
 

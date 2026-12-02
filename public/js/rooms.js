@@ -117,17 +117,14 @@ function 附件卡片HTML(a, 删除调用 = '', 显示下载 = false) {
     ? `<button type="button" class="附件删钮" title="删除附件" onclick="event.stopPropagation();${删除调用}">×</button>`
     : '';
   const 下钮 = 显示下载
-    ? `<button type="button" class="附件下钮" title="下载文件" onclick="event.stopPropagation();下载附件('${a.pid}','${转义(a.名称 || '')}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>`
+    ? `<button type="button" class="附件下钮" title="下载文件" data-pid="${转义(a.pid)}" data-name="${转义(a.名称 || '')}" onclick="event.stopPropagation();下载附件(this.dataset.pid,this.dataset.name)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>`
     : '';
   const 已解锁 = !(全局 && 全局.settings && !全局.settings.自动备份已启用);
   const 缩略地址 = !是PDF文件(a.名称) ? (a._预览 || (已解锁 ? `/api/attachments/${a.pid}` : '')) : '';
   const 预览内容 = 缩略地址
     ? `<img class="附件缩略图" src="${缩略地址}" loading="lazy" alt="${转义(a.名称)}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display=''"><span style="display:none">${附件图标SVG(a.名称)}</span>`
     : 附件图标SVG(a.名称);
-  const 点击调用 = a._预览
-    ? `查看附件('${a.pid}','${转义(a.名称 || '')}','${a._预览}')`
-    : `查看附件('${a.pid}','${转义(a.名称 || '')}')`;
-  return `<div class="附件卡" onclick="${点击调用}" title="点击预览 ${转义(a.名称)}">
+  return `<div class="附件卡" data-pid="${转义(a.pid)}" data-name="${转义(a.名称 || '')}" data-preview="${转义(a._预览 || '')}" onclick="查看附件(this.dataset.pid,this.dataset.name,this.dataset.preview||undefined)" title="点击预览 ${转义(a.名称)}">
     <div class="附件卡预">${预览内容}</div>
     <div class="附件卡底">
       <div class="附件卡顶行">

@@ -2958,38 +2958,57 @@ window.打开回归测试终端 = function() {
     终端.scrollTop = 终端.scrollHeight;
   };
   打行('info', '> 正在拉起全量回归测试（详细模式，不写磁盘日志）...');
-  const es = new EventSource('/api/system/regression-test');
-  window._回归测试SSE = es;
-  es.addEventListener('log', e => {
-    try {
-      const { stream, line } = JSON.parse(e.data);
-      if (!line && line !== '') return;
-      let cls = stream === 'err' ? 'err' : 'info';
-      if (/\[PASS\]|\[OK\]|全部通过|通过/.test(line)) cls = 'ok';
-      else if (/\[FAIL\]|Error:|AssertionError|失败/.test(line)) cls = 'err';
-      else if (/^===|^---/.test(line.trim())) cls = 'warn';
-      打行(cls, line);
-    } catch {}
-  });
-  es.addEventListener('done', e => {
-    try { es.close(); } catch {}
-    window._回归测试SSE = null;
-    let info = { code: 1, elapsedSec: 0 };
-    try { info = JSON.parse(e.data); } catch {}
-    const 成功 = info.code === 0;
-    打行(成功 ? 'ok' : 'err', 成功 ? `★ 全部回归测试通过！总耗时 ${info.elapsedSec}s` : `✕ 回归测试未通过（exit=${info.code}，耗时 ${info.elapsedSec}s）`);
-    if (状态) 状态.textContent = 成功 ? `全部通过 · ${info.elapsedSec}s` : `发现异常 · ${info.elapsedSec}s`;
-    if (底栏) 底栏.innerHTML = `<span style="font-size:12.5px;color:${成功 ? 'var(--绿)' : 'var(--红)'};font-weight:600;margin-right:auto">${成功 ? `✓ 全部通过（${info.elapsedSec}s）` : `✕ 测试失败（exit=${info.code}）`}</span>
-      <button type="button" class="btn 次" onclick="打开回归测试终端()">重新测试</button>
-      <button type="button" class="btn" onclick="关闭回归测试终端()">关闭</button>`;
-  });
-  es.onerror = () => {
+  const ac = new AbortController();
+  window._回归测试SSE = { close: () => ac.abort() };
+  const 处理SSE事件 = (ev, dataStr) => {
+    if (ev === 'log') {
+      try {
+        const { stream, line } = JSON.parse(dataStr);
+        if (!line && line !== '') return;
+        let cls = stream === 'err' ? 'err' : 'info';
+        if (/\[PASS\]|\[OK\]|全部通过|通过/.test(line)) cls = 'ok';
+        else if (/\[FAIL\]|Error:|AssertionError|失败/.test(line)) cls = 'err';
+        else if (/^===|^---/.test(line.trim())) cls = 'warn';
+        打行(cls, line);
+      } catch {}
+    } else if (ev === 'done') {
+      window._回归测试SSE = null;
+      let info = { code: 1, elapsedSec: 0 };
+      try { info = JSON.parse(dataStr); } catch {}
+      const 成功 = info.code === 0;
+      打行(成功 ? 'ok' : 'err', 成功 ? `★ 全部回归测试通过！总耗时 ${info.elapsedSec}s` : `✕ 回归测试未通过（exit=${info.code}，耗时 ${info.elapsedSec}s）`);
+      if (状态) 状态.textContent = 成功 ? `全部通过 · ${info.elapsedSec}s` : `发现异常 · ${info.elapsedSec}s`;
+      if (底栏) 底栏.innerHTML = `<span style="font-size:12.5px;color:${成功 ? 'var(--绿)' : 'var(--红)'};font-weight:600;margin-right:auto">${成功 ? `✓ 全部通过（${info.elapsedSec}s）` : `✕ 测试失败（exit=${info.code}）`}</span>
+        <button type="button" class="btn 次" onclick="打开回归测试终端()">重新测试</button>
+        <button type="button" class="btn" onclick="关闭回归测试终端()">关闭</button>`;
+    }
+  };
+  fetch('/api/system/regression-test', { method: 'POST', signal: ac.signal }).then(async resp => {
+    if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const blocks = buf.split(/\r?\n\r?\n/);
+      buf = blocks.pop() || '';
+      for (const blk of blocks) {
+        let ev = 'message', data = '';
+        for (const l of blk.split(/\r?\n/)) {
+          if (l.startsWith('event:')) ev = l.slice(6).trim();
+          else if (l.startsWith('data:')) data += (data ? '\n' : '') + l.slice(5).trim();
+        }
+        if (data) 处理SSE事件(ev, data);
+      }
+    }
+  }).catch(() => {
     if (!window._回归测试SSE) return;
-    try { es.close(); } catch {}
     window._回归测试SSE = null;
     打行('err', '✕ 连接中断或测试服务不可用（请确认登录状态或稍后重试）');
     if (状态) 状态.textContent = '连接已中断';
-  };
+  });
 };
 window.关闭回归测试终端 = function() {
   if (window._回归测试SSE) { try { window._回归测试SSE.close(); } catch {} window._回归测试SSE = null; }

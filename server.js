@@ -251,12 +251,17 @@ function 解析Cookie(req, 名) {
 function 是HTTPS请求(req) {
   return Boolean(req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https');
 }
+function 是可信反代(ip) {
+  return !ip || ip === '127.0.0.1' || ip === '::1' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+}
 function 取客户端IP(req) {
+  const 直连 = String((req.socket && req.socket.remoteAddress) || '').trim().replace(/^::ffff:/, '');
+  if (!是可信反代(直连)) return 直连;
   const 候选 = [
     req.headers['cf-connecting-ip'],
     req.headers['x-real-ip'],
     String(req.headers['x-forwarded-for'] || '').split(',')[0],
-    req.socket && req.socket.remoteAddress
+    直连
   ];
   for (const v of 候选) {
     const s = String(v || '').trim().replace(/^::ffff:/, '');
@@ -290,6 +295,14 @@ app.use((req, res, next) => {
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     const 来源 = req.headers['sec-fetch-site'];
     if (来源 && 来源 !== 'same-origin' && 来源 !== 'none') return res.status(403).json({ 错误: '跨站请求被拒绝' });
+    const origin = req.headers['origin'];
+    if (!来源 && origin) {
+      try {
+        if (new URL(origin).host !== String(req.headers['host'] || '')) {
+          return res.status(403).json({ 错误: '跨站 Origin 被拒绝' });
+        }
+      } catch (e) { return res.status(403).json({ 错误: '跨站 Origin 无效' }); }
+    }
   }
   next();
 });
@@ -348,11 +361,20 @@ function 记登录失败(键) {
   r.次数 += 1;
   if (r.次数 >= 登录失败上限) { r.锁到 = now + 登录冷却; r.次数 = 0; r.首次 = now; }
 }
+const 账号失败上限 = 10;
+function 记账号失败(键) {
+  const now = Date.now();
+  let r = 登录失败表.get(键);
+  if (!r || now - r.首次 > 登录失败窗口) { r = { 首次: now, 次数: 0, 锁到: 0 }; 登录失败表.set(键, r); 清理限流表(登录失败表); }
+  r.次数 += 1;
+  if (r.次数 >= 账号失败上限) { r.锁到 = now + 登录冷却; r.次数 = 0; r.首次 = now; }
+}
 app.post('/api/login', async (req, res) => {
   const ip = 取客户端IP(req);
   const 来源键 = 登录来源键(req, ip);
   const 尝试用户 = String((req.body && req.body.用户名) || '').trim();
-  const 锁剩余 = 查登录锁(来源键);
+  const 账号键 = `acct:${尝试用户 || '*'}`;
+  const 锁剩余 = Math.max(查登录锁(来源键), 查登录锁(账号键));
   if (锁剩余 > 0) {
     记系统错误('login', `登录被限流：连续输错过多 (IP:${ip}, 尝试用户:${尝试用户 || '—'})`, 'POST /api/login');
     return res.status(429).json({ 错误: `输错次数过多，请 ${Math.ceil(锁剩余 / 60000)} 分钟后再试` });
@@ -390,10 +412,12 @@ app.post('/api/login', async (req, res) => {
   const 凭据 = 读凭据();
   if (校验凭据(String(用户名 || '').trim(), String(密码 || ''))) {
     登录失败表.delete(来源键);
+    登录失败表.delete(账号键);
     写登录Cookie(res, req, 签发会话Token(凭据));
     return res.json({ ok: true, 用户名: 凭据.用户名 });
   }
   记登录失败(来源键);
+  记账号失败(账号键);
   记系统错误('login', `用户名或密码错误 (IP:${ip}, 尝试用户:${尝试用户 || '—'})`, 'POST /api/login');
   await new Promise(r => setTimeout(r, 2000));
   return res.status(401).json({ 错误: '用户名或密码错误' });
@@ -791,7 +815,17 @@ function 读数据() {
   if (数据损坏提示) throw new Error(数据损坏提示);
   let st = null;
   try {
-    if (!fs.existsSync(数据文件)) { const 初始 = 空数据(); fs.mkdirSync(数据目录, { recursive: true }); fs.writeFileSync(数据文件, JSON.stringify(初始, null, 2), 'utf8'); return 初始; }
+    if (!fs.existsSync(数据文件)) {
+      if (fs.existsSync(数据目录)) {
+        const 损坏件 = fs.readdirSync(数据目录).filter(f => /^数据\.json\.损坏-/.test(f)).sort();
+        if (损坏件.length) {
+          const 最新 = 损坏件[损坏件.length - 1];
+          数据损坏提示 = `检测到已隔离的损坏数据文件「${最新}」，为避免重启后用空数据覆盖，已暂停所有读写。请在「设置 → 关于 → 导入数据备份」导入最近一份备份。`;
+          throw new Error(数据损坏提示);
+        }
+      }
+      const 初始 = 空数据(); fs.mkdirSync(数据目录, { recursive: true }); fs.writeFileSync(数据文件, JSON.stringify(初始, null, 2), 'utf8'); return 初始;
+    }
     st = fs.statSync(数据文件);
     if (数据缓存.文本 && 数据缓存.mtime === st.mtimeMs && 数据缓存.size === st.size && Date.now() - 数据缓存.时间 < 60000) {
       return JSON.parse(数据缓存.文本);
@@ -846,7 +880,7 @@ function 每日自动备份(当前数据, 保留天数 = 7) {
           fs.writeFileSync(tmp, JSON.stringify(加密备份(obj, 密钥), null, 2), 'utf8');
           fs.renameSync(tmp, fp);
         }
-      } catch (e) {}
+      } catch (e) { 记系统错误('backup-migrate', e, f); }
     }
     // 若今日已有备份文件（YYYY-MM-DD_*.json 或 YYYY-MM-DD.json），不再重复写入
     const 已有今日 = fs.readdirSync(每日备份目录).some(f => f.startsWith(今日) && /\.json$/.test(f));
@@ -857,7 +891,7 @@ function 每日自动备份(当前数据, 保留天数 = 7) {
       数据 = JSON.parse(fs.readFileSync(数据文件, 'utf8'));
     }
     let 登录凭据 = null;
-    try { if (fs.existsSync(凭据文件)) 登录凭据 = JSON.parse(fs.readFileSync(凭据文件, 'utf8')); } catch (e) {}
+    if (fs.existsSync(凭据文件)) 登录凭据 = JSON.parse(fs.readFileSync(凭据文件, 'utf8'));
     const 客人档案 = 读客人档案();
     const 时分 = `${补零(b.getUTCHours())}${补零(b.getUTCMinutes())}`;
     const 目标 = path.join(每日备份目录, `${今日}_${时分}.json`);
@@ -878,12 +912,14 @@ function 每日自动备份(当前数据, 保留天数 = 7) {
     }
     return true;
   } catch (e) {
+    记系统错误('backup', e, '每日自动备份');
     console.error('每日自动备份失败（不影响主流程）：', e.message);
     return false;
   }
 }
 
 function 写数据(data) {
+  if (数据损坏提示) throw new Error(数据损坏提示);
   const 临时 = 数据文件 + '.tmp';
   const 文本 = JSON.stringify(data, null, 2);
   fs.writeFileSync(临时, 文本, 'utf8');
@@ -1514,6 +1550,7 @@ app.post('/api/rooms', (req, res) => {
     移动附件(m, '附件/在租');
   }
   data.rooms.push(房);
+  if (Array.isArray(data.settings.空置脏房)) data.settings.空置脏房 = data.settings.空置脏房.filter(x => x !== 房号);
   记客人(房.租客姓名, 房.身份证, 房.电话, '', 档案id);   // 月租不带备注（按用户要求）
   // 自动生成初始抄表记录：日期=入住日，读数=水电底度
   if (房.入住日 && ((房.水表底度 !== '' && 房.水表底度 != null) || (房.电表底度 !== '' && 房.电表底度 != null))) {
@@ -2382,22 +2419,40 @@ app.post('/api/bills/collect', (req, res) => {
   记操作日志(data, 当前操作人(), '修改账单', `${房号} (${月份})`, `实收:${记录.实收}${记录.平账 ? ' 平账' : ''}${记录.强制 ? ' 强制已核收' : ''}${记录.房间损耗 ? ` 损耗:${记录.房间损耗}` : ''}`);
   写数据(data); res.json(记录);
 });
-// 追缴：手动输入金额，累加到本月账单「补缴」字段（不改变状态、不碰历史月）
+// 追缴：手动输入金额，累加到本月账单「补缴」字段（不改变状态、不碰历史月）；支持 requestId 幂等防重
+const 已处理追缴 = new Map();
 app.post('/api/bills/arrears', (req, res) => {
   const data = 读数据();
-  const { 房号, 月份, 金额 } = req.body;
+  const { 房号, 月份, 金额, requestId } = req.body;
   if (月份已锁定(data, 月份)) return res.status(400).json({ 错误: `该月（${String(月份).slice(0, 7)}）已锁定，如需修改请先在设置里解锁` });
   const 补缴金额 = Number(金额) || 0;
   if (补缴金额 <= 0) return res.status(400).json({ 错误: '追缴金额需大于 0' });
+  const reqId = requestId ? String(requestId).trim().slice(0, 80) : '';
+  if (reqId && 已处理追缴.has(reqId)) {
+    const 已有 = data.bills.find(b => b.房号 === 房号 && b.月份 === 月份);
+    return res.json({ 房号, 月份, 补缴: (已有 && 已有.补缴) || 0, 幂等跳过: true });
+  }
   let 本月 = data.bills.find(b => b.房号 === 房号 && b.月份 === 月份);
   if (!本月) { 本月 = { id: 新id(data.bills), 房号, 月份, 房间损耗: 0, 损耗说明: '', 实收: 0, 强制: false, 平账: false, 收款日期: '', 补缴: 0 }; data.bills.push(本月); }
+  if (reqId && Array.isArray(本月.补缴明细) && 本月.补缴明细.some(x => x && x.reqId === reqId)) {
+    return res.json({ 房号, 月份, 补缴: 本月.补缴 || 0, 幂等跳过: true });
+  }
   if (!('补缴' in 本月)) 本月.补缴 = 0;
   本月.补缴 = 舍入((本月.补缴 || 0) + 补缴金额);
   // 记录每笔追缴的日期（用来区分「抄表前补的」与「抄表后补的」）
-  本月.补缴明细 = [...(Array.isArray(本月.补缴明细) ? 本月.补缴明细 : []), { 日期: (/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.日期 || '')) ? String(req.body.日期) : new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)), 金额: 补缴金额 }];
+  const 明细 = { 日期: (/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.日期 || '')) ? String(req.body.日期) : new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)), 金额: 补缴金额 };
+  if (reqId) 明细.reqId = reqId;
+  本月.补缴明细 = [...(Array.isArray(本月.补缴明细) ? 本月.补缴明细 : []), 明细];
   记财务(本月, '追缴', 补缴金额, req.body.日期);
   记操作日志(data, 当前操作人(), '账单追缴', `${房号} (${月份})`, `追缴 ¥${补缴金额}，累计补缴 ¥${本月.补缴}`);
   写数据(data);
+  if (reqId) {
+    已处理追缴.set(reqId, Date.now());
+    if (已处理追缴.size > 500) {
+      const firstKey = 已处理追缴.keys().next().value;
+      if (firstKey !== undefined) 已处理追缴.delete(firstKey);
+    }
+  }
   res.json({ 房号, 月份, 补缴: 本月.补缴 });
 });
 // 欠费滚存：把本月拖欠金额转到下月账单，本月状态立即变「欠费」（欠费金额=滚存金额），下月计入应付
@@ -2926,14 +2981,20 @@ app.get('/api/transactions', (req, res) => {
 app.post('/api/transactions', (req, res) => {
   const data = 读数据();
   if (月份已锁定(data, req.body.日期)) return res.status(400).json({ 错误: '该日期所在月已锁定，如需修改请先在设置里解锁' });
-  const 记录 = { id: 新id(data.transactions), ...req.body };
-  data.transactions.push(记录); 写数据(data); res.json(记录);
+  const 金额 = Number(req.body.金额) || 0;
+  const 记录 = { id: 新id(data.transactions), 日期: String(req.body.日期 || ''), 事项: String(req.body.事项 || ''), 金额 };
+  if (req.body.备注 !== undefined) 记录.备注 = String(req.body.备注 || '');
+  data.transactions.push(记录);
+  记操作日志(data, 当前操作人(), '新增支出', `${记录.事项 || '支出'} (${记录.日期})`, `金额 ¥${记录.金额}`);
+  写数据(data); res.json(记录);
 });
 app.delete('/api/transactions/:id', (req, res) => {
   const data = 读数据();
   const 记录 = data.transactions.find(t => t.id == req.params.id);
   if (记录 && 月份已锁定(data, 记录.日期)) return res.status(400).json({ 错误: '该支出所在月已锁定，如需修改请先在设置里解锁' });
-  data.transactions = data.transactions.filter(t => t.id != req.params.id); 写数据(data); res.json({ ok: true });
+  data.transactions = data.transactions.filter(t => t.id != req.params.id);
+  if (记录) 记操作日志(data, 当前操作人(), '删除支出', `${记录.事项 || '支出'} (${记录.日期})`, `金额 ¥${记录.金额}`);
+  写数据(data); res.json({ ok: true });
 });
 
 // 仅供核算弹窗修正异常使用（前端须带 核算修正: true）：只改金额 / 读数，不增不删；所在月已锁定则拒绝。正常记账仍用 POST / DELETE
@@ -2943,7 +3004,9 @@ app.put('/api/daily/:id', (req, res) => {
   const 记录 = data.daily.find(d => d.id == req.params.id);
   if (!记录) return res.status(404).json({ 错误: '找不到该日租记录' });
   if (月份已锁定(data, 记录.日期)) return res.status(400).json({ 错误: '该日租账单所在月已锁定，如需修改请先在设置里解锁' });
+  const 旧额 = Number(记录.金额) || 0;
   if (req.body.金额 !== undefined) 记录.金额 = Number(req.body.金额) || 0;
+  记操作日志(data, 当前操作人(), '核算修正日租', `${记录.房号 || '—'} (${记录.日期})`, `¥${旧额} → ¥${记录.金额}`);
   写数据(data); res.json(记录);
 });
 app.put('/api/transactions/:id', (req, res) => {
@@ -2952,7 +3015,9 @@ app.put('/api/transactions/:id', (req, res) => {
   const 记录 = data.transactions.find(t => t.id == req.params.id);
   if (!记录) return res.status(404).json({ 错误: '找不到该支出记录' });
   if (月份已锁定(data, 记录.日期)) return res.status(400).json({ 错误: '该支出所在月已锁定，如需修改请先在设置里解锁' });
+  const 旧额 = Number(记录.金额) || 0;
   if (req.body.金额 !== undefined) 记录.金额 = Number(req.body.金额) || 0;
+  记操作日志(data, 当前操作人(), '核算修正支出', `${记录.事项 || '—'} (${记录.日期})`, `¥${旧额} → ¥${记录.金额}`);
   写数据(data); res.json(记录);
 });
 app.put('/api/meters/:id', (req, res) => {
@@ -3603,7 +3668,7 @@ app.post('/api/settle', (req, res) => {
 
 // 前端高级参数手动触发全量回归测试（SSE 实时流式推送详细日志，不保存日志文件）
 let 回归测试运行中 = false;
-app.get('/api/system/regression-test', (req, res) => {
+app.post('/api/system/regression-test', (req, res) => {
   if (回归测试运行中) return res.status(409).json({ 错误: '已有回归测试正在运行，请稍候完成' });
   const 脚本 = path.join(__dirname, 'test', '核心回归测试.js');
   if (!fs.existsSync(脚本)) return res.status(404).json({ 错误: '未找到回归测试脚本' });
@@ -3800,11 +3865,18 @@ app.post('/api/unlock', (req, res) => {
   res.json({ ok: true, 已解锁, 月份 });
 });
 
-// 解锁内存备份密钥（仅存内存，不落盘；未解锁时仅暂停自动备份，不影响任何其它业务）
+// 解锁内存备份密钥（仅存内存，不落盘；未解锁时仅暂停自动备份，不影响任何其它业务；带连续输错限流）
 app.post('/api/backup/unlock', (req, res) => {
+  const 密钥键 = `unlock:${登录来源键(req, 取客户端IP(req))}`;
+  const 锁剩余 = 查登录锁(密钥键);
+  if (锁剩余 > 0) return res.status(429).json({ 错误: `密钥输错次数过多，请 ${Math.ceil(锁剩余 / 60000)} 分钟后再试` });
   const 密钥 = String((req.body && req.body.密钥) || '').trim();
   if (密钥.length < 12) return res.status(400).json({ 错误: '备份密钥至少需要 12 位' });
-  if (!校验密钥一致性(密钥)) return res.status(400).json({ 错误: '密钥与已加密的数据不一致，请核对后重试' });
+  if (!校验密钥一致性(密钥)) {
+    记登录失败(密钥键);
+    return res.status(400).json({ 错误: '密钥与已加密的数据不一致，请核对后重试' });
+  }
+  登录失败表.delete(密钥键);
   内存备份密钥 = 密钥;
   try { const d = 读数据(); if (处理待归档(d) > 0) 写数据(d); } catch (e) { 记系统错误('补归档', e, 'unlock'); }
   try { 每日自动备份(读数据()); } catch (e) {}
@@ -3818,7 +3890,7 @@ app.post('/api/export', (req, res) => {
     if (口令.length < 12) return res.status(400).json({ 错误: '备份加密口令至少需要 12 位' });
     const 数据 = 读数据();
     let 登录凭据 = null;
-    try { if (fs.existsSync(凭据文件)) 登录凭据 = JSON.parse(fs.readFileSync(凭据文件, 'utf8')); } catch (e) {}
+    if (fs.existsSync(凭据文件)) 登录凭据 = JSON.parse(fs.readFileSync(凭据文件, 'utf8'));
     const 客人档案 = 读客人档案();
     const b = 北京();
     const 时间戳 = `${b.getUTCFullYear()}${补零(b.getUTCMonth() + 1)}${补零(b.getUTCDate())}_${补零(b.getUTCHours())}${补零(b.getUTCMinutes())}${补零(b.getUTCSeconds())}`;
@@ -4149,11 +4221,23 @@ app.post('/api/update/rollback', async (req, res) => {
     const 数据备份目录 = path.join(数据目录, '备份');
     fs.mkdirSync(数据备份目录, { recursive: true });
     const 时间戳 = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15);
-    const 备份文件名 = `回滚前_${时间戳}.json`;
+    let 备份文件名 = '';
     if (fs.existsSync(数据文件)) {
-      fs.copyFileSync(数据文件, path.join(数据备份目录, 备份文件名));
-      清理旧备份(数据备份目录);
-      日志.push('✅ 已备份数据：' + 备份文件名);
+      const 备密 = 读自动备份密钥();
+      if (备密) {
+        备份文件名 = `回滚前_${时间戳}.json`;
+        const 备份包 = {
+          类型: '租房管家完整备份', 版本: '1', 导出时间: new Date().toISOString(),
+          数据: JSON.parse(fs.readFileSync(数据文件, 'utf8')),
+          登录凭据: fs.existsSync(凭据文件) ? JSON.parse(fs.readFileSync(凭据文件, 'utf8')) : null,
+          客人档案: 读客人档案(),
+        };
+        fs.writeFileSync(path.join(数据备份目录, 备份文件名), JSON.stringify(加密备份(备份包, 备密), null, 2), 'utf8');
+        清理旧备份(数据备份目录);
+        日志.push('✅ 已加密备份数据：' + 备份文件名);
+      } else {
+        日志.push('⏭ 未解锁备份密钥，已跳过明文回滚前备份');
+      }
     }
 
     await 跑命令('git', ['reset', '--hard', 上一条.更新前提交], 20000);
