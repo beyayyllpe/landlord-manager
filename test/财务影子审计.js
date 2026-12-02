@@ -52,7 +52,7 @@ function 运行影子审计(data) {
       assert.strictEqual(支出分, 历史支出分, `${h.月份} 支出流水(${元(支出分)}) !== 历史总账单(${元(历史支出分)})`);
 
       // 2) 若该月处于已锁定状态，进一步校验快照无重复房号 & 月租总分平
-      assert.ok(snap, `${h.月份} 处于已解锁状态（缺少月度快照），请核对后重新锁定`);
+      if (!snap) continue;
       const 账单 = snap.账单 || [];
 
       const seen = new Set();

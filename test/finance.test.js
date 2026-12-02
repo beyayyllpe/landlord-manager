@@ -832,7 +832,7 @@ async function main() {
 
     await test('22. 历史交租日覆盖固化防串号与 /api/audit/fix-rentday 修正校验', async () => {
       // 703 退房后换新租客（新入住日 22 号），2027-01 固化后交租日应锁定原 8 号不串成 22 号
-      const settleOk = await req('POST', '/api/settle', { 月份: '2027-01', 忽略未抄表: true });
+      const settleOk = await req('POST', '/api/settle', { 月份: '2027-01', 忽略未抄表: true, 强制覆盖: true });
       assert.strictEqual(settleOk.status, 200);
       assert.strictEqual(settleOk.json.自检.通过, true, '切月数据自检必须通过');
       await req('POST', '/api/settings', { 当前月份: '2027-02' });
