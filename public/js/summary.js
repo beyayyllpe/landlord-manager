@@ -424,12 +424,13 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
         return `<tr><td><b style="color:var(--次文字)">${转义(b.房号)}</b></td><td colspan="${总列数 - 1}" style="color:var(--次文字)">${状态徽章('未出租')}</td></tr>`;
       }
       const 已退房 = b.状态 === '已退房';
-      const 空列 = 已退房;
-      const 操作 = !显示操作列 ? '' : (空列 ? '<td></td>' : `<td class="操作列">${行删钮HTML(`删除账单('${转义(b.房号)}','${月}')`)}</td>`);
+      const 空列 = 已退房 && !b.可计算 && b.房租 == null;
+      const 显示状态 = (已退房 && b.当月状态 && b.退房日期 && String(b.退房日期).slice(0, 7) > 月) ? b.当月状态 : b.状态;
+      const 操作 = !显示操作列 ? '' : (已退房 ? '<td></td>' : `<td class="操作列">${行删钮HTML(`删除账单('${转义(b.房号)}','${月}')`)}</td>`);
       const 房租列 = 空列 ? '—' : (b.房租已预缴 ? '<span class="已预缴">已预缴</span>' : 数字(b.房租));
       const 管理费列 = 空列 ? '—' : (b.管理费已预缴 ? '<span class="已预缴">已预缴</span>' : 数字(b.管理费));
       const 当月实收 = (b.实收 || 0) + (b.补缴 || 0) + (b.新收押金 || 0) + (b.预缴 || 0);
-      return `<tr><td><b>${转义(b.房号)}</b></td><td>${状态徽章(b.状态)}${!空列 && b.欠款 > 0 ? ` <span style="color:var(--红);font-size:var(--fs-xs);font-variant-numeric:tabular-nums">欠${数字(b.欠款)}</span>` : ''}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${空列 ? '—' : 转义(b.交租日期 || '')}</td><td class="数字">${房租列}</td>${有押金 ? `<td class="数字">${空列 ? '—' : (b.新收押金 ? 数字(b.新收押金) : '')}</td>` : ''}<td class="数字">${管理费列}</td><td class="数字">${空列 ? '—' : 数字(b.水费)}</td><td class="数字">${空列 ? '—' : 数字(b.电费)}</td><td class="数字">${空列 ? '—' : (b.结转 ? 数字(b.结转) : '')}</td><td class="数字">${当月实收 > 0 ? 数字(当月实收) : '<span style="color:var(--次文字)">—</span>'}</td>${操作}</tr>`;
+      return `<tr><td><b>${转义(b.房号)}</b></td><td>${状态徽章(显示状态)}${!空列 && b.欠款 > 0 ? ` <span style="color:var(--红);font-size:var(--fs-xs);font-variant-numeric:tabular-nums">欠${数字(b.欠款)}</span>` : ''}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${空列 ? '—' : 转义(b.交租日期 || '')}</td><td class="数字">${房租列}</td>${有押金 ? `<td class="数字">${空列 ? '—' : (b.新收押金 ? 数字(b.新收押金) : '')}</td>` : ''}<td class="数字">${管理费列}</td><td class="数字">${空列 ? '—' : 数字(b.水费)}</td><td class="数字">${空列 ? '—' : 数字(b.电费)}</td><td class="数字">${空列 ? '—' : (b.结转 ? 数字(b.结转) : '')}</td><td class="数字">${当月实收 > 0 ? 数字(当月实收) : '<span style="color:var(--次文字)">—</span>'}</td>${操作}</tr>`;
     }).join('')}</table></div></div>`;
 }
 async function 渲染月租(容器) {

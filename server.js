@@ -928,14 +928,14 @@ function 房电价(data, 房, 月份) { const v = 房价格(房, 月份).电费�
 function 租客存在(房) { return (房.月租金 !== '' && 房.月租金 != null) || (房.租客姓名 && 房.租客姓名 !== ''); }
 function 按房号排序(list) { return list.sort((a, b) => (parseInt(a.房号) || 0) - (parseInt(b.房号) || 0) || String(a.房号).localeCompare(String(b.房号))); }
 
-function 算水电(data, 房号, 月份) {
-  const 房 = data.rooms.find(r => r.房号 === 房号);
+function 算水电(data, 房号, 月份, 指定房 = null) {
+  const 房 = 指定房 || data.rooms.find(r => r.房号 === 房号);
   if (!房) return { 上月水底: 0, 本月水底: null, 用水量: 0, 水费: 0, 上月电底: 0, 本月电底: null, 用电量: 0, 电费: 0 };
   const 全部 = data.meters.filter(m => m.房号 === 房号).sort((a, b) => (a.日期 || '').localeCompare(b.日期 || ''));
   // 入住月的抄表不作为下一期的底度基准：入住月水电不结算，下一期从入住时的底度（房间档案底度）算起
   const 入住月 = 房.入住日 ? String(房.入住日).slice(0, 7) : '';
   const 当月新租 = 入住月 !== '' && 入住月 === String(月份);
-  const 之前 = 全部.filter(m => (m.日期 || '') < (月份 + '-01') && !(入住月 && String(m.日期 || '').startsWith(入住月)));
+  const 之前 = 全部.filter(m => (m.日期 || '') < (月份 + '-01') && (!入住月 || (m.日期 || '') >= (入住月 + '-01')) && !(入住月 && String(m.日期 || '').startsWith(入住月)));
   const 本月 = 全部.filter(m => (m.日期 || '').startsWith(月份));
   const 本月最后 = 本月[本月.length - 1];
   // 上月底度：优先用本月抄表记录里手工填的覆盖值（水电抄表页允许改上月底度），否则回退到上一期读数 / 房间底度
@@ -1064,7 +1064,7 @@ function 补缴拆分(data, 房, 月份, 记录) {
   return { 早补: Math.min(早, 补), 晚补: 舍入(补 - Math.min(早, 补)) };
 }
 function 生成账单(data, 房, 月份) {
-  const 水电 = 算水电(data, 房.房号, 月份);
+  const 水电 = 算水电(data, 房.房号, 月份, 房);
   const 记录 = data.bills.find(b => b.房号 === 房.房号 && b.月份 === 月份) || {};
   const 当月价 = 房价格(房, 月份); // 按月份取价：往期不跟着房间档案的当前价变
   const 房租 = Number(当月价.月租金) || 0;
@@ -1072,13 +1072,35 @@ function 生成账单(data, 房, 月份) {
   // 新收押金：当月入住的房间收押金，跨月不再收
   const 入住月份 = 房.入住日 ? String(房.入住日).slice(0, 7) : '';
   const 当月新租 = 入住月份 === 月份;
-  // 押金（押金 + 房卡押金）计入入住月的应付；若标记了「押金不计入入住月」（后续账单补收的押金），则不再重复计入入住月
+  // 押金（押金 + 房卡押金）计入入住月的应付；若存在后续月份通过「划入押金」补收的金额，入住月扣除该部分防重复；
+  // 若仅勾选了「暂未交押金」（仍有待补）且入住月已实收房卡押金（如 901 房卡 ¥100），入住月仍保留已实收的房卡押金。
   const 补收押金 = Math.max(0, 舍入(Number(记录.补收押金) || 0));
-  const 押金应付 = (当月新租 && !房.押金不计入入住月) ? 舍入((Number(房.押金) || 0) + (Number(房.房卡押金) || 0)) : 0;
-  const 新收押金 = 舍入(押金应付 + 补收押金); // 入住月押金 + 本月从实收中划转的补收押金，统一显示在「新收押金」列
   const 待补押金 = Math.max(0, 舍入(Number(房.待补押金) || 0));
   const 待补房卡押金 = Math.max(0, 舍入(Number(房.待补房卡押金) || 0));
-  const 押金未付 = 舍入(待补押金 + 待补房卡押金); // 尚未补交的押金+房卡押金，展示在租客账单「押金未付」行并计入发给租客的应付
+  // 押金未付：支持单月记录 当月押金未付（用于历史月回溯展示），否则从入住月起逐月展示当前待补押金
+  const 押金未付 = 记录.当月押金未付 != null
+    ? Math.max(0, 舍入(Number(记录.当月押金未付) || 0))
+    : ((!入住月份 || 月份 >= 入住月份) ? 舍入(待补押金 + 待补房卡押金) : 0);
+  const 押金未付说明 = 记录.当月押金未付说明
+    || (押金未付 > 0
+      ? [待补押金 > 0 ? `房屋押金 ¥${待补押金}` : '', 待补房卡押金 > 0 ? `房卡押金 ¥${待补房卡押金}` : ''].filter(Boolean).join(' + ')
+      : '');
+  // 抄表前已补收的押金（扣补缴部分，如 10 月抄表前补 30、11 月抄表前补齐 1288）：不计入抄表后账单应付
+  const 早补押金 = (补收押金 > 0 && 记录.补收押金项 && Number(记录.补收押金项.扣补缴) > 0)
+    ? Math.min(补收押金, 舍入(Number(记录.补收押金项.扣补缴))) : 0;
+  let 押金应付 = 0;
+  if (当月新租) {
+    const 房押总 = 舍入((Number(房.押金) || 0) + (Number(房.房卡押金) || 0));
+    const 后续补收总 = 舍入((data.bills || []).filter(b => b.房号 === 房.房号 && b.月份 && b.月份 !== 月份).reduce((s, b) => s + Math.max(0, Number(b.补收押金) || 0), 0));
+    if (!房.押金不计入入住月) {
+      押金应付 = Math.max(0, 舍入(房押总 - 后续补收总));
+    } else if (后续补收总 > 0 || (待补押金 + 待补房卡押金) > 0) {
+      押金应付 = Math.max(0, 舍入(房押总 - 后续补收总));
+    } else {
+      押金应付 = 0; // 纯手工标记「押金已在后续账单补收」且无补收押金流水记录的老房
+    }
+  }
+  const 新收押金 = 舍入(押金应付 + 补收押金); // 入住月押金 + 本月从实收中划转的补收押金，统一显示在「新收押金」列
   // 预缴：走「按次记录 + 余额池」，见上面 算预缴()。结果与老算法逐月等价，历史月金额不变。
   const 预缴态 = 算预缴(data, 房, 月份);
   const 有月租覆盖 = 记录.月租覆盖 !== undefined && 记录.月租覆盖 !== '' && 记录.月租覆盖 !== null;
@@ -1135,7 +1157,7 @@ function 生成账单(data, 房, 月份) {
   else { 状态 = '未交'; 欠款额 = 0; }
   return {
     房号: 房.房号, 租客: 房.租客姓名 || '', 交租日: 交租日值, 交租日期, 房间备注: 房.备注 || '',
-    房租: 房租展示, 新收押金, 补收押金, 押金未收: 0, 押金未付, 押金应付, 待补押金, 待补房卡押金, 管理费: 管理费展示, 水费: 水电.水费, 电费: 水电.电费, 房间损耗, 损耗说明, 补缴, 结转, 转下月, 预缴, 应付租金, 冲结转, 结转未付, 本月可用, 本月欠款,
+    房租: 房租展示, 新收押金, 补收押金, 早补押金, 押金未收: 0, 押金未付, 押金未付说明, 押金应付, 待补押金, 待补房卡押金, 管理费: 管理费展示, 水费: 水电.水费, 电费: 水电.电费, 房间损耗, 损耗说明, 补缴, 结转, 转下月, 预缴, 应付租金, 冲结转, 结转未付, 本月可用, 本月欠款,
     水费单价: 水电.水费单价 ?? 房水价(data, 房, 月份), 电费单价: 水电.电费单价 ?? 房电价(data, 房, 月份),
     上月水底: 水电.上月水底, 本月水底: 水电.本月水底, 用水量: 水电.用水量,
     上月电底: 水电.上月电底, 本月电底: 水电.本月电底, 用电量: 水电.用电量,
@@ -1165,6 +1187,37 @@ function 月份已锁定(data, 月份) {
   return !!m && 锁定月集合(data).has(m);
 }
 // 生成某月完整的「月度账单列表」：在租房的账单 + 空置房占位 + 已退房房（保留其核收/追缴）。与 /api/bills 口径一致。
+// 查找已退房房间在指定月份对应的房间快照（入住月 <= 月份 <= 退房月，便于历史月还原完整水电与房租账单）
+function 找退房记录(data, 房号, 月份) {
+  const 候 = (data.退房记录 || []).filter(记 => 记.房号 === 房号 && 记.房间快照);
+  if (!候.length) return null;
+  const 匹配 = 候.filter(记 => {
+    const 入 = 记.房间快照.入住日 ? String(记.房间快照.入住日).slice(0, 7) : '';
+    const 退 = 记.日期 ? String(记.日期).slice(0, 7) : '';
+    return (!入 || 入 <= 月份) && (!退 || 退 >= 月份);
+  }).sort((a, b) => {
+    // 同月既有前任退房又有新任入住（如 602 在 9 月 21 退、9 月 26 新租）：优先取当月新入住的一任，其次取退房日更晚的一任
+    const a新 = String(a.房间快照.入住日 || '').slice(0, 7) === 月份 ? 1 : 0;
+    const b新 = String(b.房间快照.入住日 || '').slice(0, 7) === 月份 ? 1 : 0;
+    if (b新 !== a新) return b新 - a新;
+    return String(b.日期 || '').localeCompare(String(a.日期 || ''));
+  });
+  if (匹配.length) return 匹配[0];
+  const 兜 = 候.filter(记 => !记.日期 || String(记.日期).slice(0, 7) >= 月份).sort((a, b) => String(a.日期 || '').localeCompare(String(b.日期 || '')));
+  return 兜[0] || 候[候.length - 1];
+}
+function 找退房快照(data, 房号, 月份) {
+  const 记 = 找退房记录(data, 房号, 月份);
+  return 记 ? 记.房间快照 : null;
+}
+function 生成已退房账单(data, 房号, 月份, b) {
+  const 记 = 找退房记录(data, 房号, 月份);
+  if (记 && 记.房间快照) {
+    const 算 = 生成账单(data, 记.房间快照, 月份);
+    return { ...算, 状态: '已退房', 当月状态: 算.状态, 退房日期: 记.日期 || '', 已退房: true, 新收押金: 退房房新收押金(data, 房号, 月份) };
+  }
+  return { 房号, 租客: '', 状态: '已退房', 当月状态: '已退房', 退房日期: '', 已退房: true, 交租日: null, 交租日期: '', 房租: null, 管理费: null, 水费: null, 电费: null, 新收押金: 退房房新收押金(data, 房号, 月份), 补缴: b.补缴 || 0, 结转: b.结转 || 0, 转下月: b.转下月 || 0, 预缴: 0, 应付租金: null, 实收: b.实收 || 0, 欠款: 0, 可计算: false, 月份 };
+}
 function 生成月度账单列表(data, 月份) {
   const 列表 = data.rooms.filter(租客存在);
   按房号排序(列表);
@@ -1172,33 +1225,48 @@ function 生成月度账单列表(data, 月份) {
   const 有效在租 = new Set();
   for (const 房 of 列表) {
     const 入住月 = 房.入住日 ? String(房.入住日).slice(0, 7) : '';
+    let 目标房 = 房;
     if (入住月 && 月份 && 入住月 > 月份) {
       // 该房当前租客晚于目标月份才入住：若目标月份无任何账单/抄表/预缴痕迹，说明当时为空房，不应生成「未交」假账单
       const 有旧账 = (data.bills || []).some(b => b.房号 === 房.房号 && b.月份 === 月份);
       const 有旧表 = (data.meters || []).some(m => m.房号 === 房.房号 && String(m.日期 || '').startsWith(月份));
       const 有旧预 = (data.预缴记录 || []).some(p => p.房号 === 房.房号 && p.月份 === 月份);
       if (!有旧账 && !有旧表 && !有旧预) continue;
+      // 当时住的是上一任已退房租客：优先用退房快照还原前任房租与水电底度，避免串用现任新租客档案
+      const 前任快照 = 找退房快照(data, 房.房号, 月份);
+      if (前任快照) 目标房 = 前任快照;
     }
     有效在租.add(房.房号);
-    账单.push(生成账单(data, 房, 月份));
+    账单.push(生成账单(data, 目标房, 月份));
+  }
+  const 已出账 = new Set(有效在租);
+  for (const b of data.bills) {
+    if (b.月份 !== 月份 || 已出账.has(b.房号)) continue;
+    已出账.add(b.房号);
+    账单.push(生成已退房账单(data, b.房号, 月份, b));
   }
   const 隐藏 = new Set(data.settings.隐藏房号 || []);
   for (const h of data.房源) {
-    if (!有效在租.has(h.房号) && !隐藏.has(h.房号)) 账单.push({ 房号: h.房号, 租客: '', 状态: '未出租', 交租日: null });
-  }
-  for (const b of data.bills) {
-    if (b.月份 !== 月份 || 有效在租.has(b.房号)) continue;
-    账单.push({ 房号: b.房号, 租客: '', 状态: '已退房', 交租日: null, 交租日期: '', 房租: null, 管理费: null, 水费: null, 电费: null, 新收押金: 退房房新收押金(data, b.房号, 月份), 补缴: b.补缴 || 0, 结转: 0, 转下月: 0, 预缴: 0, 应付租金: null, 实收: b.实收 || 0, 欠款: 0, 可计算: false, 月份 });
+    if (!已出账.has(h.房号) && !隐藏.has(h.房号)) 账单.push({ 房号: h.房号, 租客: '', 状态: '未出租', 交租日: null });
   }
   按房号排序(账单);
   return 账单;
 }
-// 取某房某月的账单行：锁定月读快照（找不到说明该房当月无账单），否则现算
+// 取某房某月的账单行：锁定月读快照（找不到说明该房当月无账单），否则现算（历史月若为前任租客则用退房快照）
 function 取月度账单行(data, 房, 月) {
   if (月份已锁定(data, 月)) {
     const 快照 = data.月度快照.find(k => k.月份 === 月);
     if (快照) return 快照.账单.find(b => b.房号 === 房.房号 && b.状态 !== '未出租') || null;
     return null;
+  }
+  const 入住月 = 房.入住日 ? String(房.入住日).slice(0, 7) : '';
+  if (入住月 && 月 && 入住月 > 月) {
+    const 有旧账 = (data.bills || []).some(b => b.房号 === 房.房号 && b.月份 === 月);
+    const 有旧表 = (data.meters || []).some(m => m.房号 === 房.房号 && String(m.日期 || '').startsWith(月));
+    const 有旧预 = (data.预缴记录 || []).some(p => p.房号 === 房.房号 && p.月份 === 月);
+    if (!有旧账 && !有旧表 && !有旧预) return null;
+    const 前任 = 找退房快照(data, 房.房号, 月);
+    if (前任) return 生成账单(data, 前任, 月);
   }
   return 生成账单(data, 房, 月);
 }
@@ -1208,7 +1276,7 @@ function 退房房新收押金(data, 房号, 月份) {
   // 同一房号可能有多次退房记录（每次入住各一条），要把「入住月 = 本月」的全部加起来，不能只取第一条
   let 合计 = 0;
   for (const 记 of (data.退房记录 || [])) {
-    if (记.房号 !== 房号 || !记.房间快照) continue;
+    if (记.房号 !== 房号 || !记.房间快照 || 记.房间快照.押金不计入入住月) continue;
     const 入住月 = 记.房间快照.入住日 ? String(记.房间快照.入住日).slice(0, 7) : '';
     if (入住月 !== 月份) continue;
     合计 += (Number(记.房间快照.押金) || 0) + (Number(记.房间快照.房卡押金) || 0);
@@ -1959,8 +2027,16 @@ app.post('/api/checkout', (req, res) => {
   const 记录 = { id: 新id(data.退房记录), 日期: 日期 || 今天(), 房号, 租客: 房.租客姓名 || '', 电话: 电话 || 房.电话 || '', 身份证: 身份证 || 房.身份证 || '', 押金: 押金额, 房卡押金: 房卡押金额, 上月水底: 上月水底 || '', 上月电底: 上月电底 || '', 退房水底: 退房水底 || '', 退房电底: 退房电底 || '', 水费单价: 水价, 电费单价: 电价, 用水量, 用电量, 水费, 电费, 水电总额, 退房卫生费: 卫生费, 房间损耗: 损耗, 损耗说明: 损耗说明 || '', 留存金额: 留存, 欠款对冲: 对冲, 欠款对冲月份: 月份, 退入金额, 备注: 备注 || '', 房间快照: 房 };
   data.退房记录.push(记录);
   // 对冲掉的欠款从退房月账单的「转下月」里扣掉，之后该房号不再引用这笔欠款
-  // 退房即结清：退房月的「转下月」清零。对冲金额（手填为准，留空才自动）之外的差额不再往下结转，人工在退租单里处理，状态不报错
-  { const 退房账 = data.bills.find(b => b.房号 === 房号 && b.月份 === 月份); if (退房账 && (Number(退房账.转下月) || 0) > 0) 退房账.转下月 = 0; }
+  // 退房即结清：退房月的「转下月」清零，同时若下月已提前写入旧租客结转且尚未收款，一并清零防串到下月新租客
+  {
+    const 退房账 = data.bills.find(b => b.房号 === 房号 && b.月份 === 月份);
+    if (退房账 && (Number(退房账.转下月) || 0) > 0) 退房账.转下月 = 0;
+    const 下月 = 加月(月份, 1);
+    const 下月账 = data.bills.find(b => b.房号 === 房号 && b.月份 === 下月);
+    if (下月账 && (Number(下月账.结转) || 0) > 0 && !(Number(下月账.实收) > 0) && !(Number(下月账.补缴) > 0)) {
+      下月账.结转 = 0;
+    }
+  }
   // 只有实退 > 0 才补支出流水（退房退还）；≤ 0 说明没实际退钱，不进支出列表、也不存流水 id
   if (退入金额 > 0) {
     const 流水 = { id: 新id(data.transactions), 日期: 记录.日期, 事项: `${房号}退房退还`, 金额: 退入金额 };
@@ -2242,26 +2318,47 @@ app.get('/api/bills', (req, res) => {
   按房号排序(列表);
   let 账单;
   if (全部) {
-    // 房号搜索「全部」：列出该房号在所有涉及月份（bills 出现过的 + 当前月份）的账单；锁定月读快照
+    // 房号搜索「全部」：列出该房号在所有涉及月份（bills 出现过的 + 当前月份）的账单；锁定月读快照，已退房房用退房快照还原
     const 月集合 = new Set([月份]);
     for (const b of data.bills) if (!房号 || String(b.房号).includes(房号)) 月集合.add(b.月份);
     账单 = [];
+    const 在租集 = new Set(列表.map(r => r.房号));
     for (const 房 of 列表) for (const 月 of [...月集合].sort()) {
       const 行 = 取月度账单行(data, 房, 月);
       if (行) 账单.push(行);
     }
+    // 补充已退房但在 bills 中留有历史记录的房号（如 708）
+    const 退房账们 = data.bills.filter(b => !在租集.has(b.房号) && (!房号 || String(b.房号).includes(房号)));
+    for (const b of 退房账们) {
+      if (月份已锁定(data, b.月份)) {
+        const 快照 = data.月度快照.find(k => k.月份 === b.月份);
+        const 命 = 快照 && (快照.账单 || []).find(x => x.房号 === b.房号 && x.状态 !== '未出租');
+        if (命 && (命.可计算 || 命.房租 != null)) { 账单.push(命); continue; }
+      }
+      账单.push(生成已退房账单(data, b.房号, b.月份, b));
+    }
+    账单.sort((a, b) => String(b.月份 || '').localeCompare(String(a.月份 || '')) || String(a.房号 || '').localeCompare(String(b.房号 || ''), 'zh-CN', { numeric: true }));
   } else if (月份已锁定(data, 月份)) {
     // 锁定月：直接读快照（快照里已含空置/已退房占位行，按房号排序好了）
     账单 = (data.月度快照.find(k => k.月份 === 月份) || {}).账单 || [];
-    if (房号 || 日) 账单 = 账单.filter(b => b.状态 !== '未出租' && b.状态 !== '已退房');
+    if (房号 || 日) 账单 = 账单.filter(b => b.状态 !== '未出租' && (b.状态 !== '已退房' || b.可计算 || b.实收 > 0 || b.补缴 > 0));
     if (房号) 账单 = 账单.filter(b => String(b.房号 || '').includes(房号));
     if (日) 账单 = 账单.filter(b => b.交租日 === 日);
   } else if (!日 && !房号) {
     // 现算月、无筛选：完整月度账单列表（含空置/已退房占位行）
     账单 = 生成月度账单列表(data, 月份);
   } else {
-    // 现算月、按房号/交租日筛选：只列在租命中房间，不补占位行
+    // 现算月、按房号/交租日筛选：在租命中房间 + 该月有记录的已退房房间
     账单 = 列表.map(房 => 生成账单(data, 房, 月份));
+    const 在租集 = new Set(列表.map(r => r.房号));
+    for (const b of data.bills) {
+      if (b.月份 !== 月份 || 在租集.has(b.房号)) continue;
+      if (房号 && !String(b.房号).includes(房号)) continue;
+      const 退行 = 生成已退房账单(data, b.房号, 月份, b);
+      if (日 && 退行.交租日 !== 日) continue;
+      账单.push(退行);
+    }
+    按房号排序(账单);
   }
   res.json(账单);
 });
@@ -2966,12 +3063,27 @@ function 离租房已收(data, 月份) {
 // 某月月租已收 = 在租房的实收 + 补缴 + 新收押金 + 预缴 + 离租房的实收/补缴。
 // 与 /api/summary、/api/settle 共用，保证「全部账单」「总账单」「固化」三处口径一致、实时联动。
 function 算月已收(data, 月份) {
+  const 列表 = 生成月度账单列表(data, 月份);
+  const 已计房号 = new Set();
   let 月租已收 = 0;
-  for (const 房 of data.rooms) {
-    const 账单 = 生成账单(data, 房, 月份);
-    月租已收 += 账单.实收 + (账单.补缴 || 0) + (账单.新收押金 || 0) + (账单.预缴 || 0);
+  for (const b of 列表) {
+    if (b.状态 === '未出租') continue;
+    已计房号.add(b.房号);
+    月租已收 += (Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0);
   }
-  月租已收 += 离租房已收(data, 月份);
+  // 补充：当月入住或当月交预缴、但在 bills 中尚无记录便退房的房间
+  for (const r of (data.退房记录 || [])) {
+    if (已计房号.has(r.房号)) continue;
+    const 快照 = r.房间快照 || {};
+    if (快照.押金不计入入住月) continue;
+    const 入住月 = 快照.入住日 ? String(快照.入住日).slice(0, 7) : '';
+    if (入住月 !== 月份) continue;
+    月租已收 += (Number(快照.押金) || 0) + (Number(快照.房卡押金) || 0);
+  }
+  for (const p of (data.预缴记录 || [])) {
+    if (p.月份 !== 月份 || 已计房号.has(p.房号)) continue;
+    月租已收 += Number(p.金额) || 0;
+  }
   return 舍入(月租已收);
 }
 
@@ -3101,7 +3213,7 @@ function 月有账单(data, 月) {
 function 取结转字段(data, 房号, 月) {
   if (月份已锁定(data, 月)) {
     const 快 = (data.月度快照 || []).find(k => k.月份 === 月);
-    const r = 快 && (快.账单 || []).find(b => b.房号 === 房号);
+    const r = 快 && (快.账单 || []).find(b => b.房号 === 房号 && b.状态 !== '未出租');
     return r ? { 结转: Number(r.结转) || 0, 转下月: Number(r.转下月) || 0, 有记录: true } : { 结转: 0, 转下月: 0, 有记录: false };
   }
   const r = data.bills.find(b => b.房号 === 房号 && b.月份 === 月);
@@ -3255,9 +3367,13 @@ function 核算月份差异(data, 月份) {
   const 第一条异常 = [];
   const 平账明细 = [];
   for (const b of 现算账单) {
-    if (b.状态 === '未出租' || b.状态 === '已退房') continue;
-    if (b.状态 === '未交' && !b.可计算) continue; // 本月未抄表且非新租：尚未出账单
-    if (b.状态 === '欠款' && !b.可计算) continue; // 未抄表的上月结转欠款：无本月应付可核对，不能拿 0 当应付
+    if (b.状态 === '未出租') continue;
+    // 已退房房间：退房当月走退房单结算可跳过；但退房之前的历史月（当时还在正常租住且有完整还原账单）同样必须纳入核验
+    const 是退房前历史月 = b.状态 === '已退房' && b.可计算 && b.退房日期 && String(b.退房日期).slice(0, 7) > 月份;
+    if (b.状态 === '已退房' && !是退房前历史月) continue;
+    const 核态 = 是退房前历史月 ? (b.当月状态 || '已核收') : b.状态;
+    if (核态 === '未交' && !b.可计算) continue; // 本月未抄表且非新租：尚未出账单
+    if (核态 === '欠款' && !b.可计算) continue; // 未抄表的上月结转欠款：无本月应付可核对，不能拿 0 当应付
     const 应付 = Number(b.应付租金) || 0;
     const 实收 = Number(b.实收) || 0;
     const 补缴 = Number(b.补缴) || 0;
@@ -3274,14 +3390,14 @@ function 核算月份差异(data, 月份) {
     const 应欠合计 = 舍入(结转未付 + 应欠本月);
     const 新押 = Number(b.新收押金) || 0;
     const 收款说明 = `已收 ¥${已收本账}（实收 ¥${实收} + 补缴 ¥${补缴}${新押 > 0 ? ` + 押金 ¥${新押}` : ''}）`;
-    if (b.状态 === '未交') {
+    if (核态 === '未交') {
       // 未交状态只检查是否误录了实收/补缴，不把当月新租自动计入的押金误报成已收
       const 录入收款 = 舍入(实收 + 补缴);
       if (录入收款 > 0.01) {
         差 = 录入收款;
         问题 = `状态为「未交」，但已录入实收/补缴 ¥${录入收款}`;
       }
-    } else if (b.状态 === '已核收') {
+    } else if (核态 === '已核收') {
       if (b.平账) {
         const 平差 = 舍入(本月可用 - 应付 - 结转未付);
         if (Math.abs(平差) > 1) {
@@ -3303,7 +3419,7 @@ function 核算月份差异(data, 月份) {
           }
         }
       }
-    } else if (b.状态 === '欠款') {
+    } else if (核态 === '欠款') {
       const 欠款额 = 转下月 > 0 ? 转下月 : 应欠合计;
       差 = 舍入(欠款额 - 应欠合计);
       if (欠款额 < 0 || Math.abs(差) > 1) {
@@ -3311,6 +3427,21 @@ function 核算月份差异(data, 月份) {
       } else if (本月可用 - 应付 > 1) {
         差 = 舍入(本月可用 - 应付);
         问题 = `${收款说明}比本月应付 ¥${应付} 多出 ¥${差}，与租客账单不符`;
+      }
+    }
+    // 补充核对：租客账单展示应付（扣除抄表前早补押金/早补结转 + 押金未付）是否与「抄表后实收 + 应欠 + 押金未付」一致
+    if (!问题 && !b.平账 && (核态 === '已核收' || 核态 === '欠款')) {
+      const 结转 = Number(b.结转) || 0;
+      const 早补结转 = Math.min(结转, Number(b.早补结转) || 0);
+      const 早补押金 = Math.max(0, Number(b.早补押金) || 0);
+      const 押金未付 = Math.max(0, Number(b.押金未付) || 0);
+      const 账单应付 = 舍入(Math.max(0, 应付 - 早补押金) + Math.max(0, 结转 - 早补结转) + 押金未付);
+      const 抄表后已收 = 舍入(已收本账 - 早补结转 - 早补押金);
+      const 账单收欠 = 舍入(抄表后已收 + 应欠合计 + 押金未付);
+      const 账单差 = 舍入(账单应付 - 账单收欠);
+      if (Math.abs(账单差) > 1) {
+        差 = 账单差;
+        问题 = `租客账单应付 ¥${账单应付} 与抄表后收欠合计 ¥${账单收欠}（实收 ¥${抄表后已收} + 欠款 ¥${应欠合计} + 押金未结清 ¥${押金未付}）相差 ¥${Math.abs(账单差)}`;
       }
     }
     if (问题) {
@@ -3474,7 +3605,7 @@ app.post('/api/settle', (req, res) => {
 let 回归测试运行中 = false;
 app.get('/api/system/regression-test', (req, res) => {
   if (回归测试运行中) return res.status(409).json({ 错误: '已有回归测试正在运行，请稍候完成' });
-  const 脚本 = path.join(__dirname, 'test', '18 项核心回归测试.js');
+  const 脚本 = path.join(__dirname, 'test', '核心回归测试.js');
   if (!fs.existsSync(脚本)) return res.status(404).json({ 错误: '未找到回归测试脚本' });
   回归测试运行中 = true;
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -3488,11 +3619,23 @@ app.get('/api/system/regression-test', (req, res) => {
   const startMs = Date.now();
   推送('meta', { startedAt: new Date().toISOString() });
   const { spawn } = require('child_process');
+  const isWin = process.platform === 'win32';
   const child = spawn(process.execPath, [脚本, 'true'], {
     cwd: __dirname,
     env: { ...process.env, NO_LOG_FILE: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
+    detached: !isWin,
+    windowsHide: true,
   });
+  const 清理测试进程树 = () => {
+    if (!child.pid || child.exitCode !== null) return;
+    if (isWin) {
+      execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
+    } else {
+      try { process.kill(-child.pid, 'SIGTERM'); } catch {}
+      try { child.kill('SIGTERM'); } catch {}
+    }
+  };
   let bufOut = '', bufErr = '';
   const 发流 = (chunk, isErr) => {
     const s = chunk.toString('utf8');
@@ -3522,10 +3665,10 @@ app.get('/api/system/regression-test', (req, res) => {
     try { res.end(); } catch {}
   });
   req.on('close', () => {
-    if (!child.killed && child.exitCode === null) {
-      try { child.kill(); } catch {}
+    if (!res.writableEnded) {
+      清理测试进程树();
+      回归测试运行中 = false;
     }
-    回归测试运行中 = false;
   });
 });
 // 试算核算某月（纯只读，不改任何数据）

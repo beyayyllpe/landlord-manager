@@ -2582,8 +2582,6 @@ window.核算房详情 = async function(房号, 月份) {
   const 水上 = b.上月水底 ?? (表 ? 表.上月水表 : '—');
   const 电上 = b.上月电底 ?? (表 ? 表.上月电表 : '—');
 
-  const 原水文 = 原.本月水底 != null ? `${原.上月水底 ?? '—'} → ${原.本月水底}（用量 ${原.用水量 ?? 0} × ${原.水费单价 ?? '—'}）` : '未抄表/免算';
-  const 原电文 = 原.本月电底 != null ? `${原.上月电底 ?? '—'} → ${原.本月电底}（用量 ${原.用电量 ?? 0} × ${原.电费单价 ?? '—'}）` : '未抄表/免算';
   const 水上文 = 水上 ?? '—', 电上文 = 电上 ?? '—';
   const 水本 = b.本月水底 ?? (表 ? 表.水表 : null);
   const 电本 = b.本月电底 ?? (表 ? 表.电表 : null);
@@ -2597,66 +2595,146 @@ window.核算房详情 = async function(房号, 月份) {
   const 上月 = 偏移月(月份, -1), 下月 = 偏移月(月份, 1);
   const 联动下月 = window._核算联动下月 !== false;
 
-  // 顶部紧凑灰卡：解锁前原账单快照（只读，清晰分格不拥挤）
+  const 初始草稿 = {
+    房号, 月份, 已发送: !!b.已发送, 可改押金,
+    表id: 表 ? Number(表.id) : null,
+    上月水表: 表 ? (表.上月水表 ?? '') : '',
+    水表: 表 ? (表.水表 ?? '') : '',
+    水费单价: b.水费单价 ?? '',
+    上月电表: 表 ? (表.上月电表 ?? '') : '',
+    电表: 表 ? (表.电表 ?? '') : '',
+    电费单价: b.电费单价 ?? '',
+    月租覆盖: 账单记.月租覆盖 != null ? 账单记.月租覆盖 : (b.房租 ?? ''),
+    管理费覆盖: 账单记.管理费覆盖 != null ? 账单记.管理费覆盖 : (b.管理费 ?? ''),
+    结转: 账单记.结转 ?? b.结转 ?? 0,
+    转下月: 账单记.转下月 || '',
+    损耗说明: b.损耗说明 || '',
+    房间损耗: b.房间损耗 || '',
+    押金: 可改押金 ? (房间.押金 ?? '') : '',
+    房卡押金: 可改押金 ? (房间.房卡押金 ?? '') : '',
+    交租日: b.交租日 || (b.交租日期 ? Number(String(b.交租日期).slice(8, 10)) : ''),
+    实收: b.实收 || '',
+    补缴: 账单记.补缴 || '',
+    强制: !!账单记.强制,
+    平账: !!账单记.平账,
+    同步下月结转: 联动下月,
+    原始房租值: b.房租 ?? '',
+    原始管理费值: b.管理费 ?? '',
+    有月租覆盖: 账单记.月租覆盖 != null,
+    有管理费覆盖: 账单记.管理费覆盖 != null,
+  };
+  window._房详原值 = { ...初始草稿 };
+  window._房详草稿 = { ...初始草稿 };
+
+  const 图标水 = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg>`;
+  const 图标电 = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+  const 图标房 = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9 21v-6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6"/></svg>`;
+  const 图标表 = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="8" x2="16" y1="10" y2="10"/><path d="M8 14h2"/><path d="M14 14h2"/><path d="M8 18h2"/><path d="M14 18h2"/></svg>`;
+  const 图标钱 = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>`;
+
+  // 顶部原账单快照卡片：浅灰底色区隔，左侧原应付（下附抄表后实收/抄表前追缴），右侧三卡 + 结转/滚存/其它小字
   const 原卡 = `
     <div class="房详原卡">
-      <div class="房详原头">
-        <b>原账单快照</b>
-        <span class="房详徽">${转义(原来源)}</span>
-        <span class="房详原总">原应付 <b>${原.应付租金 == null ? '—' : 核算元(原.应付租金)}</b> · 实收 <b>${核算元(原.实收 || 0)}</b> · 追缴 <b>${核算元(原.补缴 || 0)}</b> · 滚存 <b>${核算元(原.转下月 || 0)}</b></span>
-      </div>
-      <div class="房详原格">
-        <div class="房详原项卡"><span>水费</span><b>${核算元(原.水费 || 0)}</b><em>${原.本月水底 != null ? `${原.上月水底 ?? '—'}→${原.本月水底} (${原.用水量 ?? 0}方×${原.水费单价 ?? '—'})` : '未抄/免算'}</em></div>
-        <div class="房详原项卡"><span>电费</span><b>${核算元(原.电费 || 0)}</b><em>${原.本月电底 != null ? `${原.上月电底 ?? '—'}→${原.本月电底} (${原.用电量 ?? 0}度×${原.电费单价 ?? '—'})` : '未抄/免算'}</em></div>
-        <div class="房详原项卡"><span>租金 / 管理费</span><b>${核算元(原.房租 || 0)} / ${核算元(原.管理费 || 0)}</b><em>结转 ${核算元(原.结转 || 0)} · 其它 ${核算元(原.房间损耗 || 0)}${原.损耗说明 ? `（${转义(原.损耗说明)}）` : ''}</em></div>
+      <div class="房详原主">
+        <div class="房详原左">
+          <span class="房详原标">原应付金额</span>
+          <b class="房详原额">${原.应付租金 == null ? '—' : 核算元(原.应付租金)}</b>
+          <div class="房详原副">抄表后实收 <b>${核算元(原.实收 || 0)}</b> · 抄表前追缴 <b>${核算元(原.补缴 || 0)}</b></div>
+        </div>
+        <div class="房详原右">
+          <div class="房详原格">
+            <div class="房详原项卡">
+              <div class="房详项头"><span class="房详图">${图标水}</span><span>水费</span></div>
+              <b>${核算元(原.水费 || 0)}</b>
+              <em>${原.本月水底 != null ? `${原.上月水底 ?? '—'}→${原.本月水底}（${原.用水量 ?? 0}方×${原.水费单价 ?? '—'}）` : '未抄/免算'}</em>
+            </div>
+            <div class="房详原项卡">
+              <div class="房详项头"><span class="房详图">${图标电}</span><span>电费</span></div>
+              <b>${核算元(原.电费 || 0)}</b>
+              <em>${原.本月电底 != null ? `${原.上月电底 ?? '—'}→${原.本月电底}（${原.用电量 ?? 0}度×${原.电费单价 ?? '—'}）` : '未抄/免算'}</em>
+            </div>
+            <div class="房详原项卡">
+              <div class="房详项头"><span class="房详图">${图标房}</span><span>房租 / 管理费</span></div>
+              <b>${核算元(原.房租 || 0)} / ${核算元(原.管理费 || 0)}</b>
+            </div>
+          </div>
+          <div class="房详原总">结转 <b>${核算元(原.结转 || 0)}</b> · 滚存 <b>${核算元(原.转下月 || 0)}</b> · 其它 <b>${核算元(原.房间损耗 || 0)}</b>${原.损耗说明 ? `（${转义(原.损耗说明)}）` : ''}</div>
+        </div>
       </div>
     </div>`;
 
-  // 中部：全项可改新账单卡片（统一圆角输入框）
+  // 中部：三张独立卡片（1. 水电抄表与单价；2. 租金、结转与其它费用；3. 收款与状态）—— 仅修改内存草稿，点「保存修改」才落盘
+  const 水上格 = 表 ? `<input class="房详表输" type="number" step="0.01" value="${水上 ?? ''}" oninput="核算草稿改('上月水表',this.value);核算刷新水电预览()">` : `<div class="房详表静">${水上文}</div>`;
+  const 水本格 = 表 ? `<input class="房详表输" type="number" step="0.01" value="${水本 ?? ''}" oninput="核算草稿改('水表',this.value);核算刷新水电预览()">` : `<div class="房详表静">${水本 ?? '未抄'}</div>`;
+  const 水价格 = `<input class="房详表输" type="number" step="0.01" value="${b.水费单价 ?? ''}" oninput="核算草稿改('水费单价',this.value);核算刷新水电预览()">`;
+  const 电上格 = 表 ? `<input class="房详表输" type="number" step="0.01" value="${电上 ?? ''}" oninput="核算草稿改('上月电表',this.value);核算刷新水电预览()">` : `<div class="房详表静">${电上文}</div>`;
+  const 电本格 = 表 ? `<input class="房详表输" type="number" step="0.01" value="${电本 ?? ''}" oninput="核算草稿改('电表',this.value);核算刷新水电预览()">` : `<div class="房详表静">${电本 ?? '未抄'}</div>`;
+  const 电价格 = `<input class="房详表输" type="number" step="0.01" value="${b.电费单价 ?? ''}" oninput="核算草稿改('电费单价',this.value);核算刷新水电预览()">`;
+
   const 新卡 = `
-    <div class="房详新卡">
-      <div class="房详分区">
-        <div class="房详区头"><b>水电抄表与单价</b><span class="房详小">水 ${b.用水量 ?? 核算用量(表?.水表, 水上)} 方 = <b>${核算元(b.水费 || 0)}</b> ｜ 电 ${b.用电量 ?? 核算用量(表?.电表, 电上)} 度 = <b>${核算元(b.电费 || 0)}</b></span></div>
-        <div class="房详网格6">
-          <label class="房详项"><span>水上期</span>${表 ? `<input class="房详框" type="number" step="0.01" value="${水上 ?? ''}" onchange="核算详改记录('meters',${Number(表.id)},'上月水表',this.value,'${房}','${月}')">` : `<div class="房详空值">${水上文}</div>`}</label>
-          <label class="房详项"><span>水本期</span>${表 ? `<input class="房详框" type="number" step="0.01" value="${水本 ?? ''}" onchange="核算详改记录('meters',${Number(表.id)},'水表',this.value,'${房}','${月}')">` : `<div class="房详空值">${水本 ?? '未抄'}</div>`}</label>
-          <label class="房详项"><span>水单价</span><input class="房详框" type="number" step="0.01" value="${b.水费单价 ?? ''}" onchange="核算详改单月字段('${房}','${月}','水费单价',this.value,${已发})"></label>
-          <label class="房详项"><span>电上期</span>${表 ? `<input class="房详框" type="number" step="0.01" value="${电上 ?? ''}" onchange="核算详改记录('meters',${Number(表.id)},'上月电表',this.value,'${房}','${月}')">` : `<div class="房详空值">${电上文}</div>`}</label>
-          <label class="房详项"><span>电本期</span>${表 ? `<input class="房详框" type="number" step="0.01" value="${电本 ?? ''}" onchange="核算详改记录('meters',${Number(表.id)},'电表',this.value,'${房}','${月}')">` : `<div class="房详空值">${电本 ?? '未抄'}</div>`}</label>
-          <label class="房详项"><span>电单价</span><input class="房详框" type="number" step="0.01" value="${b.电费单价 ?? ''}" onchange="核算详改单月字段('${房}','${月}','电费单价',this.value,${已发})"></label>
-        </div>
-      </div>
-
-      <div class="房详分区">
-        <div class="房详区头"><b>租金、结转与其它费用</b><span class="房详小">改单月房租/管理费不影响房间档案</span></div>
-        <div class="房详网格5">
-          <label class="房详项"><span>本月租金${账单记.月租覆盖 != null ? ' *' : ''}</span><input class="房详框" type="number" step="0.01" value="${b.房租 ?? ''}" onchange="核算详改单月字段('${房}','${月}','月租覆盖',this.value,${已发})"></label>
-          <label class="房详项"><span>管理费${账单记.管理费覆盖 != null ? ' *' : ''}</span><input class="房详框" type="number" step="0.01" value="${b.管理费 ?? ''}" onchange="核算详改单月字段('${房}','${月}','管理费覆盖',this.value,${已发})"></label>
-          <label class="房详项"><span>上月结转</span><input class="房详框" type="number" step="0.01" value="${账单记.结转 ?? b.结转 ?? 0}" onchange="核算详调整('${房}','${月}',{结转:this.value},${已发})"></label>
-          <label class="房详项"><span>其它金额</span><input class="房详框" type="number" step="0.01" value="${b.房间损耗 || ''}" placeholder="0" onchange="核算详改逐房('${房}','${月}','房间损耗',this.value,${已发})"></label>
-          <label class="房详项"><span>其它说明</span><input class="房详框" type="text" value="${转义(b.损耗说明 || '')}" placeholder="备注" onchange="核算详改逐房文本('${房}','${月}','损耗说明',this.value,${已发})"></label>
-        </div>
-        <div class="房详网格3" style="margin-top:10px">
-          <label class="房详项"><span>本月交租日（1–31号）${账单记.交租日覆盖 ? ' *' : ''}</span><input class="房详框" type="number" min="1" max="31" value="${b.交租日 || (b.交租日期 ? Number(String(b.交租日期).slice(8, 10)) : '')}" placeholder="如 15" onchange="核算详改交租日('${房}','${月}',this.value)"></label>
-          ${可改押金 ? `<label class="房详项"><span>押金（入住月应付）</span><input class="房详框" type="number" step="0.01" value="${房间.押金 ?? ''}" onchange="核算详改押金('${房}','${月}','押金',this.value,${已发})"></label>
-          <label class="房详项"><span>房卡押金</span><input class="房详框" type="number" step="0.01" value="${房间.房卡押金 ?? ''}" onchange="核算详改押金('${房}','${月}','房卡押金',this.value,${已发})"></label>` : ''}
-        </div>
-      </div>
-
-      <div class="房详分区">
+    <div class="房详分卡列">
+      <div class="房详分卡">
         <div class="房详区头">
-          <b>收款、滚存与状态</b>
-          <label class="房详联动勾"><input type="checkbox" ${联动下月 ? 'checked' : ''} onchange="window._核算联动下月=this.checked"><span>改滚存时自动同步 ${下月} 结转</span></label>
+          <div class="房详区题"><span class="房详区徽">${图标表}</span><b>水电抄表与单价</b></div>
+          <span class="房详小" id="房详水电总览">水 ${b.用水量 ?? 核算用量(表?.水表, 水上)} 方 = <b>${核算元(b.水费 || 0)}</b> ｜ 电 ${b.用电量 ?? 核算用量(表?.电表, 电上)} 度 = <b>${核算元(b.电费 || 0)}</b></span>
+        </div>
+        <div class="房详表双卡">
+          <div class="房详表子卡">
+            <div class="房详表子头"><span class="房详图">${图标水}</span><b>水表</b><span class="房详表小计" id="房详水小计">${b.用水量 ?? 核算用量(表?.水表, 水上)} 方 · <b>${核算元(b.水费 || 0)}</b></span></div>
+            <div class="房详表三格">
+              <label class="房详项"><span>上期</span>${水上格}</label>
+              <label class="房详项"><span>本期</span>${水本格}</label>
+              <label class="房详项"><span>单价</span>${水价格}</label>
+            </div>
+          </div>
+          <div class="房详表子卡">
+            <div class="房详表子头"><span class="房详图">${图标电}</span><b>电表</b><span class="房详表小计" id="房详电小计">${b.用电量 ?? 核算用量(表?.电表, 电上)} 度 · <b>${核算元(b.电费 || 0)}</b></span></div>
+            <div class="房详表三格">
+              <label class="房详项"><span>上期</span>${电上格}</label>
+              <label class="房详项"><span>本期</span>${电本格}</label>
+              <label class="房详项"><span>单价</span>${电价格}</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="房详分卡">
+        <div class="房详区头">
+          <div class="房详区题"><span class="房详区徽">${图标房}</span><b>租金、结转与其它费用</b></div>
+          <label class="房详滑开关 ${联动下月 ? '开' : ''}">
+            <input type="checkbox" ${联动下月 ? 'checked' : ''} onchange="window._核算联动下月=this.checked;核算草稿改('同步下月结转',this.checked);this.closest('.房详滑开关').classList.toggle('开',this.checked)">
+            <span class="房详滑轨"><i></i></span>
+            <span class="房详滑字">改滚存时自动同步 ${下月} 结转</span>
+          </label>
+        </div>
+        <div class="房详网格4">
+          <label class="房详项"><span>本月租金${账单记.月租覆盖 != null ? ' *' : ''}</span><input class="房详框" type="number" step="0.01" value="${b.房租 ?? ''}" oninput="核算草稿改('月租覆盖',this.value)"></label>
+          <label class="房详项"><span>管理费${账单记.管理费覆盖 != null ? ' *' : ''}</span><input class="房详框" type="number" step="0.01" value="${b.管理费 ?? ''}" oninput="核算草稿改('管理费覆盖',this.value)"></label>
+          <label class="房详项"><span>上月结转</span><input class="房详框" type="number" step="0.01" value="${账单记.结转 ?? b.结转 ?? 0}" oninput="核算草稿改('结转',this.value)"></label>
+          <label class="房详项"><span>欠费滚存（转下月）</span><input class="房详框 强" type="number" step="0.01" value="${账单记.转下月 || ''}" placeholder="0" oninput="核算草稿改('转下月',this.value)"></label>
+        </div>
+        <div class="${可改押金 ? '房详网格4' : '房详网格次行'}">
+          <label class="房详项"><span>其它说明</span><input class="房详框" type="text" value="${转义(b.损耗说明 || '')}" placeholder="备注（如退减/维修/损耗说明）" oninput="核算草稿改('损耗说明',this.value)"></label>
+          <label class="房详项"><span>其它金额</span><input class="房详框" type="number" step="0.01" value="${b.房间损耗 || ''}" placeholder="0" oninput="核算草稿改('房间损耗',this.value)"></label>
+          ${可改押金 ? `<label class="房详项"><span>押金（入住月应付）</span><input class="房详框" type="number" step="0.01" value="${房间.押金 ?? ''}" oninput="核算草稿改('押金',this.value)"></label>
+          <label class="房详项"><span>房卡押金</span><input class="房详框" type="number" step="0.01" value="${房间.房卡押金 ?? ''}" oninput="核算草稿改('房卡押金',this.value)"></label>` : ''}
+        </div>
+      </div>
+
+      <div class="房详分卡">
+        <div class="房详区头">
+          <div class="房详区题"><span class="房详区徽">${图标钱}</span><b>收款与状态</b></div>
+          <span class="房详小">改单月房租/管理费不影响房间档案</span>
         </div>
         <div class="房详网格3">
-          <label class="房详项"><span>本月实收（抄表后）</span><input class="房详框 强" type="number" step="0.01" value="${b.实收 || ''}" placeholder="0" onchange="核算详改逐房('${房}','${月}','实收',this.value,${已发})"></label>
-          <label class="房详项"><span>结转补缴（抄表前/追缴）</span><input class="房详框 强" type="number" step="0.01" value="${账单记.补缴 || ''}" placeholder="0" onchange="核算详调整('${房}','${月}',{补缴:this.value,抄表前:true},${已发})"></label>
-          <label class="房详项"><span>欠费滚存（转下月）</span><input class="房详框 强" type="number" step="0.01" value="${账单记.转下月 || ''}" placeholder="0" onchange="核算详调整('${房}','${月}',{转下月:this.value,同步下月结转:window._核算联动下月!==false},${已发})"></label>
+          <label class="房详项"><span>本月交租日（1–31号）${账单记.交租日覆盖 ? ' *' : ''}</span><input class="房详框" type="number" min="1" max="31" value="${b.交租日 || (b.交租日期 ? Number(String(b.交租日期).slice(8, 10)) : '')}" placeholder="如 15" oninput="核算草稿改('交租日',this.value)"></label>
+          <label class="房详项"><span>本月实收（抄表后）</span><input class="房详框 强" type="number" step="0.01" value="${b.实收 || ''}" placeholder="0" oninput="核算草稿改('实收',this.value)"></label>
+          <label class="房详项"><span>结转补缴（抄表前/追缴）</span><input class="房详框 强" type="number" step="0.01" value="${账单记.补缴 || ''}" placeholder="0" oninput="核算草稿改('补缴',this.value)"></label>
         </div>
         <div class="房详开关行">
-          <label class="房详胶囊开关 ${账单记.强制 ? '开' : ''}"><input type="checkbox" ${账单记.强制 ? 'checked' : ''} onchange="核算详改布尔('${房}','${月}','强制',this.checked)"><span>强制核收（已结清）</span></label>
-          <label class="房详胶囊开关 ${账单记.平账 ? '开' : ''}"><input type="checkbox" ${账单记.平账 ? 'checked' : ''} onchange="核算详改布尔('${房}','${月}','平账',this.checked)"><span>平账（抹平差额）</span></label>
-          ${Number(b.补收押金) > 0 ? `<button type="button" class="btn 次 小" style="margin-left:auto" onclick="撤销划转押金('${房}','${月}',()=>核算房详情('${房}','${月}'))">撤销划入押金（¥${数字(b.补收押金)}）</button>` : ''}
+          ${Number(b.补收押金) > 0 ? `<button type="button" class="btn 次 小" style="margin-right:auto" onclick="撤销划转押金('${房}','${月}',()=>核算房详情('${房}','${月}'))">撤销划入押金（¥${数字(b.补收押金)}）</button>` : ''}
+          <label class="房详胶囊开关 ${账单记.强制 ? '开' : ''}"><input type="checkbox" ${账单记.强制 ? 'checked' : ''} onchange="核算草稿改('强制',this.checked);this.closest('.房详胶囊开关').classList.toggle('开',this.checked)"><span>强制核收（已结清）</span></label>
+          <label class="房详胶囊开关 ${账单记.平账 ? '开' : ''}"><input type="checkbox" ${账单记.平账 ? 'checked' : ''} onchange="核算草稿改('平账',this.checked);this.closest('.房详胶囊开关').classList.toggle('开',this.checked)"><span>平账（抹平差额）</span></label>
         </div>
       </div>
     </div>`;
@@ -2675,9 +2753,12 @@ window.核算房详情 = async function(房号, 月份) {
     <div class="房详新壳">
       <div class="房详顶栏">
         <div class="房详标组">
-          <h2 style="margin:0">${房}</h2>
-          <span class="房详状态标">${转义(b.状态 || '')}</span>
-          ${b.租客 ? `<span class="房详小">${转义(b.租客)}</span>` : ''}
+          <div class="房详标行">
+            <h2 style="margin:0">${房}</h2>
+            <span class="房详状态标">${转义(b.状态 || '')}</span>
+            ${b.租客 ? `<span class="房详小">${转义(b.租客)}</span>` : ''}
+          </div>
+          <div class="房详副题">账单结算与收款管理</div>
         </div>
         <div class="房详切月">
           <button type="button" class="房详月钮" onclick="核算房详情('${房}','${上月}')">← ${上月}</button>
@@ -2689,11 +2770,124 @@ window.核算房详情 = async function(房号, 月份) {
       ${新卡}
       ${核验}
       <div class="房详底栏">
-        <button type="button" class="btn 次" onclick="核算房详情('${房}','${下月}')">改下月（${下月}）→</button>
-        <button type="button" class="btn" onclick="核算月('${月}')">← 返回 ${月} 核算列表</button>
+        <button type="button" class="btn 次" onclick="核算房详情('${房}','${下月}')">改下月（${下月}）</button>
+        <button type="button" class="btn 次" onclick="核算月('${月}')">返回</button>
+        <button type="button" class="btn" onclick="核算保存房详('${房}','${月}')">保存修改</button>
       </div>
     </div>`);
 
+};
+window.核算草稿改 = function(字段, 值) {
+  if (!window._房详草稿) return;
+  window._房详草稿[字段] = 值;
+};
+window.核算刷新水电预览 = function() {
+  const g = window._房详草稿;
+  if (!g) return;
+  const 水用 = Math.max(0, Math.round(((Number(g.水表) || 0) - (Number(g.上月水表) || 0)) * 100) / 100);
+  const 电用 = Math.max(0, Math.round(((Number(g.电表) || 0) - (Number(g.上月电表) || 0)) * 100) / 100);
+  const 水费 = Math.round(水用 * (Number(g.水费单价) || 0) * 100) / 100;
+  const 电费 = Math.round(电用 * (Number(g.电费单价) || 0) * 100) / 100;
+  const s1 = document.getElementById('房详水小计');
+  const s2 = document.getElementById('房详电小计');
+  const s0 = document.getElementById('房详水电总览');
+  if (s1 && g.表id) s1.innerHTML = `${水用} 方 · <b>${核算元(水费)}</b>`;
+  if (s2 && g.表id) s2.innerHTML = `${电用} 度 · <b>${核算元(电费)}</b>`;
+  if (s0 && g.表id) s0.innerHTML = `水 ${水用} 方 = <b>${核算元(水费)}</b> ｜ 电 ${电用} 度 = <b>${核算元(电费)}</b>`;
+};
+window.核算保存房详 = async function(房号, 月份) {
+  const 原 = window._房详原值 || {};
+  const 草 = window._房详草稿 || {};
+  const 等 = (a, b) => String(a ?? '') === String(b ?? '');
+
+  const 改抄表 = 草.表id && (!等(草.上月水表, 原.上月水表) || !等(草.水表, 原.水表) || !等(草.上月电表, 原.上月电表) || !等(草.电表, 原.电表));
+  const 改房租 = !等(草.月租覆盖, 原.月租覆盖);
+  const 改管理 = !等(草.管理费覆盖, 原.管理费覆盖);
+  const 改水价 = !等(草.水费单价, 原.水费单价);
+  const 改电价 = !等(草.电费单价, 原.电费单价);
+  const 改损耗 = !等(草.房间损耗, 原.房间损耗);
+  const 改说明 = !等(草.损耗说明, 原.损耗说明);
+  const 改实收 = !等(草.实收, 原.实收);
+  const 改强制 = !!草.强制 !== !!原.强制;
+  const 改平账 = !!草.平账 !== !!原.平账;
+  const 改结转 = !等(草.结转, 原.结转);
+  const 改补缴 = !等(草.补缴, 原.补缴);
+  const 改滚存 = !等(草.转下月, 原.转下月);
+  const 改押金 = 草.可改押金 && (!等(草.押金, 原.押金) || !等(草.房卡押金, 原.房卡押金));
+  const 改交租 = !等(草.交租日, 原.交租日);
+
+  const 有变动 = 改抄表 || 改房租 || 改管理 || 改水价 || 改电价 || 改损耗 || 改说明 || 改实收 || 改强制 || 改平账 || 改结转 || 改补缴 || 改滚存 || 改押金 || 改交租;
+  if (!有变动) return 核算月(月份);
+
+  if (改交租) {
+    const 日 = Math.round(Number(草.交租日));
+    if (!(日 >= 1 && 日 <= 31)) { 提示('交租日须为 1–31 号'); return; }
+  }
+  if (改抄表 && [草.上月水表, 草.水表, 草.上月电表, 草.电表].some(v => v === '' || v == null)) {
+    提示('水电度数不能为空'); return;
+  }
+  if (改押金 && (草.押金 === '' || 草.房卡押金 === '')) {
+    提示('押金不能为空，请输入数字'); return;
+  }
+
+  const 需撤 = 草.已发送 && 全局.settings && 月份 === 全局.settings.当前月份 &&
+    (改抄表 || 改房租 || 改管理 || 改水价 || 改电价 || 改损耗 || 改说明 || 改实收 || 改结转 || 改补缴 || 改滚存 || 改押金);
+  if (需撤) {
+    if (!(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。保存修改后账单会回到「待发送」。`))) return;
+    const u = await api('/api/bills/unsent', { method: 'POST', body: { 房号, 月份 } });
+    if (u && u.错误) { 提示(u.错误); return; }
+  }
+
+  if (改抄表) {
+    const 体 = {};
+    if (!等(草.上月水表, 原.上月水表)) 体.上月水表 = Number(草.上月水表);
+    if (!等(草.水表, 原.水表)) 体.水表 = Number(草.水表);
+    if (!等(草.上月电表, 原.上月电表)) 体.上月电表 = Number(草.上月电表);
+    if (!等(草.电表, 原.电表)) 体.电表 = Number(草.电表);
+    const r = await api(`/api/meters/${草.表id}`, { method: 'PUT', body: 体 });
+    if (r && r.错误) { 提示(r.错误); return; }
+  }
+  if (改押金) {
+    const 体 = { 月份, 核算修正: true };
+    if (!等(草.押金, 原.押金)) 体.押金 = Number(草.押金) || 0;
+    if (!等(草.房卡押金, 原.房卡押金)) 体.房卡押金 = Number(草.房卡押金) || 0;
+    const r = await api(`/api/audit/deposit/${encodeURIComponent(房号)}`, { method: 'PUT', body: 体 });
+    if (r && r.错误) { 提示(r.错误); return; }
+  }
+  if (改交租) {
+    const r = await api('/api/audit/fix-rentday', { method: 'POST', body: { 月份, 房号, 日: Math.round(Number(草.交租日)) } });
+    if (r && r.错误) { 提示(r.错误); return; }
+  }
+  if (改房租 || 改管理 || 改水价 || 改电价 || 改损耗 || 改说明 || 改实收 || 改强制 || 改平账) {
+    const 体 = { 房号, 月份 };
+    if (改房租) 体.月租覆盖 = 草.月租覆盖 === '' ? '' : Number(草.月租覆盖);
+    if (改管理) 体.管理费覆盖 = 草.管理费覆盖 === '' ? '' : Number(草.管理费覆盖);
+    if (改水价) 体.水费单价 = 草.水费单价 === '' ? '' : Number(草.水费单价);
+    if (改电价) 体.电费单价 = 草.电费单价 === '' ? '' : Number(草.电费单价);
+    if (改损耗) 体.房间损耗 = Number(草.房间损耗) || 0;
+    if (改说明) 体.损耗说明 = String(草.损耗说明 || '');
+    if (改实收) 体.实收 = Number(草.实收) || 0;
+    if (改强制) 体.强制 = !!草.强制;
+    if (改平账) 体.平账 = !!草.平账;
+    const r = await api('/api/bills/collect', { method: 'POST', body: 体 });
+    if (r && r.错误) { 提示(r.错误); return; }
+  }
+  if (改结转) {
+    const r = await api('/api/bills/adjust', { method: 'POST', body: { 房号, 月份, 结转: 草.结转 } });
+    if (r && r.错误) { 提示(r.错误); return; }
+  }
+  if (改补缴) {
+    const r = await api('/api/bills/adjust', { method: 'POST', body: { 房号, 月份, 补缴: 草.补缴, 抄表前: true } });
+    if (r && r.错误) { 提示(r.错误); return; }
+  }
+  if (改滚存) {
+    const r = await api('/api/bills/adjust', { method: 'POST', body: { 房号, 月份, 转下月: 草.转下月, 同步下月结转: !!草.同步下月结转 } });
+    if (r && r.错误) { 提示(r.错误); return; }
+  }
+
+  全局 = await api('/api/all');
+  提示('已保存修改');
+  return 核算月(月份);
 };
 window.核算详改布尔 = async function(房号, 月份, 字段, 值) {
   const r = await api('/api/bills/collect', { method: 'POST', body: { 房号, 月份, [字段]: !!值 } });
@@ -3018,9 +3212,8 @@ window.核算月 = async function(月份, 预设结果) {
       <div class="核算段题">修正数据（改完自动重算）</div>
       <div class="核算页签栏" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
         ${页签栏}${切换只看}
-        ${页签 === '月租' ? `<div style="margin-left:auto;display:inline-flex;align-items:center;gap:6px">
-          <input id="核算直达房号" type="text" placeholder="输入房号直达（回车打开详情）" style="width:190px;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:12.5px;outline:none" oninput="核算筛选房卡(this.value)" onkeydown="if(event.key==='Enter'&&!event.isComposing)核算直达打开('${月}')">
-          <button type="button" class="btn 小 次" onclick="核算直达打开('${月}')">直达</button>
+        ${页签 === '月租' ? `<div style="margin-left:auto;display:inline-flex;align-items:center">
+          <input id="核算直达房号" type="text" placeholder="输入房号直达（回车打开详情）" style="width:200px;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size:12.5px;outline:none" oninput="核算筛选房卡(this.value)" onkeydown="if(event.key==='Enter'&&!event.isComposing)核算直达打开('${月}')">
         </div>` : ''}
       </div>
       <div class="核算内容">${内容}</div>

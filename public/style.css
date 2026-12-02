@@ -448,12 +448,13 @@ th, td {
   white-space: nowrap;
 }
 th {
-  background: transparent;
+  background: var(--surface);
   color: var(--ink-3);
   font-size: var(--fs-sm);
   font-weight: var(--fw-medium);
   position: sticky;
   top: 0;
+  z-index: 3;
 }
 td.数字, th.数字 { text-align: right; min-width: 80px; }
 td.数字 { font-variant-numeric: tabular-nums; }
@@ -473,6 +474,7 @@ table.斑马 tr:hover td:first-child {
   background: var(--surface);
   z-index: 2;
 }
+.固定首列 th:first-child { z-index: 4; }
 .表格容器 table.固定首列 tr:nth-child(even) td:first-child { background: var(--surface-muted); }
 .表格容器 table.固定首列 tr:hover td:first-child { background: color-mix(in srgb, var(--ink) 8.5%, var(--surface)); }
 .币 {
@@ -1074,6 +1076,9 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 /* 添加租户 / 编辑房间弹窗（紧凑一屏版：660px 宽） */
 .模态框:has(.房表外卡) { max-width: 660px; }
 .房表外卡 { margin: -24px; border-radius: 16px; overflow: hidden; }
+.房表押金段 { display: inline-flex; gap: 3px; padding: 3px; border-radius: 999px; background: var(--surface-muted); border: 1px solid var(--border); flex-wrap: wrap; }
+.房表押金段 button { border: none; background: transparent; color: var(--ink-2); font-size: 12.5px; padding: 4px 11px; border-radius: 999px; cursor: pointer; transition: all .15s; }
+.房表押金段 button.开 { background: var(--ink); color: var(--surface); font-weight: 600; }
 .房表头 {
   padding: 13px 22px 11px;
   display: flex;
@@ -1529,18 +1534,95 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .隐藏项 { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--灰); border-radius: 8px; cursor: pointer; font-size: 14px; }
 .隐藏项 input { width: 16px; height: 16px; cursor: pointer; }
 
-/* 抄表输入框 */
+/* 未抄表：极简无竖线现代列表 + 一体化水电读数胶囊 */
+.未抄头 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.未抄计 { display: inline-flex; align-items: center; justify-content: center; margin-left: 8px; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--surface-muted); color: var(--ink-2); font-size: 12px; font-weight: 600; vertical-align: 1px; }
+.未抄示 { font-size: 12.5px; color: var(--ink-3); }
+.未抄列表 { display: flex; flex-direction: column; }
+.未抄行 {
+  display: grid;
+  grid-template-columns: minmax(150px, 190px) 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  transition: background .15s;
+}
+.未抄行:first-child { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.未抄行:hover { background: color-mix(in srgb, var(--surface-muted) 55%, transparent); }
+.未抄房区 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.未抄房号 { font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; min-width: 38px; }
+.未抄租客 { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.未抄日标 { font-size: 11.5px; color: var(--ink-3); background: var(--surface-muted); padding: 2px 0; min-width: 38px; text-align: center; border-radius: 999px; white-space: nowrap; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.未抄表组 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.读数胶囊 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 6px 0 10px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  border: 1px solid transparent;
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+.读数胶囊:hover { border-color: var(--border); }
+.读数胶囊:focus-within { background: var(--surface); border-color: var(--ink); box-shadow: 0 0 0 2px rgba(24,24,27,.07); }
+.读数标 {
+  width: 22px; height: 22px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11.5px; font-weight: 700; flex-shrink: 0;
+}
+.读数胶囊.水 .读数标 { background: rgba(37, 99, 235, .10); color: #2563EB; }
+.读数胶囊.电 .读数标 { background: rgba(217, 119, 6, .12); color: #B45309; }
+.读数上月 {
+  border: none; background: transparent; padding: 3px 6px; border-radius: 6px;
+  color: var(--ink-2); font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums;
+  font-family: inherit; cursor: pointer; min-width: 48px; text-align: right;
+  transition: background .15s, color .15s;
+}
+.读数上月:hover { background: rgba(24,24,27,.06); color: var(--ink); }
+.读数上月.已改 { color: var(--ink); font-weight: 700; background: rgba(24,24,27,.07); }
+.读数上月输 {
+  width: 62px; height: 26px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--ink); font-size: 13.5px; font-weight: 600;
+  text-align: right; font-variant-numeric: tabular-nums; outline: none;
+}
+.读数箭 { color: var(--ink-3); opacity: .55; font-size: 12px; flex-shrink: 0; user-select: none; }
+.读数本月 {
+  flex: 1; min-width: 0; height: 100%; border: none; background: transparent; outline: none;
+  padding: 0 8px 0 4px; font-size: 14px; font-weight: 600; color: var(--ink);
+  text-align: right; font-variant-numeric: tabular-nums; font-family: inherit;
+}
+.读数本月::placeholder { font-weight: 400; font-size: 12.5px; color: var(--ink-3); opacity: .65; }
+.未抄录钮 { height: 34px; padding: 0 16px; border-radius: 9px; font-size: 13px; font-weight: 600; }
+@media (max-width: 760px) {
+  .未抄行 { grid-template-columns: 1fr; gap: 10px; padding: 14px 4px; }
+  .未抄表组 { grid-template-columns: 1fr; }
+  .未抄录钮 { width: 100%; }
+}
 .抄表输入 {
-  width: 96px;
-  padding: 6px 8px;
-  border: 1px solid var(--边框);
-  border-radius: 7px;
-  font-size: 14px;
-  text-align: right;
-  background: var(--卡片);
-  color: var(--文字);
+  width: 96px; height: 32px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 8px;
+  font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums;
+  background: var(--surface); color: var(--ink);
 }
 .抄表输入:focus { outline: none; border-color: var(--ink); box-shadow: var(--focus-ring); }
+
+/* 房间档案紧凑均衡表格 */
+.房档表 { table-layout: fixed; width: 100%; min-width: 780px; }
+.房档表 th, .房档表 td { padding: 12px 14px; overflow: hidden; text-overflow: ellipsis; }
+.房档表 .列-房号 { width: 78px; }
+.房档表 .列-租客 { width: 104px; }
+.房档表 .列-电话 { width: 132px; }
+.房档表 .列-月租 { width: 104px; }
+.房档表 .列-押金 { width: 124px; }
+.房档表 .列-房卡 { width: 92px; }
+.房档表 .列-入住 { width: 118px; }
+.房档表 .列-操作 { width: auto; min-width: 132px; }
+.房档表 .房钱 { font-weight: 600; color: var(--ink); }
+.房档表 .房欠标 { display: inline-block; margin-left: 5px; font-size: 11px; font-weight: 600; color: var(--红, #DC2626); background: rgba(220,38,38,.08); padding: 1px 6px; border-radius: 999px; }
+.房档表 .淡占位 { color: var(--ink-3); opacity: .45; }
 
 .退房明细行 { padding: 8px 12px; background: var(--灰); border-radius: 8px; font-size: 14px; margin-top: 8px; }
 
@@ -2426,8 +2508,17 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .房卡.日租在住 .状态点标 { color: var(--text-daily-occupied); }
 
 @media (max-width: 1100px) {
-  .总览双栏 { grid-template-columns: 1fr; }
-  .总览右栏 { order: -1; height: auto; min-height: 0; }
+  .总览双栏 { display: flex; flex-direction: column; gap: 16px; }
+  .总览左栏,
+  #总览工作台容器,
+  .总览全景双栏,
+  .总览右栏 { display: contents; }
+  .总览左栏 > .卡片 { order: -2; margin-bottom: 0; }
+  .总览右栏 > .收支新卡 { order: 1; margin-bottom: 0; }
+  .总览右栏 > .待办卡 { order: 2; flex: none; margin-bottom: 0; }
+  .总览全景双栏 > .待处理卡 { order: 3; margin-bottom: 0; }
+  #总览工作台容器 > .总览指标六格 { order: 4; margin-bottom: 0; }
+  .总览全景双栏 > .全景卡 { order: 5; margin-bottom: 0; }
 }
 
 /* ============ 当月收支新版（SVG环形图 + 收入/支出构成双堆叠条） ============ */
@@ -5002,40 +5093,68 @@ body.有全站背景 .删模胶囊:not(.开) {
 .模态框:has(.房详新壳), .模态内容:has(.房详新壳), .模态盒:has(.房详新壳) { max-width: 960px !important; width: min(960px, 94vw) !important; }
 .房详新壳 { display: flex; flex-direction: column; gap: 16px; font-size: 14.5px; }
 .房详顶栏 { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
-.房详标组 { display: flex; align-items: center; gap: 10px; }
-.房详标组 h2 { font-size: 22px; }
-.房详状态标 { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--surface-muted); color: var(--ink-2); font-weight: 600; }
-.房详切月 { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-muted); padding: 4px; border-radius: 999px; }
+.房详标组 { display: flex; flex-direction: column; gap: 3px; }
+.房详标行 { display: flex; align-items: center; gap: 10px; }
+.房详标行 h2 { font-family: 'DIN Alternate', 'SF Pro Display', 'Bahnschrift', 'Segoe UI Variable Display', system-ui, sans-serif; font-size: 28px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.房详副题 { font-size: 12.5px; color: var(--ink-3); }
+.房详状态标 { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: var(--surface-muted); color: var(--ink-2); font-weight: 600; border: 1px solid var(--border); }
+.房详切月 { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-muted); padding: 4px; border-radius: 999px; border: 1px solid var(--border); }
 .房详月钮 { border: none; background: transparent; color: var(--ink-2); font-size: 13.5px; padding: 6px 14px; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s; }
 .房详月钮:hover { background: var(--surface); color: var(--ink); }
 .房详当前月 { font-size: 14px; font-weight: 700; padding: 6px 14px; border-radius: 999px; background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 
-.房详原卡 { background: var(--surface-muted); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.房详原头 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15px; }
-.房详徽 { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--surface); color: var(--ink-3); border: 1px solid var(--border); }
-.房详原总 { margin-left: auto; font-size: 14px; color: var(--ink-2); }
+.房详原卡 { background: var(--surface-muted); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+.房详原主 { display: grid; grid-template-columns: 230px 1fr; gap: 18px; align-items: center; }
+.房详原左 { display: flex; flex-direction: column; gap: 6px; padding-right: 16px; border-right: 1px solid var(--border); }
+.房详原标 { font-size: 13px; color: var(--ink-3); font-weight: 500; }
+.房详原额 { font-size: 30px; font-weight: 800; color: var(--ink); line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.房详原副 { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.房详徽 { align-self: flex-start; font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: var(--surface); color: var(--ink-3); border: 1px solid var(--border); margin-top: 2px; }
+.房详原右 { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.房详原总 { font-size: 13px; color: var(--ink-2); padding-left: 2px; font-variant-numeric: tabular-nums; }
 .房详原格 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .房详原项卡 { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
-.房详原项卡 > span { font-size: 12.5px; color: var(--ink-3); }
-.房详原项卡 > b { font-size: 15.5px; color: var(--ink); font-weight: 700; }
-.房详原项卡 > em { font-style: normal; font-size: 12.5px; color: var(--ink-3); line-height: 1.4; }
+.房详项头 { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); font-weight: 500; }
+.房详图 { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--surface-muted); border: 1px solid var(--border); color: var(--ink-2); }
+.房详原项卡 > b { font-size: 16px; color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.房详原项卡 > em { font-style: normal; font-size: 12px; color: var(--ink-3); line-height: 1.35; }
 
-.房详新卡 { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 18px; }
-.房详分区 { display: flex; flex-direction: column; gap: 10px; }
-.房详分区 + .房详分区 { padding-top: 16px; border-top: 1px dashed var(--border); }
+.房详分卡列 { display: flex; flex-direction: column; gap: 14px; }
+.房详分卡 { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.03); }
 .房详区头 { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 15px; }
-.房详区头 .房详小 { font-size: 13.5px; }
-.房详网格6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
-.房详网格5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.房详网格3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.房详项 { display: flex; flex-direction: column; gap: 5px; }
-.房详项 > span { font-size: 13px; color: var(--ink-2); font-weight: 500; }
-.房详框 { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 15px; outline: none; transition: border-color .15s, box-shadow .15s; }
-.房详框:focus { border-color: var(--ink); box-shadow: 0 0 0 2px rgba(24,24,27,.08); }
-.房详框.强 { font-weight: 600; font-size: 15.5px; }
-.房详空值 { padding: 9px 12px; border-radius: 9px; background: var(--surface-muted); color: var(--ink-3); font-size: 14.5px; }
-.房详联动勾 { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink-2); cursor: pointer; user-select: none; }
-.房详开关行 { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.房详区题 { display: flex; align-items: center; gap: 8px; }
+.房详区徽 { width: 26px; height: 26px; border-radius: 8px; background: var(--surface-muted); border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); flex-shrink: 0; }
+.房详区头 .房详小 { font-size: 13.5px; color: var(--ink-2); }
+.房详表双卡 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.房详表子卡 { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
+.房详表子头 { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.房详表小计 { margin-left: auto; font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.房详表小计 b { color: var(--ink); font-weight: 600; }
+.房详表三格 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.房详表输 { width: 100%; box-sizing: border-box; padding: 6px 2px; border: none; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--ink); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; outline: none; transition: border-color .15s; }
+.房详表输:hover { border-bottom-color: var(--ink-3); }
+.房详表输:focus { border-bottom-color: var(--ink); box-shadow: 0 1px 0 0 var(--ink); }
+.房详表静 { width: 100%; box-sizing: border-box; padding: 6px 2px; border-bottom: 1px solid transparent; font-size: 16px; font-weight: 600; color: var(--ink-3); }
+.房详网格4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.房详网格次行 { display: grid; grid-template-columns: 3fr 1fr; gap: 14px; }
+.房详网格3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.房详项 { display: flex; flex-direction: column; gap: 4px; }
+.房详项 > span { font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
+.房详框 { width: 100%; box-sizing: border-box; padding: 6px 2px; border: none; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--ink); font-size: 15.5px; font-weight: 600; font-variant-numeric: tabular-nums; outline: none; transition: border-color .15s; }
+.房详框:hover { border-bottom-color: var(--ink-3); }
+.房详框:focus { border-bottom-color: var(--ink); box-shadow: 0 1px 0 0 var(--ink); }
+.房详框.强 { font-weight: 700; font-size: 16px; }
+.房详框::placeholder { color: var(--ink-3); font-weight: 400; opacity: .7; }
+.房详滑开关 { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-muted); font-size: 12.5px; color: var(--ink-2); cursor: pointer; user-select: none; transition: border-color .15s, background .15s; }
+.房详滑开关:hover { border-color: var(--ink-3); }
+.房详滑开关 input { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+.房详滑轨 { position: relative; width: 30px; height: 18px; border-radius: 999px; background: var(--border); transition: background .18s; flex-shrink: 0; }
+.房详滑轨 i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.18); transition: transform .18s; }
+.房详滑开关.开 { background: var(--surface); border-color: var(--ink-3); color: var(--ink); }
+.房详滑开关.开 .房详滑轨 { background: var(--ink); }
+.房详滑开关.开 .房详滑轨 i { transform: translateX(12px); }
+.房详滑字 { font-weight: 500; }
+.房详开关行 { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; align-items: center; margin-top: 2px; }
 .房详胶囊开关 { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-muted); font-size: 13.5px; color: var(--ink-2); cursor: pointer; user-select: none; transition: all .15s; }
 .房详胶囊开关.开 { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .房详胶囊开关 input { accent-color: currentColor; margin: 0; }
@@ -5047,9 +5166,32 @@ body.有全站背景 .删模胶囊:not(.开) {
 .房详核文 { font-size: 13.5px; }
 .房详核解 { font-size: 13px; opacity: .85; }
 .房详底栏 { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.模态框 > .核算底栏,
+.房详新壳 > .房详底栏 {
+  position: sticky;
+  bottom: -24px;
+  z-index: 6;
+  align-items: center;
+  margin: 16px -24px -24px;
+  padding: 14px 24px;
+  background: var(--卡片);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 16px rgba(0, 0, 0, .06);
+}
+@media (max-width: 600px) {
+  .模态框 > .核算底栏,
+  .房详新壳 > .房详底栏 {
+    bottom: -20px;
+    margin: 14px -16px -20px;
+    padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+}
 @media (max-width: 720px) {
-  .房详原格 { grid-template-columns: 1fr; }
-  .房详网格6, .房详网格5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .房详原主 { grid-template-columns: 1fr; }
+  .房详原左 { padding-right: 0; padding-bottom: 12px; border-right: none; border-bottom: 1px solid var(--border); }
+  .房详原格, .房详表双卡, .房详网格次行 { grid-template-columns: 1fr; }
+  .房详网格4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .房详网格3 { grid-template-columns: 1fr; }
 }
 
@@ -5074,6 +5216,16 @@ body.有全站背景 .删模胶囊:not(.开) {
 .划押合计 b { font-size: 20px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .划押底栏 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 2px; }
 .划押底栏 .btn { width: 100%; padding: 11px 16px; border-radius: 11px; font-size: 14.5px; font-weight: 600; }
+.追缴摘卡 { background: var(--surface-muted); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.追缴摘行 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.追缴摘行 b { font-variant-numeric: tabular-nums; color: var(--ink); }
+.追缴摘行 b.红 { color: var(--红, #DC2626); }
+.追缴快捷 { display: flex; flex-wrap: wrap; gap: 6px; }
+.追缴快捷 button { border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 500; cursor: pointer; transition: all .15s; }
+.追缴快捷 button:hover { border-color: var(--ink); color: var(--ink); background: var(--surface-muted); }
+.追缴日期条 { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--ink-3); padding: 0 2px; }
+.追缴日期条 button { border: none; background: transparent; color: var(--ink-2); font-size: 12px; text-decoration: underline; cursor: pointer; padding: 0; }
+.追缴日期条 input[type="date"] { border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font-size: 12.5px; color: var(--ink); background: var(--surface); font-family: inherit; }
 @media (max-width: 480px) {
   .划押双卡 { grid-template-columns: 1fr; }
 }
@@ -5086,6 +5238,10 @@ body.数字滑调中, body.数字滑调中 * { cursor: ew-resize !important; use
 input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow: 0 0 0 2px rgba(24,24,27,.14) !important; }
 
 /* 备忘录入口按钮（与原极简卡片一致的无框轻图标） + 高级暖纸悬浮备忘写板（完全独立 .mb-* 作用域） */
+.其它无框输 { width: 100%; border: none; background: transparent; color: var(--ink-2); font-size: 14px; font-family: inherit; padding: 2px 0; outline: none; box-shadow: none; }
+.其它无框输::placeholder { color: var(--ink-3); opacity: .65; }
+.其它无框输:focus { color: var(--ink); border: none; outline: none; box-shadow: none; }
+.其它无框输.钱数 { width: 84px; text-align: right; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .备忘展板钮 { width: 28px; height: 28px; padding: 0; border: none; background: transparent; color: var(--ink-3); border-radius: 7px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background .15s, color .15s; }
 .备忘展板钮:hover { background: var(--surface-muted); color: var(--ink); }
 .mb-hl { background: #FEF08A; color: #1C1917; padding: 1px 4px; border-radius: 4px; }

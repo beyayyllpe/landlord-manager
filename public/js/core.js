@@ -747,23 +747,22 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       }
       if (dx === 0) return;
       const 速 = Math.abs(dx);
-      // 速度感应：滑得慢高精度，滑得快自动加速（Alt 极细 0.1x，Shift 极快 10x）
-      let 基准 = 允许小数 ? 0.1 : 1;
-      let 倍率 = 1;
-      if (ev.altKey) { 倍率 = 允许小数 ? 0.1 : 0.2; }
-      else if (ev.shiftKey) { 倍率 = 10; }
-      else if (速 <= 2) { 倍率 = 允许小数 ? 0.5 : 0.5; }
-      else if (速 <= 6) { 倍率 = 1; }
-      else if (速 <= 14) { 倍率 = 3; }
-      else if (速 <= 28) { 倍率 = 8; }
-      else { 倍率 = 20; }
+      // 整数高精度速度感应：慢滑极细（约 8px 变 ±1，好控制），快滑自动加速；永远不产生小数点
+      let 步进 = 0.125;
+      if (ev.altKey) { 步进 = 0.08; }
+      else if (ev.shiftKey) { 步进 = 5; }
+      else if (速 <= 2) { 步进 = 0.125; }
+      else if (速 <= 5) { 步进 = 0.35; }
+      else if (速 <= 12) { 步进 = 1; }
+      else if (速 <= 24) { 步进 = 3; }
+      else { 步进 = 8; }
 
-      当前值 = Math.min(maxVal, Math.max(minVal, 当前值 + dx * 基准 * 倍率));
-      const 显示值 = 允许小数
-        ? Math.round(当前值 * 100) / 100
-        : Math.round(当前值);
-      inp.value = String(显示值);
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      当前值 = Math.min(maxVal, Math.max(minVal, 当前值 + dx * 步进));
+      const 显示值 = Math.round(当前值);
+      if (String(显示值) !== inp.value) {
+        inp.value = String(显示值);
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      }
     };
 
     const 松开 = () => {

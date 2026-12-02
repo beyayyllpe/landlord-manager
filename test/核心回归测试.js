@@ -56,6 +56,16 @@ function renderProgress() {
   process.stdout.write(`\r\x1b[K${msg}`);
 }
 
+let currentChild = null;
+function 转发终止信号(sig, code) {
+  if (currentChild && !currentChild.killed) {
+    try { currentChild.kill(sig); } catch {}
+  }
+  process.exit(code);
+}
+process.once('SIGTERM', () => 转发终止信号('SIGTERM', 143));
+process.once('SIGINT', () => 转发终止信号('SIGINT', 130));
+
 function runSuite(suite) {
   return new Promise(resolve => {
     const header = `\n=== [${suite.name}] ===\n`;
@@ -69,6 +79,7 @@ function runSuite(suite) {
       env: process.env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    currentChild = child;
     let lineBuf = '';
     child.stdout.on('data', chunk => {
       const text = chunk.toString('utf8');

@@ -5,11 +5,23 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const net = require('net');
 const { spawn } = require('child_process');
 
-const PORT = 3129;
-const BASE = `http://127.0.0.1:${PORT}`;
+let PORT = 0;
+let BASE = '';
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tianhui-test-'));
+
+function 找空闲端口() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+    srv.on('error', reject);
+  });
+}
 
 function 北京日期() {
   const b = new Date(Date.now() + 8 * 3600 * 1000);
@@ -74,11 +86,20 @@ async function test(name, fn) {
 }
 
 async function main() {
+  PORT = await 找空闲端口();
+  BASE = `http://127.0.0.1:${PORT}`;
   准备隔离数据();
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { ...process.env, PORT: String(PORT), DATA_DIR: TMP_DIR, BACKUP_KEY: 'test-backup-key-123456' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  const 清理子进程 = () => {
+    try { if (!child.killed) child.kill('SIGTERM'); } catch (e) {}
+    try { fs.rmSync(TMP_DIR, { recursive: true, force: true }); } catch (e) {}
+  };
+  process.once('SIGTERM', () => { 清理子进程(); process.exit(143); });
+  process.once('SIGINT', () => { 清理子进程(); process.exit(130); });
+  process.once('exit', 清理子进程);
 
   let stderrBuf = '';
   child.stderr.on('data', d => { stderrBuf += d.toString(); });
@@ -735,6 +756,9 @@ async function main() {
       await req('POST', '/api/meters', { 房号: '702', 日期: '2027-01-05', 水表: 20, 电表: 200 });
       await req('POST', '/api/bills/collect', { 房号: '702', 月份: '2027-01', 实收: 2020, 强制: true });
       const sumBefore = (await req('GET', '/api/summary?month=2027-01')).json.月租已收;
+      // 入住月 2026-12 已交房卡 100（租房押金暂未交），入住月押金应付应保留 ¥100 不被归零
+      const b702In = (await req('GET', '/api/bills?month=2026-12')).json.find(x => x.房号 === '702');
+      assert.strictEqual(b702In.押金应付, 100, '暂未交押金但入住月已交房卡 100 时，入住月押金应付应保留 100');
       const bBefore = (await req('GET', '/api/bills?month=2027-01')).json.find(x => x.房号 === '702');
       assert.strictEqual(bBefore.押金未付, 1000, '未划入押金前账单应携带 押金未付=1000');
       // 划入 1000 押金
@@ -743,6 +767,8 @@ async function main() {
       assert.strictEqual(appDep.json.押金, 1000);
       assert.strictEqual(appDep.json.房卡押金, 100, '已有房卡押金应保留不归零');
       assert.strictEqual(appDep.json.待补押金, 0);
+      const b702InAfter = (await req('GET', '/api/bills?month=2026-12')).json.find(x => x.房号 === '702');
+      assert.strictEqual(b702InAfter.押金应付, 100, '次月划入 1000 押金后，入住月仍只计原房卡 100，不重复计入');
       const bAfter = (await req('GET', '/api/bills?month=2027-01')).json.find(x => x.房号 === '702');
       assert.strictEqual(bAfter.押金未付, 0, '划入押金后 押金未付 应清零');
       assert.strictEqual(bAfter.应付租金, 2020, '划入押金后应付含补收押金=2020');
@@ -882,6 +908,169 @@ async function main() {
       assert.ok(mList.some(x => x.id === mAdd.json.id && x.paper === 'linen' && x.完成 === true));
       const mDel = await req('DELETE', `/api/memos/${mAdd.json.id}`);
       assert.strictEqual(mDel.status, 200);
+    });
+
+    await test('25. 暂未交押金/分次早补与晚补押金口径 + 核验终端账单应付自洽', async () => {
+      // 模拟 901/908 混合场景：801 于 2027-02 入住，月租 1200、管理费 20，已交房卡押金 100，待补房屋押金 1000
+      await req('POST', '/api/properties', { 房号: '801', 房型: '月租' });
+      const rAdd = await req('POST', '/api/rooms', {
+        房号: '801', 租客姓名: '押金测试', 月租金: 1200, 管理费: 20,
+        押金: 100, 房卡押金: 0, 待补押金: 1000, 待补房卡押金: 0, 押金不计入入住月: true,
+        入住日: '2027-02-10', 水表底度: 10, 电表底度: 100
+      });
+      assert.strictEqual(rAdd.status, 200);
+      const bFeb = (await req('GET', '/api/bills?month=2027-02&房号=801')).json.find(x => x.房号 === '801');
+      assert.strictEqual(bFeb.新收押金, 100, '入住月已交的 100 押金必须保留，不得被暂未交押金清零');
+      assert.strictEqual(bFeb.押金未付, 1000, '应准确展示押金未付 1000');
+      assert.ok(String(bFeb.押金未付说明 || '').includes('1000'), '押金未付说明应自动带出房屋押金明细');
+      // 2月收房租 1000，滚存欠款 220 到 3 月，并将当前月切到 2027-03
+      await req('POST', '/api/bills/collect', { 房号: '801', 月份: '2027-02', 实收: 1000 });
+      const c801 = await req('POST', '/api/bills/carry', { 房号: '801', 月份: '2027-02' });
+      assert.strictEqual(c801.status, 200);
+      await req('POST', '/api/settings', { 当前月份: '2027-03' });
+      // 3月抄表前（03-05）追缴 300：220 清上月结转 + 80 划入押金（此时实收=0，扣补缴=80）
+      await req('POST', '/api/bills/arrears', { 房号: '801', 月份: '2027-03', 金额: 300, 日期: '2027-03-05' });
+      const allocPre = await req('POST', '/api/rooms/apply-deposit', { 房号: '801', 月份: '2027-03', 押金金额: 80, 房卡金额: 0 });
+      assert.strictEqual(allocPre.status, 200);
+      // 3月抄表（03-10）水用 2 方(10元)、电用 10 度(13元)，抄表后实收 1343（1243 清房租水电 + 100 补押金）
+      await req('POST', '/api/meters', { 房号: '801', 日期: '2027-03-10', 水表: 12, 电表: 110 });
+      await req('POST', '/api/bills/collect', { 房号: '801', 月份: '2027-03', 实收: 1343, 强制: true, 收款日期: '2027-03-10' });
+      const allocPost = await req('POST', '/api/rooms/apply-deposit', { 房号: '801', 月份: '2027-03', 押金金额: 100, 房卡金额: 0 });
+      assert.strictEqual(allocPost.status, 200);
+      const bMar = (await req('GET', '/api/bills?month=2027-03&房号=801')).json.find(x => x.房号 === '801');
+      assert.strictEqual(bMar.早补结转, 220, '抄表前追缴应结清上月结转 220');
+      assert.strictEqual(bMar.早补押金, 80, '抄表前先补的 80 押金必须计入早补押金，不得重复算进抄表后应付');
+      assert.strictEqual(bMar.押金未付, 820, '剩余押金未付应为 820');
+      // 核验终端第 1 条（含租客账单应付自洽校验）必须通过
+      const aud = (await req('POST', '/api/audit-month', { 月份: '2027-03' })).json;
+      assert.ok(!(aud.第一条异常 || []).some(x => x.房号 === '801'), `801 应通过核验，实际异常: ${JSON.stringify(aud.第一条异常)}`);
+    });
+
+    await test('26. 已退房房间历史水电账单还原、快照唯一去重与跨月结转读取', async () => {
+      // 882 在 2027-03 入住（底度 50/500），2027-04 抄表（60/600）欠款滚存 500，2027-05 退房
+      await req('POST', '/api/houses', { 房号: '882', 房型: '月租' });
+      const r882 = await req('POST', '/api/rooms', {
+        房号: '882', 租客姓名: '退房历史测', 月租金: 1000, 管理费: 20,
+        押金: 1000, 房卡押金: 50, 入住日: '2027-03-15', 水表底度: 50, 电表底度: 500
+      });
+      assert.strictEqual(r882.status, 200, `创建 882 失败: ${JSON.stringify(r882.json)}`);
+      await req('POST', '/api/settings', { 当前月份: '2027-04' });
+      await req('POST', '/api/meters', { 房号: '882', 日期: '2027-04-15', 水表: 60, 电表: 600 });
+      await req('POST', '/api/bills/collect', { 房号: '882', 月份: '2027-04', 实收: 700 });
+      const c882 = await req('POST', '/api/bills/carry', { 房号: '882', 月份: '2027-04' });
+      assert.strictEqual(c882.status, 200);
+      // 退房
+      await req('POST', '/api/settings', { 当前月份: '2027-05' });
+      const co = await req('POST', '/api/checkout', {
+        房号: '882', 日期: '2027-05-05', 上月水底: 60, 上月电底: 600, 退房水底: 62, 退房电底: 610,
+        退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: true
+      });
+      assert.strictEqual(co.status, 200);
+      // 1) 月度账单列表中 882 必须唯一（不得同时出现未出租 + 已退房双行）
+      const aprAll = (await req('GET', '/api/bills?month=2027-04')).json;
+      const hit882 = aprAll.filter(x => x.房号 === '882');
+      assert.strictEqual(hit882.length, 1, `已退房房号在月度列表中只能出现 1 次，实际 ${hit882.length}`);
+      assert.strictEqual(hit882[0].上月水底, 50, '已退房历史月必须通过退房快照还原上月水底');
+      assert.strictEqual(hit882[0].本月水底, 60, '已退房历史月必须还原本月水底');
+      assert.strictEqual(hit882[0].水费, 50, '已退房历史月水费应精确为 50');
+      assert.strictEqual(hit882[0].电费, 130, '已退房历史月电费应精确为 130');
+      assert.strictEqual(hit882[0].房租, 1000, '已退房历史月房租应为 1000');
+      assert.strictEqual(hit882[0].转下月, 500, '已退房历史月转下月应保留 500');
+      assert.strictEqual(hit882[0].当月状态, '欠款', '退房前的历史月应保留当月真实状态（欠款），供总账单展示');
+      assert.strictEqual(hit882[0].退房日期, '2027-05-05', '应携带退房日期以便区分退房前后的展示状态');
+      // 2) 搜房号全部历史也能查到已退房的 882 完整账单
+      const all882 = (await req('GET', '/api/bills?全部=1&房号=882')).json;
+      assert.ok(all882.some(x => x.月份 === '2027-04' && x.水费 === 50 && x.电费 === 130), '全部历史搜索必须包含已退房完整账单');
+    });
+
+    await test('27. 换新租客后历史月优先用前任退房快照（不串用新租客月租与水电底度）', async () => {
+      // 给刚退房的 882 换入新租客（2027-05-10 入住，月租 1500、底度 62/610）
+      const rNew = await req('POST', '/api/rooms', {
+        房号: '882', 租客姓名: '新租客', 月租金: 1500, 管理费: 30,
+        押金: 1500, 房卡押金: 50, 入住日: '2027-05-10', 水表底度: 62, 电表底度: 610
+      });
+      assert.strictEqual(rNew.status, 200);
+      // 回查 2027-04 历史月：必须仍用前任租客（月租 1000、管理费 20、底度 50/500），绝不串成新租客的 1500/62
+      const apr882 = (await req('GET', '/api/bills?month=2027-04')).json.find(x => x.房号 === '882');
+      assert.strictEqual(apr882.房租, 1000, '换新租客后历史月房租必须保持前任的 1000');
+      assert.strictEqual(apr882.管理费, 20, '换新租客后历史月管理费必须保持前任的 20');
+      assert.strictEqual(apr882.上月水底, 50, '换新租客后历史月水表底度必须保持前任的 50');
+      assert.strictEqual(apr882.水费, 50, '换新租客后历史月水费必须保持 50');
+    });
+
+    await test('28. 追缴按抄表日自动拆分早补/晚补（抄表前冲应付、抄表后不减应付）', async () => {
+      // 883 在 2027-05 欠款滚存 300 到 2027-06；2027-06 抄表日 06-12，06-08 早补 100，06-15 晚补 200
+      await req('POST', '/api/houses', { 房号: '883', 房型: '月租' });
+      const r883 = await req('POST', '/api/rooms', {
+        房号: '883', 租客姓名: '追缴拆分测', 月租金: 900, 管理费: 20,
+        押金: 900, 房卡押金: 50, 入住日: '2027-05-12', 水表底度: 20, 电表底度: 200
+      });
+      assert.strictEqual(r883.status, 200);
+      await req('POST', '/api/bills/collect', { 房号: '883', 月份: '2027-05', 实收: 620 });
+      const c883 = await req('POST', '/api/bills/carry', { 房号: '883', 月份: '2027-05' });
+      assert.strictEqual(c883.status, 200);
+      await req('POST', '/api/settings', { 当前月份: '2027-06' });
+      await req('POST', '/api/bills/arrears', { 房号: '883', 月份: '2027-06', 金额: 100, 日期: '2027-06-08' });
+      await req('POST', '/api/meters', { 房号: '883', 日期: '2027-06-12', 水表: 22, 电表: 210 });
+      await req('POST', '/api/bills/arrears', { 房号: '883', 月份: '2027-06', 金额: 200, 日期: '2027-06-15' });
+      const bJun = (await req('GET', '/api/bills?month=2027-06&房号=883')).json.find(x => x.房号 === '883');
+      assert.strictEqual(bJun.结转, 300);
+      assert.strictEqual(bJun.早补结转, 100, '抄表前 06-08 追缴 100 应计入早补结转');
+      assert.strictEqual(bJun.晚补结转, 200, '抄表后 06-15 追缴 200 应计入晚补结转');
+    });
+
+    await test('29. 同月前任退房+新任入住优先匹配新任 & 跨租客水电底度隔离（602 场景）', async () => {
+      // 884 前任于 2027-06-10 入住（月租 950、底度 100/1000），2027-07-15 退房；新任于 2027-07-20 入住（月租 900、底度 115/1120），2027-08-25 退房
+      await req('POST', '/api/houses', { 房号: '884', 房型: '月租' });
+      await req('POST', '/api/settings', { 当前月份: '2027-06' });
+      await req('POST', '/api/rooms', {
+        房号: '884', 租客姓名: '前任A', 月租金: 950, 管理费: 20, 押金: 950, 房卡押金: 50,
+        入住日: '2027-06-10', 水表底度: 100, 电表底度: 1000
+      });
+      await req('POST', '/api/meters', { 房号: '884', 日期: '2027-06-10', 水表: 100, 电表: 1000 });
+      await req('POST', '/api/bills/collect', { 房号: '884', 月份: '2027-06', 实收: 970, 强制: true });
+      await req('POST', '/api/settings', { 当前月份: '2027-07' });
+      await req('POST', '/api/checkout', {
+        房号: '884', 日期: '2027-07-15', 上月水底: 100, 上月电底: 1000, 退房水底: 115, 退房电底: 1120,
+        退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: true
+      });
+      // 同月 07-20 新任 B 入住并交首月房租 920，次月 08-25 退房
+      await req('POST', '/api/rooms', {
+        房号: '884', 租客姓名: '新任B', 月租金: 900, 管理费: 20, 押金: 900, 房卡押金: 100,
+        入住日: '2027-07-20', 水表底度: 115, 电表底度: 1120
+      });
+      await req('POST', '/api/bills/collect', { 房号: '884', 月份: '2027-07', 实收: 920, 强制: true });
+      await req('POST', '/api/settings', { 当前月份: '2027-08' });
+      // 在 2027-08 留一条空账单后退房，测试跨租客上月底度隔离
+      await req('POST', '/api/bills/collect', { 房号: '884', 月份: '2027-08', 损耗说明: '退房前备注' });
+      await req('POST', '/api/checkout', {
+        房号: '884', 日期: '2027-08-25', 上月水底: 115, 上月电底: 1120, 退房水底: 120, 退房电底: 1180,
+        退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: true
+      });
+      // 验证 2027-07 匹配新任 B（月租 900、交租日 20、当月新租）
+      const jul884 = (await req('GET', '/api/bills?month=2027-07&房号=884')).json.find(x => x.房号 === '884');
+      assert.strictEqual(jul884.房租, 900, '同月退房+新租应匹配新入住租客（月租 900）');
+      assert.strictEqual(jul884.交租日, 20, '交租日应为新任的 20 号');
+      assert.strictEqual(jul884.当月新租, true, '新任入住当月应标为当月新租');
+      // 验证 2027-08 上月底度是新任 B 的 115/1120，绝不串回前任 A 的 100/1000
+      const aug884 = (await req('GET', '/api/bills?month=2027-08&房号=884')).json.find(x => x.房号 === '884');
+      assert.strictEqual(aug884.上月水底, 115, '上月水底必须隔离前任旧抄表，保持新任底度 115');
+      assert.strictEqual(aug884.上月电底, 1120, '上月电底必须保持新任底度 1120');
+    });
+
+    await test('30. 退房前历史月纳入核验第 1 条异常拦截 & 总账单与月度列表口径恒等', async () => {
+      // 故意把已退房的 884 在 2027-06（退房前历史月）实收改错为 500（应为 970），核验第 1 条必须抓出异常！
+      await req('POST', '/api/bills/collect', { 房号: '884', 月份: '2027-06', 实收: 500, 强制: true });
+      const audBad = (await req('POST', '/api/audit-month', { 月份: '2027-06' })).json;
+      assert.ok((audBad.第一条异常 || []).some(x => x.房号 === '884'), '退房前历史月出现实收与应付不符时，核验第 1 条必须拦截报错');
+      // 改回正确实收 970 后核验消除，且 /api/summary 月租已收与 /api/bills 非未出租行合计严格相等
+      await req('POST', '/api/bills/collect', { 房号: '884', 月份: '2027-06', 实收: 970, 强制: true });
+      const audOk = (await req('POST', '/api/audit-month', { 月份: '2027-06' })).json;
+      assert.ok(!(audOk.第一条异常 || []).some(x => x.房号 === '884'), '修正后 884 核验异常应消除');
+      const sum06 = (await req('GET', '/api/summary?month=2027-06')).json;
+      const list06 = (await req('GET', '/api/bills?month=2027-06')).json;
+      const listTotal = Math.round(list06.filter(b => b.状态 !== '未出租').reduce((s, b) => s + (Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0), 0) * 100) / 100;
+      assert.strictEqual(sum06.月租已收, listTotal, '算月已收与月度账单列表实收合计必须 100% 恒等');
     });
 
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);

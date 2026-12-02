@@ -6,22 +6,27 @@ async function 渲染房间(容器) {
     ${硬账目卡片(在租列表)}
     <div class="卡片">
       <div class="工具栏"><span style="color:var(--次文字);font-size:var(--fs-sm);flex:1">共 ${在租列表.length} 间在租</span><button class="btn" onclick="打开房间模态()">+ 添加租户</button></div>
-      <div class="表格容器"><table class="固定首列">
-        <tr><th>房号</th><th>租客</th><th>电话</th><th class="数字">月租</th><th class="数字">押金</th><th class="数字">房卡押金</th><th>入住日</th><th class="操作列">操作</th></tr>
-        ${在租列表.map(r => `<tr>
-          <td><b>${转义(r.房号)}</b></td>
-          <td>${转义(r.租客姓名||'')}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(r.电话||'')}</td>
-          <td class="数字">${数字(r.月租金)}</td>
-          <td class="数字">${数字(r.押金)}</td>
-          <td class="数字">${数字(r.房卡押金)}</td>
-          <td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(r.入住日||'—')}</td>
-          <td class="操作列" style="white-space:nowrap">
+      <div class="表格容器"><table class="固定首列 房档表">
+        <tr><th class="列-房号">房号</th><th class="列-租客">租客</th><th class="列-电话">电话</th><th class="数字 列-月租">月租</th><th class="数字 列-押金">押金</th><th class="数字 列-房卡">房卡</th><th class="列-入住">入住日</th><th class="操作列 列-操作">操作</th></tr>
+        ${在租列表.map(r => {
+          const 欠押 = Number(r.待补押金) || 0;
+          const 欠卡 = Number(r.待补房卡押金) || 0;
+          return `<tr>
+          <td class="列-房号"><b>${转义(r.房号)}</b></td>
+          <td class="列-租客">${r.租客姓名 ? 转义(r.租客姓名) : '<span class="淡占位">—</span>'}</td>
+          <td class="列-电话" style="color:var(--次文字);font-variant-numeric:tabular-nums">${r.电话 ? 转义(r.电话) : '<span class="淡占位">—</span>'}</td>
+          <td class="数字 列-月租 房钱"><span class="币">¥</span>${数字(r.月租金)}</td>
+          <td class="数字 列-押金"><span class="币">¥</span>${数字(r.押金)}${欠押 > 0 ? `<span class="房欠标">待补${数字(欠押)}</span>` : ''}</td>
+          <td class="数字 列-房卡"><span class="币">¥</span>${数字(r.房卡押金)}${欠卡 > 0 ? `<span class="房欠标">待补${数字(欠卡)}</span>` : ''}</td>
+          <td class="列-入住" style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(r.入住日||'—')}</td>
+          <td class="操作列 列-操作" style="white-space:nowrap">
             <button type="button" class="文字链 主" onclick="打开详情('${转义(r.房号)}')">详情</button>
             <button type="button" class="文字链 黄" onclick="打开换房模态('${转义(r.房号)}')">换房</button>
             ${(r.预缴笔数 || 0) > 0 ? `<button type="button" class="文字链 绿" onclick="打开预缴模态('${转义(r.房号)}')" title="预缴余额 ¥${数字(r.预缴余额 || 0)}">预缴</button>` : ''}
             <button type="button" class="文字链 危" onclick="打开退房模态('${转义(r.房号)}')">退房</button>
           </td>
-        </tr>`).join('')}
+        </tr>`;
+        }).join('')}
         ${在租列表.length ? '' : '<tr><td colspan="8" class="空">暂无在租房间，点右上角「添加租户」录入</td></tr>'}
       </table></div>
     </div>`;
@@ -418,16 +423,32 @@ function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
         ${数('管理费', 'f管理费', '管理费<span class="req">*</span>', '0')}
         ${数('押金', 'f押金', '押金', '0')}
         ${数('房卡押金', 'f房卡押金', '房卡押金', '0')}
-        <div class="房表字段 整行" style="display:flex;gap:18px;flex-wrap:wrap;padding-top:4px">
-          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13.5px;color:var(--文字)">
-            <input type="checkbox" id="f暂未交押金" ${(Number(r.待补押金) > 0 || Number(r.待补房卡押金) > 0) ? 'checked' : ''} onchange="切换暂未交押金(this.checked)">
-            <span>暂未交押金（后续从实收划转：默认 1 个月租金押金 + ¥50 房卡）</span>
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;color:var(--次文字)">
-            <input type="checkbox" id="f押金不计入住月" ${r.押金不计入入住月 ? 'checked' : ''}>
-            <span>押金已在后续账单补收（不计入入住月）</span>
-          </label>
+        ${(() => {
+          const 有待补 = Number(r.待补押金) > 0 || Number(r.待补房卡押金) > 0;
+          const 押金模式 = 有待补 ? '暂未交' : '已交';
+          return `
+        <div class="房表字段 整行" style="padding-top:4px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <span style="font-size:12.5px;color:var(--次文字)">押金收缴方式</span>
+            <input type="hidden" id="f押金模式" value="${押金模式}" data-keep-no-entry="${!有待补 && r.押金不计入入住月 ? '1' : '0'}">
+            <div class="房表押金段" id="房表押金段">
+              <button type="button" class="${押金模式 === '已交' ? '开' : ''}" onclick="切换押金模式('已交')">随入住收齐</button>
+              <button type="button" class="${押金模式 === '暂未交' ? '开' : ''}" onclick="切换押金模式('暂未交')">暂未交（后续划转）</button>
+            </div>
+          </div>
+          <div id="押金模式提示" style="font-size:12px;color:var(--次文字);margin-top:4px">${押金模式 === '暂未交' ? '将标红提示待补押金，后续收款后可点「划入押金」从实收划转' : ''}</div>
         </div>
+        <div id="待补押金行" class="房表字段 整行" style="display:${有待补 ? 'grid' : 'none'};grid-template-columns:1fr 1fr;gap:12px;padding:10px 12px;border-radius:10px;background:var(--surface-muted);border:1px solid var(--border)">
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--次文字)">
+            <span>待补押金（元）</span>
+            <input type="number" id="f待补押金" step="0.01" value="${Number(r.待补押金) || ''}" placeholder="默认 1 个月租金">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--次文字)">
+            <span>待补房卡押金（元）</span>
+            <input type="number" id="f待补房卡押金" step="0.01" value="${r.待补房卡押金 != null ? r.待补房卡押金 : ''}" placeholder="已交房卡填 0">
+          </label>
+        </div>`;
+        })()}
       </div>
     </section>
 
@@ -480,23 +501,46 @@ window.更新预缴试算 = function() {
   const fmt = d => `${d.getFullYear()}年${d.getMonth() + 1}月`;
   范围el.textContent = 月数 > 0 ? `抵扣期间：${fmt(new Date(y, m - 1, 1))} – ${fmt(止)}` : '预缴金不足一个月租金';
 };
-window.切换暂未交押金 = function(勾选) {
-  const e押 = document.getElementById('f押金'), e不计 = document.getElementById('f押金不计入住月');
-  if (勾选) {
+window.切换押金模式 = function(模式) {
+  const 隐藏 = document.getElementById('f押金模式');
+  if (隐藏) 隐藏.value = 模式;
+  document.querySelectorAll('#房表押金段 button').forEach(btn => {
+    const t = btn.textContent || '';
+    const 匹配 = (模式 === '已交' && t.includes('随入住')) || (模式 === '暂未交' && t.includes('暂未交'));
+    btn.classList.toggle('开', 匹配);
+  });
+  const 提示框 = document.getElementById('押金模式提示');
+  if (提示框) {
+    提示框.textContent = 模式 === '暂未交'
+      ? '将标红提示待补押金，后续收款后可点「划入押金」从实收划转'
+      : '';
+  }
+  const e押 = document.getElementById('f押金');
+  const 行 = document.getElementById('待补押金行'), e待押 = document.getElementById('f待补押金'), e待卡 = document.getElementById('f待补房卡押金');
+  if (行) 行.style.display = 模式 === '暂未交' ? 'grid' : 'none';
+  if (模式 === '暂未交') {
     if (e押) e押.value = '0';
-    if (e不计) e不计.checked = true;
+    const 月租数 = Number(document.getElementById('f月租')?.value) || 0;
+    const 房卡数 = Number(document.getElementById('f房卡押金')?.value) || 0;
+    if (e待押 && !(Number(e待押.value) > 0)) e待押.value = 月租数 || '';
+    if (e待卡 && e待卡.value === '') e待卡.value = 房卡数 > 0 ? '0' : '50';
   }
 };
 function 收集房间数据() {
-  const 暂未 = document.getElementById('f暂未交押金')?.checked || false;
+  const 隐藏 = document.getElementById('f押金模式');
+  const 模式 = 隐藏?.value || '已交';
+  const 暂未 = 模式 === '暂未交';
+  const 保留不计 = 隐藏?.dataset?.keepNoEntry === '1';
   const 月租数 = Number(document.getElementById('f月租').value) || 0;
   const 房卡数 = Number(document.getElementById('f房卡押金').value) || 0;
+  const 待押输 = document.getElementById('f待补押金')?.value;
+  const 待卡输 = document.getElementById('f待补房卡押金')?.value;
   return {
-    月租金: document.getElementById('f月租').value, 押金: 暂未 ? 0 : document.getElementById('f押金').value,
+    月租金: document.getElementById('f月租').value, 押金: document.getElementById('f押金').value,
     管理费: document.getElementById('f管理费').value, 房卡押金: document.getElementById('f房卡押金').value,
-    待补押金: 暂未 ? 月租数 : 0,
-    待补房卡押金: (暂未 && !(房卡数 > 0)) ? 50 : 0,
-    押金不计入入住月: 暂未 ? true : (document.getElementById('f押金不计入住月')?.checked || false),
+    待补押金: 暂未 ? (待押输 !== '' && 待押输 != null ? Math.max(0, Number(待押输) || 0) : 月租数) : 0,
+    待补房卡押金: 暂未 ? (待卡输 !== '' && 待卡输 != null ? Math.max(0, Number(待卡输) || 0) : (房卡数 > 0 ? 0 : 50)) : 0,
+    押金不计入入住月: 暂未 ? true : 保留不计,
     水费单价: document.getElementById('f水单价').value, 电费单价: document.getElementById('f电单价').value,
     水表底度: document.getElementById('f水底').value, 电表底度: document.getElementById('f电底').value,
     租客姓名: document.getElementById('f租客').value, 电话: document.getElementById('f电话').value,

@@ -1,4 +1,8 @@
 {
+  "scripts": {
+    "start": "node server.js",
+    "test": "node \"test/核心回归测试.js\""
+  },
   "dependencies": {
     "express": "^5.2.1"
   }

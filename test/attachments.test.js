@@ -5,10 +5,31 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const net = require('net');
 const { spawn } = require('child_process');
 
 const KEY = 'test-backup-key-123456';
 const PASS = 'testpass123';
+const 活动子进程 = new Set();
+const 临时目录表 = new Set();
+function 兜底清理() {
+  for (const c of 活动子进程) { try { if (!c.killed) c.kill('SIGTERM'); } catch (e) {} }
+  for (const d of 临时目录表) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }
+}
+process.once('SIGTERM', () => { 兜底清理(); process.exit(143); });
+process.once('SIGINT', () => { 兜底清理(); process.exit(130); });
+process.once('exit', 兜底清理);
+
+function 找空闲端口() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+    srv.on('error', reject);
+  });
+}
 
 function 北京日期() {
   const b = new Date(Date.now() + 8 * 3600 * 1000);
@@ -35,12 +56,16 @@ function 造JPEG(n = 3000) { return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff
 function 造PDF(n = 2000) { return Buffer.concat([Buffer.from('%PDF-1.4\n'), crypto.randomBytes(n)]); }
 
 async function 启动服务(port, dataDir, withKey, reuseDir = false) {
+  const 实际端口 = port || await 找空闲端口();
+  临时目录表.add(dataDir);
   if (!reuseDir) 准备数据目录(dataDir);
-  const env = { ...process.env, PORT: String(port), DATA_DIR: dataDir };
+  const env = { ...process.env, PORT: String(实际端口), DATA_DIR: dataDir };
   if (withKey) env.BACKUP_KEY = KEY; else delete env.BACKUP_KEY;
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  活动子进程.add(child);
+  child.on('exit', () => 活动子进程.delete(child));
   child.stderr.on('data', () => {});
-  const base = `http://127.0.0.1:${port}`;
+  const base = `http://127.0.0.1:${实际端口}`;
   for (let i = 0; i < 80; i++) {
     try { const r = await fetch(`${base}/login`); if (r.status === 200) break; } catch (e) {}
     await new Promise(r => setTimeout(r, 100));
@@ -76,7 +101,7 @@ async function 用例(名, 函数) {
 
 async function 场景A_已配置密钥() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'att-a-'));
-  const ctx = await 启动服务(3131, dir, true);
+  const ctx = await 启动服务(0, dir, true);
   const 房号 = 'A202';
   let jpgPid, pdfPid, jpgBytes, pdfBytes, roomId, checkoutId, archiveDir;
   try {
@@ -350,7 +375,7 @@ async function 场景A_已配置密钥() {
 
 async function 场景B_未解锁排队与密钥校验() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'att-b-'));
-  let ctx = await 启动服务(3132, dir, false);
+  let ctx = await 启动服务(0, dir, false);
   let 归档名;
   try {
     await 用例('B1 未解锁备份密钥时，附件上传被拒绝并提示解锁', async () => {
@@ -391,7 +416,7 @@ async function 场景B_未解锁排队与密钥校验() {
 
     await 用例('B5 重启后：错误密钥解锁被拒绝（400），原密钥解锁通过且数据可读', async () => {
       await 停止(ctx);
-      ctx = await 启动服务(3132, dir, false, true);
+      ctx = await 启动服务(0, dir, false, true);
       const 错 = await 请求(ctx, 'POST', '/api/backup/unlock', { 密钥: 'wrong-backup-key-999' });
       assert.strictEqual(错.status, 400, '错误密钥应返回 400');
       assert.ok(错.json.错误 && 错.json.错误.includes('不一致'));
