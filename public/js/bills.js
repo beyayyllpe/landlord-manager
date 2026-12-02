@@ -19,8 +19,8 @@ function 追缴拆分显示(b) {
 }
 // 红字只留一行：欠多少，有滚存就接一句。有抄表后追缴时写「尚欠」，否则写「欠」。
 function 欠款提示(b, 有追缴) {
-  const 欠 = b.状态 === '欠款' ? (Number(b.欠款) || 0) : 0;
-  const 转 = Number(b.转下月) || 0;
+  const 欠 = b.状态 === '欠款' ? Math.round(Math.max(0, Number(b.欠款) || 0)) : 0;
+  const 转 = Math.round(Math.max(0, Number(b.转下月) || 0));
   const 头 = 有追缴 > 0 ? '尚欠' : '欠';
   if (欠 > 0 && 转 > 0) return Math.abs(欠 - 转) < 1 ? `${头} ¥${数字(欠)}，已滚存到下月` : `${头} ¥${数字(欠)}，其中 ¥${数字(转)} 已滚存到下月`;
   if (欠 > 0) return `${头} ¥${数字(欠)}`;
@@ -142,6 +142,12 @@ async function 加载租客账单列表() {
           <span class="明细用量"></span>
           <span class="明细金额"><input id="损${转义(b.房号)}金额" type="number" class="抄表输入 钱数" value="${b.房间损耗 || ''}" placeholder="其它金额" ${(月份锁定(b.月份) || b.已发送) ? 'disabled' : ''} onchange="改损耗('${转义(b.房号)}','${b.月份}',this.value,${锁定发送 ? 'true' : 'false'})"></span>
         </div>
+        ${Number(b.押金未付) > 0 ? `<div class="明细行">
+          <span class="明细标签"><span class="标签名" style="color:var(--红,#DC2626)">押金未付</span></span>
+          <span class="明细底度">${Number(b.待补押金) > 0 && Number(b.待补房卡押金) > 0 ? `押金 ¥${数字(b.待补押金)} + 房卡押金 ¥${数字(b.待补房卡押金)}` : '待补缴押金'}</span>
+          <span class="明细用量"></span>
+          <span class="明细金额"><b class="钱数" style="color:var(--红,#DC2626)">¥${数字(b.押金未付)}</b></span>
+        </div>` : ''}
       </div>
 
       <div class="汇总行">
@@ -151,7 +157,8 @@ async function 加载租客账单列表() {
           <span>水费 <b>${水电可用 ? '¥' + 数字(b.水费) : '—'}</b></span>
           <span>电费 <b>${水电可用 ? '¥' + 数字(b.电费) : '—'}</b></span>
           <span>其它 <b>¥${数字(b.房间损耗)}</b></span>
-          ${b.押金应付 ? `<span>押金 <b>¥${数字(b.押金应付)}</b></span>` : ''}
+          ${Number(b.新收押金) > 0 ? `<span>押金 <b>¥${数字(b.新收押金)}</b></span>` : ''}
+          ${Number(b.押金未付) > 0 ? `<span>押金未付 <b style="color:var(--红,#DC2626)">¥${数字(b.押金未付)}</b></span>` : ''}
           ${结转 ? `<span>上月结转 <b>¥${数字(结转)}</b>${追缴拆分显示(b).行内文 ? ` <em class="绿字">${追缴拆分显示(b).行内文}</em>` : ''}</span>` : ''}
         </div>
         <span class="应付"><span class="金额词">应付：</span><b class="钱数">${应付文值(b)}</b></span>
@@ -193,11 +200,12 @@ function 生成账单图片Blob(原始) {
   const 结转剩余 = 结转 - 已追缴结转;
   const 应付文 = 应付文值(b);
   const 有其它 = Number(b.房间损耗) > 0 || !!(b.损耗说明 && String(b.损耗说明).trim());
+  const 有押金未付 = Number(b.押金未付) > 0;
 
   const W = 980;
   const padX = 32;
   const rowH = 54;
-  const 行数 = 有其它 ? 3 : 2;
+  const 行数 = 2 + (有其它 ? 1 : 0) + (有押金未付 ? 1 : 0);
   const headerH = 68;
   const summaryH = 64;
   const H = headerH + 行数 * rowH + 22 + summaryH + 28;
@@ -299,6 +307,17 @@ function 生成账单图片Blob(原始) {
     );
     curY += rowH;
   }
+  if (有押金未付) {
+    画明细行(
+      curY,
+      '押金未付',
+      '',
+      (Number(b.待补押金) > 0 && Number(b.待补房卡押金) > 0) ? `押金 ¥${数字(b.待补押金)} + 房卡 ¥${数字(b.待补房卡押金)}` : '待补缴押金',
+      '',
+      `¥${数字(b.押金未付)}`
+    );
+    curY += rowH;
+  }
 
   // 底部浅灰汇总条
   const sumY = curY + 18;
@@ -323,6 +342,8 @@ function 生成账单图片Blob(原始) {
   画汇总项('水费', 水电可用 ? '¥' + 数字(b.水费) : '—');
   画汇总项('电费', 水电可用 ? '¥' + 数字(b.电费) : '—');
   画汇总项('其它', '¥' + 数字(b.房间损耗));
+  if (Number(b.新收押金) > 0) 画汇总项('押金', '¥' + 数字(b.新收押金));
+  if (有押金未付) 画汇总项('押金未付', '¥' + 数字(b.押金未付));
   if (结转) {
     画汇总项('上月结转', '¥' + 数字(结转));
     const 行文 = 追缴拆分显示(b).行内文;
@@ -446,6 +467,8 @@ window.复制租客账单 = async function(idx) {
     水电可用 ? `电费：${b.上月电底 ?? '—'} → ${b.本月电底 ?? '—'}（用 ${精金额(b.用电量)} 度 × ${精金额(b.电费单价)} = ¥${精金额(b.电费)}）` : `电费：${免算 ? '当月新租免算' : '未抄表'}`,
   ];
   if (Number(b.房间损耗) || b.损耗说明) 行们.push(`其它：¥${数字(b.房间损耗)}${b.损耗说明 ? '（' + b.损耗说明 + '）' : ''}`);
+  if (Number(b.押金未付) > 0) 行们.push(`押金未付：¥${数字(b.押金未付)}`);
+  if (Number(b.新收押金) > 0) 行们.push(`押金：¥${数字(b.新收押金)}`);
   if (结转) 行们.push(`上月结转：¥${数字(结转)}${追缴拆分显示(b).行内文 ? '（' + 追缴拆分显示(b).行内文 + '）' : ''}`);
   行们.push(`合计应付：${应付}`);
   if (结转 && 追缴拆分显示(b).下方文) 行们.push(追缴拆分显示(b).下方文);
@@ -499,8 +522,9 @@ function 应付文值(b) {
     return 结转 > 0 ? '¥' + 数字(剩) : '—';
   }
   const 应付基数 = Number(b.应付租金) || 0;
-  const 需补结转 = b.冲结转 !== undefined; // 新版服务端 应付租金 不含上月结转，租客账单展示时补加上月结转 − 抄表前追缴
-  const 总应付 = 需补结转 ? Math.round((应付基数 + Math.max(0, 结转 - 早补)) * 100) / 100 : 应付基数;
+  const 押金未付 = Math.max(0, Number(b.押金未付) || 0);
+  const 需补结转 = b.冲结转 !== undefined; // 新版服务端 应付租金 不含上月结转，租客账单展示时补加上月结转 − 抄表前追缴 + 押金未付
+  const 总应付 = 需补结转 ? Math.round((应付基数 + Math.max(0, 结转 - 早补) + 押金未付) * 100) / 100 : Math.round((应付基数 + 押金未付) * 100) / 100;
   return '¥' + 数字(总应付);
 }
 

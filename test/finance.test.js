@@ -735,12 +735,18 @@ async function main() {
       await req('POST', '/api/meters', { 房号: '702', 日期: '2027-01-05', 水表: 20, 电表: 200 });
       await req('POST', '/api/bills/collect', { 房号: '702', 月份: '2027-01', 实收: 2020, 强制: true });
       const sumBefore = (await req('GET', '/api/summary?month=2027-01')).json.月租已收;
+      const bBefore = (await req('GET', '/api/bills?month=2027-01')).json.find(x => x.房号 === '702');
+      assert.strictEqual(bBefore.押金未付, 1000, '未划入押金前账单应携带 押金未付=1000');
       // 划入 1000 押金
       const appDep = await req('POST', '/api/rooms/apply-deposit', { 房号: '702', 月份: '2027-01', 押金金额: 1000, 房卡金额: 0 });
       assert.strictEqual(appDep.status, 200);
       assert.strictEqual(appDep.json.押金, 1000);
       assert.strictEqual(appDep.json.房卡押金, 100, '已有房卡押金应保留不归零');
       assert.strictEqual(appDep.json.待补押金, 0);
+      const bAfter = (await req('GET', '/api/bills?month=2027-01')).json.find(x => x.房号 === '702');
+      assert.strictEqual(bAfter.押金未付, 0, '划入押金后 押金未付 应清零');
+      assert.strictEqual(bAfter.应付租金, 2020, '划入押金后应付含补收押金=2020');
+      assert.strictEqual(bAfter.已收, 2020, '划入押金后已收含补收押金=2020，与应付对称');
       const sumAfter = (await req('GET', '/api/summary?month=2027-01')).json.月租已收;
       assert.strictEqual(sumAfter, sumBefore, '划转押金后当月月租总收入必须一分不变');
       // 撤销划入押金（输错重划）
@@ -822,6 +828,14 @@ async function main() {
       assert.strictEqual(fix.status, 200);
       const bFixed = (await req('GET', '/api/bills?month=2027-01')).json.find(x => x.房号 === '703');
       assert.strictEqual(bFixed.交租日期, '2027-01-09');
+      // 2027-02 才新入住的空房 705，在 2027-01（当时为空房且无任何记录）应为「未出租」而非「未交」
+      await req('POST', '/api/houses', { 房号: '705', 房型: '月租' });
+      await req('POST', '/api/rooms', {
+        房号: '705', 租客姓名: '后入住705', 月租金: 1000, 管理费: 20, 押金: 1000, 房卡押金: 50,
+        入住日: '2027-02-10', 水表底度: 1, 电表底度: 10
+      });
+      const b705Jan = (await req('GET', '/api/bills?month=2027-01')).json.find(x => x.房号 === '705');
+      assert.strictEqual(b705Jan.状态, '未出租', '晚于目标月才入住且无历史记录的房间，历史月必须显示未出租而非未交');
       // 原样重新锁定 2027-01
       const relock = await req('POST', '/api/settle', { 月份: '2027-01', 强制覆盖: true });
       assert.strictEqual(relock.status, 200);

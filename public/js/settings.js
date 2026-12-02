@@ -3016,7 +3016,13 @@ window.核算月 = async function(月份, 预设结果) {
     ${倒补段}
     <div class="核算段">
       <div class="核算段题">修正数据（改完自动重算）</div>
-      <div class="核算页签栏">${页签栏}${切换只看}</div>
+      <div class="核算页签栏" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        ${页签栏}${切换只看}
+        ${页签 === '月租' ? `<div style="margin-left:auto;display:inline-flex;align-items:center;gap:6px">
+          <input id="核算直达房号" type="text" placeholder="输入房号直达（回车打开详情）" style="width:190px;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:12.5px;outline:none" oninput="核算筛选房卡(this.value)" onkeydown="if(event.key==='Enter'&&!event.isComposing)核算直达打开('${月}')">
+          <button type="button" class="btn 小 次" onclick="核算直达打开('${月}')">直达</button>
+        </div>` : ''}
+      </div>
       <div class="核算内容">${内容}</div>
     </div>
     <div class="核算底栏">
@@ -3027,6 +3033,24 @@ window.核算月 = async function(月份, 预设结果) {
   setTimeout(() => { const el = document.querySelector('.核算内容'); if (el) el.scrollTop = 核算滚动位置; 核算滚动位置 = 0; }, 0);
 };
 
+window.核算筛选房卡 = function(关键词) {
+  const q = String(关键词 || '').trim().toLowerCase();
+  document.querySelectorAll('.核算内容 .核算房卡').forEach(el => {
+    const 房 = (el.querySelector('b')?.textContent || '').trim().toLowerCase();
+    el.style.display = (!q || 房.includes(q)) ? '' : 'none';
+  });
+};
+window.核算直达打开 = function(月份) {
+  const inp = document.getElementById('核算直达房号');
+  const q = String(inp ? inp.value : '').trim();
+  if (!q) { inp?.focus(); return; }
+  const 卡片们 = [...document.querySelectorAll('.核算内容 .核算房卡')];
+  const 精确 = 卡片们.find(el => (el.querySelector('b')?.textContent || '').trim().toLowerCase() === q.toLowerCase());
+  const 可见 = 卡片们.filter(el => el.style.display !== 'none');
+  const 目标 = 精确 ? (精确.querySelector('b')?.textContent || '').trim()
+    : (可见.length === 1 ? (可见[0].querySelector('b')?.textContent || '').trim() : q);
+  核算房详情(目标, 月份);
+};
 window.核算展开新增 = function(日) {
   const el = document.getElementById(`核算新_${日}`);
   if (el) el.style.display = el.style.display === 'none' ? 'flex' : 'none';
