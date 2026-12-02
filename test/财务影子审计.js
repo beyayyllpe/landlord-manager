@@ -1,16 +1,11 @@
 // 租房管家 —— 独立只读财务影子审计（零业务源码依赖，全程整数分计算）
-// 用法：node test/财务影子审计.js
+// 用法：node test/财务影子审计.js；或 require('./财务影子审计').运行影子审计(data)
 // 当真实 data/数据.json 存在时全量校验真账；开源空白环境无数据时自动跳过。
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const DATA_FILE = path.join(__dirname, '..', 'data', '数据.json');
-
-if (!fs.existsSync(DATA_FILE)) {
-  console.log('  [PASS] 未检测到真实 data/数据.json，已跳过线上账本影子审计');
-  process.exit(0);
-}
 
 const 分 = v => Math.round((Number(v) || 0) * 100);
 const 元 = f => (f / 100).toFixed(2);
@@ -20,133 +15,153 @@ const 月份加 = (ym, delta) => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 };
 
-let passed = 0;
-function check(name, fn) {
-  fn();
-  passed++;
-  console.log(`  [PASS] ${name}`);
+function 运行影子审计(data) {
+  const 检查明细 = [];
+  const 异常 = [];
+  let 通过数 = 0;
+
+  const 跑一项 = (名称, fn) => {
+    try {
+      fn();
+      通过数++;
+      检查明细.push({ 名称, ok: true });
+    } catch (e) {
+      const msg = (e && e.message) ? String(e.message) : String(e);
+      异常.push(`${名称}：${msg}`);
+      检查明细.push({ 名称, ok: false, 错误: msg });
+    }
+  };
+
+  跑一项('S1. 历史总账单与锁定月快照、日租、支出总分平守恒', () => {
+    const 历史 = data.历史总账单 || [];
+    const 快照列表 = data.月度快照 || [];
+    const 日租 = data.daily || [];
+    const 流水 = data.transactions || [];
+
+    for (const h of 历史) {
+      if (!h.月份) continue;
+      const snap = 快照列表.find(s => s.月份 === h.月份);
+      if (!snap) continue;
+      const 账单 = snap.账单 || [];
+
+      const seen = new Set();
+      for (const b of 账单) {
+        assert.ok(!seen.has(b.房号), `快照 ${h.月份} 存在重复房号 ${b.房号}`);
+        seen.add(b.房号);
+      }
+
+      const 快照月租分 = 账单
+        .filter(b => b.状态 !== '未出租')
+        .reduce((s, b) => s + 分(b.实收) + 分(b.补缴) + 分(b.新收押金) + 分(b.预缴), 0);
+      const 历史月租分 = 分(h.月租 ?? h.月租总收);
+      assert.strictEqual(快照月租分, 历史月租分, `${h.月份} 快照月租合计(${元(快照月租分)}) !== 历史总账单(${元(历史月租分)})`);
+
+      const 日租分 = 日租.filter(d => String(d.日期 || '').startsWith(h.月份)).reduce((s, d) => s + 分(d.金额), 0);
+      const 历史日租分 = 分(h.日租 ?? h.日租总收);
+      assert.strictEqual(日租分, 历史日租分, `${h.月份} 日租流水(${元(日租分)}) !== 历史总账单(${元(历史日租分)})`);
+
+      const 支出分 = 流水.filter(t => String(t.日期 || '').startsWith(h.月份)).reduce((s, t) => s + 分(t.金额), 0);
+      const 历史支出分 = 分(h.支出);
+      assert.strictEqual(支出分, 历史支出分, `${h.月份} 支出流水(${元(支出分)}) !== 历史总账单(${元(历史支出分)})`);
+    }
+  });
+
+  跑一项('S2. 锁定月快照水电横平与欠款公式校验', () => {
+    for (const snap of (data.月度快照 || [])) {
+      for (const b of (snap.账单 || [])) {
+        if (b.状态 === '未出租') continue;
+        if (b.本月水底 != null && b.上月水底 != null && b.水费单价 != null) {
+          const 算水分 = Math.round((Number(b.用水量) || 0) * (Number(b.水费单价) || 0) * 100);
+          assert.strictEqual(分(b.水费), 算水分, `${snap.月份} ${b.房号} 水费(${b.水费}) !== 用量×单价(${元(算水分)})`);
+        }
+        if (b.本月电底 != null && b.上月电底 != null && b.电费单价 != null) {
+          const 算电分 = Math.round((Number(b.用电量) || 0) * (Number(b.电费单价) || 0) * 100);
+          assert.strictEqual(分(b.电费), 算电分, `${snap.月份} ${b.房号} 电费(${b.电费}) !== 用量×单价(${元(算电分)})`);
+        }
+      }
+    }
+  });
+
+  跑一项('S3. 跨月纵平：最近锁定月到当前月结转链连续、水电无负用量', () => {
+    const 当前月 = (data.settings && data.settings.当前月份) || '';
+    const 上月 = 当前月 ? 月份加(当前月, -1) : '';
+    const 上月快照 = (data.月度快照 || []).find(s => s.月份 === 上月);
+    const 账单表 = data.bills || [];
+    const 抄表表 = data.meters || [];
+
+    if (上月快照) {
+      for (const 房 of (data.rooms || [])) {
+        if (String(房.入住日 || '').startsWith(当前月)) continue;
+        const prev = (上月快照.账单 || []).find(b => b.房号 === 房.房号);
+        if (!prev || prev.状态 === '未出租') continue;
+        const curBill = 账单表.find(b => b.房号 === 房.房号 && b.月份 === 当前月) || {};
+        const 转下 = 分(prev.转下月);
+        const 结转 = 分(curBill.结转);
+        assert.strictEqual(结转, 转下, `${房.房号} ${上月}→${当前月} 结转断链：上月转下月 ${元(转下)} !== 本月结转 ${元(结转)}`);
+      }
+    }
+
+    for (const m of 抄表表) {
+      if (m.水表 != null && m.上月水表 != null && m.水表 !== '' && m.上月水表 !== '') {
+        assert.ok(Number(m.水表) >= Number(m.上月水表), `${m.房号} (${m.日期}) 水表倒退：${m.上月水表} → ${m.水表}`);
+      }
+      if (m.电表 != null && m.上月电表 != null && m.电表 !== '' && m.上月电表 !== '') {
+        assert.ok(Number(m.电表) >= Number(m.上月电表), `${m.房号} (${m.日期}) 电表倒退：${m.上月电表} → ${m.电表}`);
+      }
+    }
+  });
+
+  跑一项('S4. 全部退房结算单算术与退还支出流水闭环', () => {
+    const 流水 = data.transactions || [];
+    for (const r of (data.退房记录 || [])) {
+      const 应收分 = 分(r.押金) + 分(r.房卡押金) + 分(r.留存金额);
+      const 应扣分 = 分(r.水费) + 分(r.电费) + 分(r.退房卫生费) + 分(r.房间损耗) + 分(r.欠款对冲);
+      const 算退 = Math.round((应收分 - 应扣分) / 100);
+      const 实退 = Math.round(Number(r.退入金额) || 0);
+      assert.strictEqual(实退, 算退, `退房记录 #${r.id} (${r.房号} ${r.日期}) 实退(${实退}) !== 算退(${算退})`);
+
+      if (实退 > 0) {
+        const 同月退还 = 流水.filter(t => String(t.日期 || '') === String(r.日期 || '') && String(t.事项 || '').includes(r.房号) && 分(t.金额) === 分(实退));
+        assert.ok(同月退还.length >= 1, `退房记录 #${r.id} (${r.房号} ${r.日期}) 实退 ¥${实退} 缺少对应支出流水`);
+      }
+    }
+  });
+
+  跑一项('S5. 在租押金非负守恒、日租合法性及空置脏房状态无冲突', () => {
+    const 在租 = data.rooms || [];
+    const 在租房号 = new Set(在租.map(r => r.房号));
+    for (const r of 在租) {
+      assert.ok(分(r.押金) >= 0 && 分(r.房卡押金) >= 0, `${r.房号} 押金/房卡押金不能为负`);
+      assert.ok(分(r.待补押金) >= 0 && 分(r.待补房卡押金) >= 0, `${r.房号} 待补押金不能为负`);
+    }
+    const 脏房冲突 = ((data.settings && data.settings.空置脏房) || []).filter(f => 在租房号.has(f));
+    assert.strictEqual(脏房冲突.length, 0, `settings.空置脏房 存在已在租房号残留：${脏房冲突.join(', ')}`);
+
+    const dailyIds = new Set();
+    for (const d of (data.daily || [])) {
+      assert.ok(!dailyIds.has(d.id), `daily 存在重复 id: ${d.id}`);
+      dailyIds.add(d.id);
+      assert.ok(Number(d.金额) > 0, `daily #${d.id} 金额非正：${d.金额}`);
+    }
+  });
+
+  return { ok: 异常.length === 0, 通过数, 检查明细, 异常 };
 }
 
-const raw = fs.readFileSync(DATA_FILE, 'utf8');
-const data = JSON.parse(raw);
-
-console.log('开始执行真实账本独立影子审计（只读模式，整数分基准）...\n');
-
-check('S1. 历史总账单与锁定月快照、日租、支出总分平守恒', () => {
-  const 历史 = data.历史总账单 || [];
-  const 快照列表 = data.月度快照 || [];
-  const 日租 = data.daily || [];
-  const 流水 = data.transactions || [];
-
-  for (const h of 历史) {
-    if (!h.月份) continue;
-    const snap = 快照列表.find(s => s.月份 === h.月份);
-    if (!snap) continue;
-    const 账单 = snap.账单 || [];
-
-    // 1) 快照无重复房号
-    const seen = new Set();
-    for (const b of 账单) {
-      assert.ok(!seen.has(b.房号), `快照 ${h.月份} 存在重复房号 ${b.房号}`);
-      seen.add(b.房号);
-    }
-
-    // 2) 月租总分平：实收 + 补缴 + 新收押金 + 预缴 == 历史总账单月租
-    const 快照月租分 = 账单
-      .filter(b => b.状态 !== '未出租')
-      .reduce((s, b) => s + 分(b.实收) + 分(b.补缴) + 分(b.新收押金) + 分(b.预缴), 0);
-    const 历史月租分 = 分(h.月租 ?? h.月租总收);
-    assert.strictEqual(快照月租分, 历史月租分, `${h.月份} 快照月租合计(${元(快照月租分)}) !== 历史总账单(${元(历史月租分)})`);
-
-    // 3) 日租总分平
-    const 日租分 = 日租.filter(d => String(d.日期 || '').startsWith(h.月份)).reduce((s, d) => s + 分(d.金额), 0);
-    const 历史日租分 = 分(h.日租 ?? h.日租总收);
-    assert.strictEqual(日租分, 历史日租分, `${h.月份} 日租流水(${元(日租分)}) !== 历史总账单(${元(历史日租分)})`);
-
-    // 4) 支出总分平（注：允许 2026-08 因用户刚调平 903 等待重锁时先跳过或按快照流水校验——仅当无未重锁标记时严校验）
-    const 支出分 = 流水.filter(t => String(t.日期 || '').startsWith(h.月份)).reduce((s, t) => s + 分(t.金额), 0);
-    const 历史支出分 = 分(h.支出);
-    assert.strictEqual(支出分, 历史支出分, `${h.月份} 支出流水(${元(支出分)}) !== 历史总账单(${元(历史支出分)})`);
+if (require.main === module) {
+  if (!fs.existsSync(DATA_FILE)) {
+    console.log('  [PASS] 未检测到真实 data/数据.json，已跳过线上账本影子审计');
+    process.exit(0);
   }
-});
-
-check('S2. 锁定月快照水电横平与欠款公式校验', () => {
-  for (const snap of (data.月度快照 || [])) {
-    for (const b of (snap.账单 || [])) {
-      if (b.状态 === '未出租') continue;
-      if (b.本月水底 != null && b.上月水底 != null && b.水费单价 != null) {
-        const 算水分 = Math.round((Number(b.用水量) || 0) * (Number(b.水费单价) || 0) * 100);
-        assert.strictEqual(分(b.水费), 算水分, `${snap.月份} ${b.房号} 水费(${b.水费}) !== 用量×单价(${元(算水分)})`);
-      }
-      if (b.本月电底 != null && b.上月电底 != null && b.电费单价 != null) {
-        const 算电分 = Math.round((Number(b.用电量) || 0) * (Number(b.电费单价) || 0) * 100);
-        assert.strictEqual(分(b.电费), 算电分, `${snap.月份} ${b.房号} 电费(${b.电费}) !== 用量×单价(${元(算电分)})`);
-      }
-    }
+  const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  console.log('开始执行真实账本独立影子审计（只读模式，整数分基准）...\n');
+  const res = 运行影子审计(data);
+  for (const item of res.检查明细) {
+    if (item.ok) console.log(`  [PASS] ${item.名称}`);
+    else console.error(`  [FAIL] ${item.名称}\n         ${item.错误}`);
   }
-});
+  if (!res.ok) process.exit(1);
+  console.log(`\n全部 ${res.通过数} 项真实账本独立影子审计通过！`);
+}
 
-check('S3. 跨月纵平：最近锁定月到当前月结转链连续、水电无负用量', () => {
-  const 当前月 = (data.settings && data.settings.当前月份) || '';
-  const 上月 = 当前月 ? 月份加(当前月, -1) : '';
-  const 上月快照 = (data.月度快照 || []).find(s => s.月份 === 上月);
-  const 账单表 = data.bills || [];
-  const 抄表表 = data.meters || [];
-
-  if (上月快照) {
-    for (const 房 of (data.rooms || [])) {
-      if (String(房.入住日 || '').startsWith(当前月)) continue;
-      const prev = (上月快照.账单 || []).find(b => b.房号 === 房.房号);
-      if (!prev || prev.状态 === '未出租') continue;
-      const curBill = 账单表.find(b => b.房号 === 房.房号 && b.月份 === 当前月) || {};
-      const 转下 = 分(prev.转下月);
-      const 结转 = 分(curBill.结转);
-      assert.strictEqual(结转, 转下, `${房.房号} ${上月}→${当前月} 结转断链：上月转下月 ${元(转下)} !== 本月结转 ${元(结转)}`);
-    }
-  }
-
-  for (const m of 抄表表) {
-    if (m.水表 != null && m.上月水表 != null && m.水表 !== '' && m.上月水表 !== '') {
-      assert.ok(Number(m.水表) >= Number(m.上月水表), `${m.房号} (${m.日期}) 水表倒退：${m.上月水表} → ${m.水表}`);
-    }
-    if (m.电表 != null && m.上月电表 != null && m.电表 !== '' && m.上月电表 !== '') {
-      assert.ok(Number(m.电表) >= Number(m.上月电表), `${m.房号} (${m.日期}) 电表倒退：${m.上月电表} → ${m.电表}`);
-    }
-  }
-});
-
-check('S4. 全部退房结算单算术与退还支出流水闭环', () => {
-  const 流水 = data.transactions || [];
-  for (const r of (data.退房记录 || [])) {
-    const 应收分 = 分(r.押金) + 分(r.房卡押金) + 分(r.留存金额);
-    const 应扣分 = 分(r.水费) + 分(r.电费) + 分(r.退房卫生费) + 分(r.房间损耗) + 分(r.欠款对冲);
-    const 算退 = Math.round((应收分 - 应扣分) / 100);
-    const 实退 = Math.round(Number(r.退入金额) || 0);
-    assert.strictEqual(实退, 算退, `退房记录 #${r.id} (${r.房号} ${r.日期}) 实退(${实退}) !== 算退(${算退})`);
-
-    if (实退 > 0) {
-      const 同月退还 = 流水.filter(t => String(t.日期 || '') === String(r.日期 || '') && String(t.事项 || '').includes(r.房号) && 分(t.金额) === 分(实退));
-      assert.ok(同月退还.length >= 1, `退房记录 #${r.id} (${r.房号} ${r.日期}) 实退 ¥${实退} 缺少对应支出流水`);
-    }
-  }
-});
-
-check('S5. 在租押金非负守恒、日租合法性及空置脏房状态无冲突', () => {
-  const 在租 = data.rooms || [];
-  const 在租房号 = new Set(在租.map(r => r.房号));
-  for (const r of 在租) {
-    assert.ok(分(r.押金) >= 0 && 分(r.房卡押金) >= 0, `${r.房号} 押金/房卡押金不能为负`);
-    assert.ok(分(r.待补押金) >= 0 && 分(r.待补房卡押金) >= 0, `${r.房号} 待补押金不能为负`);
-  }
-  const 脏房冲突 = ((data.settings && data.settings.空置脏房) || []).filter(f => 在租房号.has(f));
-  assert.strictEqual(脏房冲突.length, 0, `settings.空置脏房 存在已在租房号残留：${脏房冲突.join(', ')}`);
-
-  const dailyIds = new Set();
-  for (const d of (data.daily || [])) {
-    assert.ok(!dailyIds.has(d.id), `daily 存在重复 id: ${d.id}`);
-    dailyIds.add(d.id);
-    assert.ok(Number(d.金额) > 0, `daily #${d.id} 金额非正：${d.金额}`);
-  }
-});
-
-console.log(`\n全部 ${passed} 项真实账本独立影子审计通过！`);
+module.exports = { 运行影子审计 };

@@ -11,6 +11,7 @@ const 数据目录 = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) :
 const 数据文件 = path.join(数据目录, '数据.json');
 const 每日备份目录 = path.join(数据目录, '备份', 'daily');
 const 附件库 = require('./lib/附件与归档');
+const { 运行影子审计 } = require('./test/财务影子审计');
 const { 规范化外观配置 } = require('./public/js/appearance-schema');
 const 附件根目录 = path.join(数据目录, '附件');
 const 附件待上传目录 = path.join(附件根目录, '待上传');
@@ -3616,7 +3617,8 @@ function 核算月份差异(data, 月份) {
     汇总差异, 房间差异, 旧汇总, 新汇总, 快照月租, 快照不一致,
     结转核对: 结转核对(data, 月份),
     退房结算差异: 退房结算差异(data, 月份),
-    交租日异常: 交租日异常(data, 月份)
+    交租日异常: 交租日异常(data, 月份),
+    影子审计: 运行影子审计(data)
   };
 }
 app.post('/api/settle', (req, res) => {
@@ -3648,6 +3650,9 @@ app.post('/api/settle', (req, res) => {
     if (核当月.欠款房.length) return res.status(400).json({ 错误: '还有房间欠款未处理，请先欠费滚存再切月', 欠款房: 核当月.欠款房 });
     if (!核当月.第一条通过 && !req.body.强制覆盖) {
       return res.status(409).json({ 错误: `本月存在 ${核当月.第一条异常.length} 间房实收与应付不符，请先修正后再切月`, 第一条异常: 核当月.第一条异常 });
+    }
+    if (核当月.影子审计 && !核当月.影子审计.ok && !req.body.强制覆盖) {
+      return res.status(409).json({ 错误: `独立影子审计未通过：${核当月.影子审计.异常[0] || '账目异常'}`, 影子审计: 核当月.影子审计 });
     }
     if (核当月.未抄表房.length && !req.body.忽略未抄表 && !req.body.强制覆盖) {
       return res.status(409).json({ 错误: `本月还有 ${核当月.未抄表房.length} 间在租房未抄表（${核当月.未抄表房.map(x => x.房号).join('、')}），请先抄表或确认忽略后再切月`, 未抄表房: 核当月.未抄表房 });
