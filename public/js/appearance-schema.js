@@ -90,15 +90,40 @@
     return hints;
   }
 
+  function 安全色值(v, 默认值 = '#ffffff') {
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return 默认值;
+    if (/^#[0-9a-fA-F]{3,8}$/.test(s)) return s;
+    if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(\s*,\s*(0|1|0?\.\d+))?\s*\)$/.test(s)) return s;
+    return 默认值;
+  }
+  function 夹数(v, min, max, def) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return def;
+    return Math.min(max, Math.max(min, n));
+  }
+  function 清洗自定义CSS(s) {
+    return String(s == null ? '' : s)
+      .slice(0, 4000)
+      .replace(/<\s*\/?\s*style[^>]*>/gi, '')
+      .replace(/<\s*\/?\s*script[^>]*>/gi, '')
+      .replace(/expression\s*\(/gi, '')
+      .replace(/javascript\s*:/gi, '');
+  }
+
   function 规范化外观配置(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
     const 净 = {};
+    const 色值键 = new Set(['logoTint', 'textColor', 'textStrokeColor']);
+    const 字重白名单 = new Set(['300', '400', '500', '600', '700', 'normal', 'bold']);
+    const 时钟样式白名单 = new Set(['dial', 'digital', 'minimal', 'flip', 'classic']);
+    const 农历模式白名单 = new Set(['hide', 'full', 'date']);
     for (const [k, def] of Object.entries(外观配置Schema)) {
       if (!(k in raw)) continue;
       const val = raw[k];
       if (def.type === 'number') {
         const n = Number(val);
-        if (Number.isNaN(n)) continue;
+        if (!Number.isFinite(n)) continue;
         let clamped = n;
         if (typeof def.min === 'number') clamped = Math.max(def.min, clamped);
         if (typeof def.max === 'number') clamped = Math.min(def.max, clamped);
@@ -107,12 +132,54 @@
         净[k] = def.values.includes(val) ? val : def.default;
       } else if (def.type === 'boolean') {
         净[k] = Boolean(val);
-      } else if (def.type === 'array') {
-        if (Array.isArray(val)) 净[k] = typeof def.maxItems === 'number' ? val.slice(0, def.maxItems) : val.slice();
-      } else if (def.type === 'object') {
-        if (val && typeof val === 'object' && !Array.isArray(val)) 净[k] = val;
+      } else if (k === 'texts' && Array.isArray(val)) {
+        净[k] = val.slice(0, def.maxItems || 10).filter(t => t && typeof t === 'object').map(t => ({
+          text: String(t.text == null ? '' : t.text).slice(0, 120),
+          line: Boolean(t.line),
+          color: 安全色值(t.color, '#ffffff'),
+          x: 夹数(t.x, 0, 100, 50),
+          y: 夹数(t.y, 0, 100, 36),
+          size: 夹数(t.size, 8, 72, 13),
+          tracking: 夹数(t.tracking, -20, 200, 18),
+        }));
+      } else if (k === 'dividers' && Array.isArray(val)) {
+        净[k] = val.slice(0, def.maxItems || 10).filter(d => d && typeof d === 'object').map(d => ({
+          ...d,
+          color: 安全色值(d.color, '#ffffff'),
+          x: 夹数(d.x, 0, 100, 50),
+          y: 夹数(d.y, 0, 100, 50),
+          width: 夹数(d.width, 10, 100, 60),
+          opacity: 夹数(d.opacity, 0, 100, 45),
+        }));
+      } else if (k === 'widgets' && val && typeof val === 'object' && !Array.isArray(val)) {
+        const c = (val.clock && typeof val.clock === 'object') ? val.clock : {};
+        const l = (val.lunar && typeof val.lunar === 'object') ? val.lunar : {};
+        净[k] = {
+          clock: {
+            on: Boolean(c.on),
+            style: 时钟样式白名单.has(String(c.style || '')) ? String(c.style) : 'dial',
+            color: 安全色值(c.color, '#ffffff'),
+            x: 夹数(c.x, 0, 100, 50),
+            y: 夹数(c.y, 0, 100, 14),
+            size: 夹数(c.size, 40, 250, 100),
+          },
+          lunar: {
+            mode: 农历模式白名单.has(String(l.mode || '')) ? String(l.mode) : 'hide',
+            solarTerm: l.solarTerm !== false,
+            color: 安全色值(l.color, '#ffffff'),
+            x: 夹数(l.x, 0, 100, 50),
+            y: 夹数(l.y, 0, 100, 26),
+            size: 夹数(l.size, 40, 250, 100),
+          }
+        };
+      } else if (k === 'textWeight') {
+        净[k] = 字重白名单.has(String(val)) ? String(val) : def.default;
+      } else if (色值键.has(k)) {
+        净[k] = val ? 安全色值(val, def.default || '') : '';
+      } else if (k === 'customCss') {
+        净[k] = 清洗自定义CSS(val);
       } else {
-        净[k] = val == null ? '' : String(val);
+        净[k] = val == null ? '' : String(val).slice(0, 200);
       }
     }
     return 净;

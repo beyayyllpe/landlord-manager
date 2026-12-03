@@ -845,21 +845,21 @@
   }
 
   function 绑定写板事件(壳) {
-    // 拖拽与缩放
-    let 拖中 = false, 缩中 = false, 偏X = 0, 偏Y = 0, 始W = 0, 始H = 0, 始X = 0, 始Y = 0;
+    // 拖拽与缩放状态挂载在模块级「态」上，避免关闭重开后旧全局监听持有已销毁闭包
+    态.拖中 = false; 态.缩中 = false; 态.偏X = 0; 态.偏Y = 0; 态.始W = 0; 态.始H = 0; 态.始X = 0; 态.始Y = 0;
     找元素('mbDragHead').addEventListener('mousedown', e => {
       if (e.button !== 0 || e.target.closest('button')) return;
-      拖中 = true;
+      态.拖中 = true;
       const r = 壳.getBoundingClientRect();
       壳.style.left = r.left + 'px'; 壳.style.top = r.top + 'px';
-      偏X = e.clientX - r.left; 偏Y = e.clientY - r.top;
+      态.偏X = e.clientX - r.left; 态.偏Y = e.clientY - r.top;
       document.body.style.cursor = 'grabbing';
     });
     找元素('mbResizeHandle').addEventListener('mousedown', e => {
       e.preventDefault(); e.stopPropagation();
-      缩中 = true;
+      态.缩中 = true;
       const r = 壳.getBoundingClientRect();
-      始W = r.width; 始H = r.height; 始X = e.clientX; 始Y = e.clientY;
+      态.始W = r.width; 态.始H = r.height; 态.始X = e.clientX; 态.始Y = e.clientY;
       document.body.style.cursor = 'nwse-resize';
     });
     if (!态.已绑定全局) {
@@ -867,16 +867,16 @@
       window.addEventListener('mousemove', e => {
         const w = 找元素('悬浮备忘写板');
         if (!w) return;
-        if (拖中) {
-          w.style.left = Math.max(-w.offsetWidth + 120, Math.min(window.innerWidth - 120, e.clientX - 偏X)) + 'px';
-          w.style.top = Math.max(8, Math.min(window.innerHeight - 52, e.clientY - 偏Y)) + 'px';
-        } else if (缩中) {
-          w.style.width = Math.max(560, Math.min(window.innerWidth - 20, 始W + (e.clientX - 始X))) + 'px';
-          w.style.height = Math.max(420, Math.min(window.innerHeight - 20, 始H + (e.clientY - 始Y))) + 'px';
+        if (态.拖中) {
+          w.style.left = Math.max(-w.offsetWidth + 120, Math.min(window.innerWidth - 120, e.clientX - 态.偏X)) + 'px';
+          w.style.top = Math.max(8, Math.min(window.innerHeight - 52, e.clientY - 态.偏Y)) + 'px';
+        } else if (态.缩中) {
+          w.style.width = Math.max(560, Math.min(window.innerWidth - 20, 态.始W + (e.clientX - 态.始X))) + 'px';
+          w.style.height = Math.max(420, Math.min(window.innerHeight - 20, 态.始H + (e.clientY - 态.始Y))) + 'px';
         }
       });
       window.addEventListener('mouseup', () => {
-        if (拖中 || 缩中) { 拖中 = false; 缩中 = false; document.body.style.cursor = ''; }
+        if (态.拖中 || 态.缩中) { 态.拖中 = false; 态.缩中 = false; document.body.style.cursor = ''; }
       });
       document.addEventListener('click', e => {
         if (!e.target.closest('#mbStylePop') && !e.target.closest('#mbColorPop') && !e.target.closest('#mbBtnStylePop') && !e.target.closest('#mbBtnTextColor') && !e.target.closest('#mbBtnBgColor') && !e.target.closest('#mbFloatBar')) {

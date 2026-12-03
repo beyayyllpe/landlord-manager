@@ -61,9 +61,10 @@ function 构建总览房源卡片数据(dAll, 账单列表, 日租态, s) {
         状态标签 = '待发单';
         金额文 = b.应付租金 != null ? `¥${千分位(b.应付租金)}` : '';
       } else if (b.状态 === '已核收') {
+        const 全预缴 = Boolean(b.房租已预缴 && b.管理费已预缴);
         样式类 = '已核收';
-        状态标签 = b.全免 ? '已预缴' : '已核收';
-        金额文 = b.实收 > 0 ? `¥${千分位(b.实收)}` : (b.全免 ? '已预缴' : '');
+        状态标签 = 全预缴 ? '已预缴' : '已核收';
+        金额文 = b.实收 > 0 ? `¥${千分位(b.实收)}` : (全预缴 ? '已预缴' : '');
       }
       卡片列表.push({ 房号, 分类: '月租', 状态标签, 样式类, 金额文, 左侧文, 房, 账单: b });
     } else {
@@ -874,7 +875,7 @@ window.撤销划转押金 = async function(房号, 月份, 回调刷新) {
   关闭模态();
   await 渲染();
   if (await 询问确认('是否立即重新划入押金？', `${转义(房号)} 已恢复待补押金 ¥${数字((r.待补押金 || 0) + (r.待补房卡押金 || 0))}，现在打开划转窗口重填吗？`)) {
-    打开划转押金弹窗(房号, 目标月);
+    打开划转押金弹窗(房号, r.待补押金 || 0, r.待补房卡押金 || 0, '', 目标月);
   }
 };
 // 欠费滚存：把本月拖欠金额结转到下月账单
@@ -882,8 +883,9 @@ window.欠费滚存 = async function(房号, 来自详情 = false) {
   const 月份 = 全局.settings.当前月份;
   const 账单 = await api(`/api/bills?month=${月份}`);
   const b = 账单.find(x => x.房号 === 房号);
-  const 未抄 = b.应付租金 == null;
-  const 拖欠 = 未抄 ? 0 : Math.max(0, (b.应付租金 || 0) - (b.实收 || 0) - (b.补缴 || 0) - (b.转下月 || 0));
+  const 未抄 = !b || b.应付租金 == null;
+  // 对齐后端口径：拖欠 = 上月结转未付 + 本月欠款 − 已转下月（避免漏滚结转或误把新租押金当欠款）
+  const 拖欠 = 未抄 ? 0 : Math.max(0, Math.round(((Number(b.结转未付) || 0) + (Number(b.本月欠款) || 0) - (Number(b.转下月) || 0)) * 100) / 100);
   const 开窗 = 来自详情 ? 打开子模态 : 打开模态;
   开窗(`<h2>欠费滚存</h2>
     <p style="font-size:var(--fs-md)">房号 <b>${转义(房号)}</b>${未抄 ? '　<span style="color:var(--红)">本月未抄表</span>' : `　本月拖欠 <b style="color:var(--红)">¥${数字(拖欠)}</b>`}</p>
@@ -902,8 +904,9 @@ window.确认欠费滚存 = async function(房号) {
   const 金额 = document.getElementById('滚存金额').value;
   if (!(await 询问确认('确认欠费滚存？', `${转义(房号)}　结转 ¥${数字(金额 || 0)} 到下月`))) return;
   const 月份 = 全局.settings.当前月份;
-  const r = await api('/api/bills/carry', { method: 'POST', body: { 房号, 月份, 金额 } });
-  if (r.错误) { 提示(r.错误); return; }
+  const requestId = `carry-${房号}-${月份}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const r = await api('/api/bills/carry', { method: 'POST', body: { 房号, 月份, 金额, requestId } });
+  if (!r || r.错误) { 提示((r && r.错误) || '欠费滚存失败'); return; }
   提示('已欠费滚存'); 关闭模态(); 渲染();
 };
 // 待发送账单：点「发送」跳到租客账单这间房、这个交租日的账单（方便截图发租客）

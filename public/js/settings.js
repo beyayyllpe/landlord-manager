@@ -504,6 +504,7 @@ function 计算节气(d) {
   if (day === d2) return names[idx2];
   return '';
 }
+if (typeof window !== 'undefined') window.计算节气 = 计算节气;
 
 function 生成表盘SVG(d) {
   const hr = (d.getHours() % 12) * 30 + d.getMinutes() * 0.5;
@@ -1694,7 +1695,7 @@ window.导出日志文件 = function(格式) {
   if (m) m.classList.remove('开');
   let blob, ext;
   if (格式 === 'csv') {
-    const 转CSV = v => `"${String(v || '').replace(/"/g, '""')}"`;
+    const 转CSV = typeof 转CSV安全 === 'function' ? 转CSV安全 : (v => `"${String(v || '').replace(/"/g, '""')}"`);
     const 头 = ['时间', '类型', '动作', '对象/路由', '摘要', '原始详情'].map(转CSV).join(',');
     const 行 = rows.map(r => [r.t, r.type === 'err' ? '系统报错' : '操作日志', r.action, r.target, r.summary, r.raw].map(转CSV).join(','));
     blob = new Blob(['\uFEFF' + [头, ...行].join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -2148,9 +2149,10 @@ window.导出账单 = async function() {
   }
   if (类型.includes('总账单')) {
     const s = await api(`/api/summary?month=${月}`);
-    块.push([['总账单'], ['月份', '月租总收', '日租总收', '支出', '合计'], [月, s.月租已收, s.日租已收, s.支出, s.合计]]);
+    块.push([['总账单'], ['月份', '月租总收', '日租总收', '支出', '工资', '合计'], [月, s.月租已收, s.日租已收, s.支出, s.工资 || 0, s.合计]]);
   }
-  const csv = '﻿' + 块.map(b => b.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')).join('\n\n');
+  const 单元格CSV = typeof 转CSV安全 === 'function' ? 转CSV安全 : (c => `"${String(c ?? '').replace(/"/g, '""')}"`);
+  const csv = '\uFEFF' + 块.map(b => b.map(r => r.map(单元格CSV).join(',')).join('\n')).join('\n\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -2305,6 +2307,7 @@ window.步进设月份 = function(差) {
 };
 window.保存设置 = async function() {
   const s = await api('/api/settings', { method: 'POST', body: { 当前月份: document.getElementById('设月份').value } });
+  if (!s || s.错误) { 提示((s && s.错误) || '保存失败'); return; }
   全局.settings = s; 提示('已保存'); 渲染();
 };
 // 一键切到下月（命令行终端式 5 步核验 → 全部通过后固化切月）
@@ -2853,7 +2856,7 @@ window.核算保存房详 = async function(房号, 月份) {
   }
 
   if (改抄表) {
-    const 体 = {};
+    const 体 = { 核算修正: true };
     if (!等(草.上月水表, 原.上月水表)) 体.上月水表 = Number(草.上月水表);
     if (!等(草.水表, 原.水表)) 体.水表 = Number(草.水表);
     if (!等(草.上月电表, 原.上月电表)) 体.上月电表 = Number(草.上月电表);

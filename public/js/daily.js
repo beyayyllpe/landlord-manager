@@ -959,6 +959,8 @@ function 绑定日历面板交互(d) {
       打开预订抽屉(s.room, 日租加天(今日, lo), hi - lo + 1);
     }
   };
+  if (window.__日租时间线结束拖拽) window.removeEventListener('pointerup', window.__日租时间线结束拖拽);
+  window.__日租时间线结束拖拽 = 结束拖拽;
   window.addEventListener('pointerup', 结束拖拽);
 
   面.addEventListener('dblclick', e => {

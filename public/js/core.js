@@ -90,7 +90,18 @@ function 距今天数(日期) {
   return Math.round((今天零点 - 目标) / 86400000);
 }
 function 转义(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function 加月(月份, 偏移) { const [y, m] = String(月份).split('-').map(Number); const d = new Date(y, m - 1 + 偏移, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+function 转CSV安全(v) {
+  let s = String(v == null ? '' : v).replace(/\r?\n/g, ' ');
+  if (/^[\s]*[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function 加月(月份, 偏移) {
+  const [y, m] = String(月份).trim().split('-').map(Number);
+  const 总 = y * 12 + (m - 1) + Number(偏移 || 0);
+  const ny = Math.floor(总 / 12);
+  const nm = ((总 % 12) + 12) % 12 + 1;
+  return `${ny}-${String(nm).padStart(2, '0')}`;
+}
 function 中文日期(日期) { if (!日期) return ''; const [y, m, d] = String(日期).split('-'); return `${y}年${Number(m)}月${Number(d)}日`; }
 function 中文年月(月份) { if (!月份) return ''; const [y, m] = String(月份).split('-'); return `${y}年${Number(m)}月`; }
 function 状态徽章(状态) {

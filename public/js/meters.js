@@ -119,7 +119,12 @@ window.过滤抄表 = function() {
   const 上月 = {};
   for (const 房号 in 按房) {
     let 前 = null;
-    for (const m of 按房[房号]) { 上月[m.id] = { 水: 前 ? 前.水表 : (底度[房号]?.水 ?? ''), 电: 前 ? 前.电表 : (底度[房号]?.电 ?? '') }; 前 = m; }
+    for (const m of 按房[房号]) {
+      const 水起 = (m.上月水表 !== '' && m.上月水表 != null) ? m.上月水表 : (前 ? 前.水表 : (底度[房号]?.水 ?? ''));
+      const 电起 = (m.上月电表 !== '' && m.上月电表 != null) ? m.上月电表 : (前 ? 前.电表 : (底度[房号]?.电 ?? ''));
+      上月[m.id] = { 水: 水起, 电: 电起 };
+      前 = m;
+    }
   }
   const 列表 = 数据.filter(m => (!房号词 || String(m.房号).toLowerCase().includes(房号词)) && (!日期词 || String(m.日期).startsWith(日期词)));
   列表.sort((a, b) => (b.id || 0) - (a.id || 0)); // 最新录入的抄表排最前

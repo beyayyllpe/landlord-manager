@@ -390,7 +390,8 @@ window.选日租日 = function(值) {
 };
 window.删除账单 = async function(房号, 月份) {
   if (!await 询问确认('删除账单', `确定删除 ${转义(房号)} ${月份} 的账单记录？<br>若有上月结转欠款，会保留结转、只清空本月操作（追缴/核收/滚存/损耗）。`)) return;
-  const r = await api(`/api/bills?房号=${房号}&月份=${月份}`, { method: 'DELETE' });
+  const r = await api(`/api/bills?房号=${encodeURIComponent(房号)}&月份=${encodeURIComponent(月份)}`, { method: 'DELETE' });
+  if (!r || r.错误) { 提示((r && r.错误) || '删除账单失败'); return; }
   提示(r.保留结转 ? '已清空本月操作（保留上月结转）' : '已删除'); 渲染();
 };
 // 月租表（独立导航页「月租」可编辑；「汇总」页引用为只读）
@@ -398,9 +399,14 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
   const 在租账单 = 账单.filter(b => b.状态 !== '未出租');
   const 应收分 = 在租账单.reduce((s, b) => s + Math.round((Number(b.应付租金) || 0) * 100), 0);
   const 实收分 = 在租账单.reduce((s, b) => s + Math.round(((Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0)) * 100), 0);
+  const 未收分 = 在租账单.reduce((s, b) => {
+    if (b.状态 === '已核收' || b.状态 === '已退房') return s;
+    if (b.状态 === '欠款') return s + Math.max(0, Math.round((Number(b.欠款) || 0) * 100));
+    return s + Math.max(0, Math.round((Number(b.应付租金) || 0) * 100));
+  }, 0);
   const 应收 = 应收分 / 100;
   const 实收 = 实收分 / 100;
-  const 未收 = Math.max(0, 应收分 - 实收分) / 100;
+  const 未收 = 未收分 / 100;
   const 进度 = 应收 > 0 ? Math.min(100, Math.round((实收 / 应收) * 100)) : 0;
   const 显示账单 = 账单状态筛选 === '全部' ? 账单 : 账单.filter(b => b.状态 === 账单状态筛选);
   const 有押金 = 显示账单.some(b => (b.新收押金 || 0) > 0);
