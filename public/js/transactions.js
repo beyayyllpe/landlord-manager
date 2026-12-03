@@ -10,7 +10,7 @@ async function 渲染收支(容器) {
     <div class="卡片">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h2 style="margin:0">支出流水（${月份}）${锁定徽章(月份)}</h2>
+          <h2 style="margin:0">支出流水${锁定徽章(月份)}</h2>
           <div class="日期微调">
             <button type="button" onclick="切支出月份(加月('${月份}',-1))" title="上月">‹</button>
             <span class="日期微调字"><span>${中文年月(月份)}</span><input type="month" value="${月份}" onchange="切支出月份(this.value)"></span>

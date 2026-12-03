@@ -339,6 +339,10 @@ body {
   gap: 12px;
 }
 .顶栏左 { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.顶栏汇总月切[hidden] { display: none !important; }
+.顶栏汇总月切 { display: inline-flex; align-items: center; margin-left: 4px; animation: 淡入短 0.16s ease; }
+.顶栏汇总月切 .日期微调 { padding: 2px 6px; font-size: 12px; gap: 4px; }
+@keyframes 淡入短 { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
 .顶栏右 { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .主题切钮 {
   width: 32px;
@@ -4768,35 +4772,33 @@ body.有全站背景 .删模胶囊:not(.开) {
 .核算差正 { color: var(--ok-text); font-weight: 600; }
 .核算差负 { color: var(--danger-text); font-weight: 600; }
 
-/* ============ 设置 → 已锁定月份（卡片式） ============ */
+/* ============ 锁定小徽标（全站统一中性线性锁，去圆点与黄绿底） ============ */
+.锁徽 { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-muted); color: var(--ink-2); font-size: 12px; font-weight: 500; line-height: 1.4; vertical-align: middle; }
+.锁徽 svg { flex-shrink: 0; opacity: .78; }
+
+/* ============ 设置 → 已锁定月份（极简单行 + 轻量行内操作） ============ */
 .锁月头 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .锁月计数 { font-size: 12.5px; color: var(--ink-3); }
 .锁月计数 b { color: var(--ink); font-weight: var(--fw-semibold); }
-.锁月列表 { display: grid; gap: 10px; margin-top: 4px; }
-.锁月卡 { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
-.锁月卡.待锁 { border-style: dashed; }
-.锁月卡头 { display: flex; align-items: center; gap: 14px; padding: 12px 16px; flex-wrap: wrap; }
-.锁月卡标 { display: flex; align-items: center; gap: 10px; min-width: 150px; }
-.锁月卡月 { font-size: 16px; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
-.锁月状态 { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--surface-muted); color: var(--ink-2); }
-.锁月状态::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
-.锁月状态.已锁 { background: var(--ok-bg); color: var(--ok-text); }
-.锁月状态.待锁 { background: var(--warn-bg); color: var(--warn-text); }
+.锁月列表 { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; margin-top: 6px; }
+.锁月行项 { display: flex; align-items: center; gap: 14px; padding: 10px 14px; flex-wrap: wrap; transition: background .15s; }
+.锁月行项 + .锁月行项 { border-top: 1px solid var(--border); }
+.锁月行项:hover { background: var(--surface-muted); }
+.锁月行左 { display: flex; align-items: center; gap: 8px; min-width: 110px; }
+.锁月图标 { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; background: var(--surface-muted); color: var(--ink-2); }
+.锁月图标.待锁 { color: var(--warn-text); background: var(--warn-bg); }
+.锁月卡月 { font-size: 14.5px; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
 .锁月卡时 { flex: 1; min-width: 140px; font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.锁月卡操 { display: flex; gap: 8px; align-items: center; margin-left: auto; }
-.锁月钮 { border: 1px solid var(--border); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
-.锁月钮:hover { border-color: var(--ink-2); }
-.锁月钮.主 { background: var(--ink); color: var(--accent-fg); border-color: var(--ink); }
-.锁月钮.解 { color: var(--danger-text); border-color: var(--danger-border); }
-.锁月钮.解:hover { background: var(--danger-bg); }
-.锁月跳 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 16px; background: var(--surface-muted); border-top: 1px dashed var(--border); font-size: 12px; color: var(--ink-3); }
-.锁月跳标 { margin-right: 4px; }
-.锁月跳钮 { border: 1px solid var(--border); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer; }
-.锁月跳钮:hover { border-color: var(--ink-2); }
+.锁月卡操 { display: flex; gap: 6px; align-items: center; margin-left: auto; }
+.锁月隔 { color: var(--ink-3); font-size: 12px; opacity: .55; user-select: none; }
+.锁月轻操 { display: inline-flex; align-items: center; gap: 4px; border: none; background: transparent; color: var(--ink-2); border-radius: 6px; padding: 4px 8px; font-size: 12.5px; font-weight: 500; cursor: pointer; transition: background .15s, color .15s; }
+.锁月轻操:hover { background: var(--surface); color: var(--ink); }
+.锁月轻操.主 { color: var(--ink); font-weight: var(--fw-semibold); }
+.锁月轻操.解 { color: var(--ink-2); }
+.锁月轻操.解:hover { color: var(--danger-text); background: var(--danger-bg); }
 .锁月脚注 { font-size: 12px; color: var(--ink-3); margin: 10px 0 0; }
 @media (max-width: 720px) {
-  .锁月卡操 { margin-left: 0; width: 100%; }
-  .锁月卡操 .锁月钮 { flex: 1; }
+  .锁月卡操 { margin-left: auto; }
 }
 
 /* ============ 租客账单：整月查看提示条 ============ */

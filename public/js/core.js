@@ -324,7 +324,9 @@ function 行删钮HTML(点击事件, 文案 = '删除') {
 // 后端已锁定月：读快照、写接口一律拒绝。前端这里负责：显示「🔒 已锁定」标识、隐藏编辑/删除按钮、禁用输入框。
 function 锁定月集合() { return new Set((全局.月度快照 || []).map(k => k.月份)); }
 function 月份锁定(月) { const m = String(月 || '').slice(0, 7); return !!m && 锁定月集合().has(m); }
-function 锁定徽章(月) { return 月份锁定(月) ? '<span class="徽章" style="background:var(--warn-bg);color:var(--warn-text);margin-left:6px">已锁定</span>' : ''; }
+const 线性锁SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+const 线性开锁SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
+function 锁定徽章(月) { return 月份锁定(月) ? `<span class="锁徽" title="该月已月结锁定，不可直接修改">${线性锁SVG}<span>已锁定</span></span>` : ''; }
 
 // ============ 在线更新 ============
 let 当前版本信息 = null;   // 当前运行版本，每次进「设置 → 关于」时刷新（{版本,提交,日期}）

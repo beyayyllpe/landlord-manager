@@ -91,7 +91,7 @@ async function 渲染账单(容器) {
       <div class="总账单左">
         <div class="总账单左顶">
           <div class="总账单左标"><span>总账单</span>${锁定徽章(月)}</div>
-          <div class="深色月切">
+          <div class="深色月切" id="汇总主月切">
             <button type="button" onclick="汇总月份=加月('${月}',-1);渲染()" title="上月">‹</button>
             <span class="深色月字">${中文年月(月)}<input type="month" value="${月}" onchange="汇总月份=this.value;渲染()"></span>
             <button type="button" onclick="汇总月份=加月('${月}',1);渲染()" title="次月">›</button>
@@ -148,8 +148,23 @@ async function 渲染账单(容器) {
   }
   window._汇总历史缓存 = [...历史map.values()];
   window._汇总基准月 = 月;
+  const 顶栏槽 = typeof document !== 'undefined' ? document.getElementById('顶栏汇总月切') : null;
+  if (顶栏槽) {
+    顶栏槽.innerHTML = `<div class="日期微调"><button type="button" onclick="汇总月份=加月('${月}',-1);渲染()" title="上月">‹</button><span class="日期微调字"><span>${中文年月(月)}</span><input type="month" value="${月}" onchange="汇总月份=this.value;渲染()"></span><button type="button" onclick="汇总月份=加月('${月}',1);渲染()" title="次月">›</button></div>`;
+  }
+  if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
   渲染汇总对比图();
 }
+window.刷新汇总顶栏月切 = function() {
+  if (typeof document === 'undefined') return;
+  const 顶栏槽 = document.getElementById('顶栏汇总月切');
+  if (!顶栏槽) return;
+  if (typeof 当前页 !== 'undefined' && 当前页 !== '月度账单') { 顶栏槽.hidden = true; return; }
+  const 主月切 = document.getElementById('汇总主月切');
+  if (!主月切 || typeof 主月切.getBoundingClientRect !== 'function') { 顶栏槽.hidden = true; return; }
+  const rect = 主月切.getBoundingClientRect();
+  顶栏槽.hidden = rect.bottom > 62;
+};
 window.切汇总趋势项 = function(项) {
   if (汇总趋势项集.has(项)) {
     if (汇总趋势项集.size <= 1) { 提示('至少保留一条曲线'); return; }

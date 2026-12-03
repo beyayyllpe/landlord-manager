@@ -51,11 +51,18 @@ document.getElementById('侧边栏').addEventListener('click', e => {
   const btn = e.target.closest('button[data-page]');
   if (!btn) return;
   页面滚动位置[当前页] = window.scrollY || 0;
+  const 原页 = 当前页;
+  const 原设置 = 设置节点;
   const 目标页 = btn.dataset.page;
+  const 目标设置 = btn.dataset.setting || 设置节点;
+  if (原页 === '设置' && 原设置 === '主题' && (目标页 !== '设置' || 目标设置 !== '主题')) {
+    if (typeof window.离开个性设置还原未保存 === 'function') window.离开个性设置还原未保存();
+  }
   当前页 = 目标页;
   if (btn.dataset.setting) 设置节点 = btn.dataset.setting;
   写入当前路由();
   同步导航高亮(); 更新当前页标题(); 关闭抽屉();
+  if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
   渲染().then(() => {
     const y = 页面滚动位置[目标页] || 0;
     window.scrollTo(0, y);
@@ -186,8 +193,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof w
   };
   const 刷新顶钮 = () => {
     const b = 确保顶钮();
-    if (!b) return;
-    b.classList.toggle('显', (window.scrollY || document.documentElement.scrollTop || 0) > 240);
+    if (b) b.classList.toggle('显', (window.scrollY || document.documentElement.scrollTop || 0) > 240);
+    if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
   };
   window.addEventListener('scroll', 刷新顶钮, { passive: true });
 }

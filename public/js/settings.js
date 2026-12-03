@@ -90,6 +90,9 @@ async function 刷新设置详情() {
 }
 window.选设置项 = async function(键) {
   if (设置节点 === 键) return;
+  if (设置节点 === '主题' && typeof window.离开个性设置还原未保存 === 'function') {
+    window.离开个性设置还原未保存();
+  }
   设置节点 = 键;
   房源删除模式 = false; 房源选中.clear();   // 换页时退出删除模式，避免残留勾选
   同步导航高亮();
@@ -767,6 +770,18 @@ function 外设撤销() {
   刷新设置详情();
   提示('已撤销未保存的更改');
 }
+
+// 切出「个性设置」页面时若仍有未保存更改，静默回滚到已保存的外观快照，保证「保存后才真正生效」
+window.离开个性设置还原未保存 = function() {
+  if (!外设草稿 || !外设快照) return;
+  if (外设是否未保存()) {
+    外设草稿 = 深拷贝外观(外设快照);
+    if (外设草稿.theme && 外设草稿.theme !== 主题) 切换主题(外设草稿.theme);
+    应用全局外观(外设草稿);
+  }
+  外设草稿 = null;
+  外设快照 = null;
+};
 
 function 外设重置分组(分组 = 'all') {
   const 默认 = 默认外观配置();
@@ -3503,20 +3518,20 @@ window.切换房型 = async function(id, 当前, 房号) {
 };
 
 
-// 已锁定月份：单个月份卡片（已锁：解锁；未锁：核算 / 锁定 + 快速修改入口）
+// 已锁定月份：极简单行时间线（中性小锁图标 + 轻量行内操作，告别方框按钮）
 function 锁月卡HTML(k) {
   const 已锁 = Boolean(k.快照);
   const 月 = 转义(k.月份);
-  const 时 = 已锁 ? `锁定于 ${转义((k.快照.锁定时间 || '').slice(0, 10))}` : '未锁定 · 可修改，改完核算后锁定';
+  const 锁图标 = 已锁
+    ? `<span class="锁月图标 已锁" title="已锁定">${线性锁SVG}</span>`
+    : `<span class="锁月图标 待锁" title="未锁定">${线性开锁SVG}</span>`;
+  const 时 = 已锁 ? `锁定于 ${转义((k.快照.锁定时间 || '').slice(0, 10))}` : '未锁定 · 改完核算后锁定';
   const 操 = 已锁
-    ? `<button type="button" class="锁月钮 解" onclick="解锁月('${月}')">解锁</button>`
-    : `<button type="button" class="锁月钮" onclick="核算月('${月}')">核算</button><button type="button" class="锁月钮 主" onclick="锁定月('${月}')">锁定</button>`;
-  const 跳 = '';
-  return `<div class="锁月卡${已锁 ? ' 已锁' : ' 待锁'}">
-    <div class="锁月卡头">
-      <div class="锁月卡标"><span class="锁月卡月">${月}</span><span class="锁月状态 ${已锁 ? '已锁' : '待锁'}">${已锁 ? '已锁定' : '未锁定'}</span></div>
-      <div class="锁月卡时">${时}</div>
-      <div class="锁月卡操">${操}</div>
-    </div>${跳}
+    ? `<button type="button" class="锁月轻操 解" onclick="解锁月('${月}')">${线性开锁SVG}<span>解锁</span></button>`
+    : `<button type="button" class="锁月轻操" onclick="核算月('${月}')">核算</button><span class="锁月隔">·</span><button type="button" class="锁月轻操 主" onclick="锁定月('${月}')">${线性锁SVG}<span>锁定</span></button>`;
+  return `<div class="锁月行项${已锁 ? ' 已锁' : ' 待锁'}">
+    <div class="锁月行左">${锁图标}<span class="锁月卡月">${月}</span></div>
+    <div class="锁月卡时">${时}</div>
+    <div class="锁月卡操">${操}</div>
   </div>`;
 }
