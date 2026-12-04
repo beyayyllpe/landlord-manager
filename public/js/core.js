@@ -257,8 +257,7 @@ function 询问退出() {
 
 // 通用「确认执行」二选框：提交类按钮（核收/平账/追缴/滚存/保存/退房/换房）点下去先确认，防误触。
 // 返回 true = 用户确认，false = 取消。标题/内容传纯文本。
-function 询问确认(标题, 内容 = '', 样式类 = '') {
-  const 类 = 样式类 || (/平账|删除|撤销|清空|退房/.test(标题) ? '危险' : (/滚存/.test(标题) ? '黄' : '成功'));
+function 询问确认(标题, 内容 = '') {
   return new Promise(resolve => {
     const 窗 = document.createElement('div');
     窗.className = '确认遮罩';
@@ -267,7 +266,7 @@ function 询问确认(标题, 内容 = '', 样式类 = '') {
       ${内容 ? `<p>${内容}</p>` : ''}
       <div class="确认按钮组">
         <button class="btn 次" data-选择="否">取消</button>
-        <button class="btn ${类}" data-选择="是">确认</button>
+        <button class="btn" data-选择="是">确认</button>
       </div>
     </div>`;
     document.body.appendChild(窗);

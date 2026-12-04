@@ -681,7 +681,7 @@ window.核收 = async function(房号, 来自详情 = false) {
     </label>
     <div class="划押底栏" style="margin-top:18px">
       <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
-      <button type="button" class="btn 成功" onclick="确认核收('${转义(房号)}')">确认核收</button>
+      <button type="button" class="btn" onclick="确认核收('${转义(房号)}')">确认核收</button>
     </div>`, '窄');
 };
 window.确认核收 = async function(房号) {
@@ -750,7 +750,7 @@ window.追缴 = async function(房号, 来自详情 = false) {
       </div>
       <div class="划押底栏">
         <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
-        <button type="button" class="btn 成功" onclick="确认追缴('${转义(房号)}')">确认追缴</button>
+        <button type="button" class="btn" onclick="确认追缴('${转义(房号)}')">确认追缴</button>
       </div>
     </div>`, '窄');
 };
@@ -867,7 +867,7 @@ window.欠费滚存 = async function(房号, 来自详情 = false) {
     </label>
     <div class="划押底栏" style="margin-top:18px">
       <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
-      <button type="button" class="btn 黄" onclick="确认欠费滚存('${转义(房号)}')">确认滚存</button>
+      <button type="button" class="btn" onclick="确认欠费滚存('${转义(房号)}')">确认滚存</button>
     </div>`, '窄');
 };
 window.确认欠费滚存 = async function(房号) {

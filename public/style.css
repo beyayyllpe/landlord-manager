@@ -592,35 +592,11 @@ td.操作列 .文字链:last-child { padding-right: 0; }
   box-shadow: var(--shadow-sm);
 }
 .分段钮:hover:not(:disabled)::before,
-.分段钮.激活:not(:disabled)::before { opacity: 1; }
+.分段钮.激活:not(:disabled)::before { opacity: 1; color: currentColor; }
 .分段钮.绿::before { color: var(--ok-text); opacity: .9; }
-.分段钮.绿:hover:not(:disabled),
-.分段钮.绿.激活:not(:disabled) {
-  background: color-mix(in srgb, var(--ok-text) 22%, var(--surface));
-  color: var(--ok-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok-text) 36%, transparent);
-}
 .分段钮.红::before { color: var(--danger-text); opacity: .9; }
-.分段钮.红:hover:not(:disabled),
-.分段钮.红.激活:not(:disabled) {
-  background: color-mix(in srgb, var(--danger-text) 22%, var(--surface));
-  color: var(--danger-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger-text) 36%, transparent);
-}
 .分段钮.黄::before { color: var(--warn-text); opacity: .9; }
-.分段钮.黄:hover:not(:disabled),
-.分段钮.黄.激活:not(:disabled) {
-  background: color-mix(in srgb, var(--warn-text) 22%, var(--surface));
-  color: var(--warn-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn-text) 36%, transparent);
-}
 .分段钮.紫::before { color: var(--daily-text); opacity: .9; }
-.分段钮.紫:hover:not(:disabled),
-.分段钮.紫.激活:not(:disabled) {
-  background: color-mix(in srgb, var(--daily-text) 22%, var(--surface));
-  color: var(--daily-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--daily-text) 36%, transparent);
-}
 
 table.斑马 tr:nth-child(even) td { background: var(--surface-muted); }
 table.居中表 th,
