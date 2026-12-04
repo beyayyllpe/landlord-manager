@@ -408,6 +408,8 @@ window.点工作台房间 = async function(房号) {
       应收: 未抄单 ? null : hit.应付租金,
       其它: Number(hit.房间损耗) || 0,
       实收: 实收合,
+      新收押金: Number(hit.新收押金) || 0,
+      当月新租: Boolean(hit.当月新租),
       欠款: Number(hit.欠款) || 0,
       状态: hit.状态
     });
@@ -447,9 +449,11 @@ window.点工作台房间 = async function(房号) {
   const 水费额 = 未抄 ? 0 : (Number(b.水费) || 0);
   const 电费额 = 未抄 ? 0 : (Number(b.电费) || 0);
   const 水电合计 = 水费额 + 电费额;
-  const 构成总额 = 房租管理合计 + 水电合计;
+  const 新押额 = Math.max(0, Number(b.新收押金) || 0);
+  const 构成总额 = 房租管理合计 + 水电合计 + 新押额;
   const 房租比 = 构成总额 > 0 ? Math.round((房租管理合计 / 构成总额) * 100) : 100;
-  const 水电比 = 构成总额 > 0 ? Math.max(0, 100 - 房租比) : 0;
+  const 水电比 = 构成总额 > 0 ? Math.round((水电合计 / 构成总额) * 100) : 0;
+  const 押金比 = 构成总额 > 0 ? Math.max(0, 100 - 房租比 - 水电比) : 0;
 
   const 实收额 = Number(b.实收) || 0;
   const 补缴额 = Number(b.补缴) || 0;
@@ -471,6 +475,7 @@ window.点工作台房间 = async function(房号) {
       <div class="总详头">
         <div class="总详头左">
           <h2>房间详情 <span class="房号淡">${转义(房号)}</span></h2>
+          ${b.当月新租 ? 状态徽章('新租') : ''}
           ${状态徽章(b.状态 || '未交')}
         </div>
         <button type="button" class="btn 小" onclick="请求关闭模态()">关闭</button>
@@ -504,10 +509,12 @@ window.点工作台房间 = async function(房号) {
         <div class="总详构成条">
           <span class="段黄" style="width:${房租比}%"></span>
           <span class="段绿" style="width:${水电比}%"></span>
+          ${押金比 > 0 ? `<span style="width:${押金比}%;background:var(--daily-text, #6B4FA2)"></span>` : ''}
         </div>
         <div class="总详图例">
           <span><i class="黄"></i>房租 + 管理费 ¥${数字(房租管理合计)}</span>
           <span><i class="绿"></i>水电费 ${未抄 ? '未抄表' : '¥' + 精金额(水电合计)}</span>
+          ${新押额 > 0 ? `<span><i style="background:var(--daily-text, #6B4FA2)"></i>新收押金 ¥${数字(新押额)}</span>` : ''}
           ${有结转 ? `<span><i class="红"></i>上月结转 ¥${数字(b.结转)}</span>` : ''}
           ${押金未付 > 0 ? `<span><i class="红"></i>押金未结清 ¥${数字(押金未付)}${押金未付明 ? `（${转义(押金未付明)}）` : ''}</span>` : ''}
         </div>
@@ -567,10 +574,10 @@ window.点工作台房间 = async function(房号) {
           <td>${h.月份}</td>
           <td>${h.房租管理 != null ? '¥' + 数字(h.房租管理) : '—'}</td>
           <td>${h.水电 != null ? '¥' + 精金额(h.水电) : '—'}</td>
-          <td>${h.应收 != null ? '¥' + 数字(h.应收) : '—'}</td>
+          <td>${h.应收 != null ? `¥${数字(h.应收)}${h.新收押金 > 0 ? `<small style="color:var(--次文字);margin-left:4px">(含押¥${数字(h.新收押金)})</small>` : ''}` : '—'}</td>
           <td>${h.其它 ? '¥' + 数字(h.其它) : '¥0'}</td>
           <td>¥${数字(h.实收)}</td>
-          <td>${h.状态 === '欠款' && h.欠款 > 0 ? `<span class="徽章 欠款">欠 ¥${数字(h.欠款)}</span>` : 状态徽章(h.状态)}</td>
+          <td>${h.当月新租 ? `${状态徽章('新租')} ` : ''}${h.状态 === '欠款' && h.欠款 > 0 ? `<span class="徽章 欠款">欠 ¥${数字(h.欠款)}</span>` : 状态徽章(h.状态)}</td>
         </tr>`).join('')}
       </table></div>` : '<p class="空" style="padding:10px 0">暂无历史账单记录</p>'}
     </div>`);
