@@ -4706,20 +4706,18 @@ body.有全站背景 .删模胶囊:not(.开) {
   text-align: right;
 }
 .行删钮 {
+  width: 26px;
   height: 26px;
-  padding: 0 9px;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--danger-text) 28%, transparent);
   background: color-mix(in srgb, var(--danger-bg) 78%, transparent);
   color: var(--danger-text);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
   cursor: pointer;
-  white-space: nowrap;
   transition: background .14s, color .14s, border-color .14s;
 }
 .行删钮:hover {
