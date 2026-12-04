@@ -68,9 +68,11 @@ async function 渲染抄表(容器) {
       <div id="抄表分页" class="抄表分页"></div>
     </div>`;
   window.所有抄表数据 = 所有抄表;
-  // 房号 → 房间底度，用于第一条抄表记录的「上月底度」
+  // 房号 → 房间底度与入住月，用于第一条抄表记录及当月新租初始底度隔离前任读数
   window.房间底度 = {};
-  for (const r of rooms) if (r.月租金 !== '' && r.月租金 != null) window.房间底度[r.房号] = { 水: r.水表底度, 电: r.电表底度 };
+  for (const r of rooms) if (r.月租金 !== '' && r.月租金 != null) {
+    window.房间底度[r.房号] = { 水: r.水表底度, 电: r.电表底度, 入住月: r.入住日 ? String(r.入住日).slice(0, 7) : '' };
+  }
   过滤抄表();
   document.getElementById('抄表搜房号').addEventListener('input', () => { 抄表页 = 1; 过滤抄表(); });
 }
@@ -119,7 +121,14 @@ window.过滤抄表 = function() {
   const 上月 = {};
   for (const 房号 in 按房) {
     let 前 = null;
+    const 新入住月 = 底度[房号]?.入住月 || '';
     for (const m of 按房[房号]) {
+      const 是新租初抄 = Boolean(新入住月 && String(m.日期 || '').slice(0, 7) === 新入住月);
+      if (是新租初抄) {
+        上月[m.id] = { 水: m.水表, 电: m.电表 };
+        前 = null;
+        continue;
+      }
       const 水起 = (m.上月水表 !== '' && m.上月水表 != null) ? m.上月水表 : (前 ? 前.水表 : (底度[房号]?.水 ?? ''));
       const 电起 = (m.上月电表 !== '' && m.上月电表 != null) ? m.上月电表 : (前 ? 前.电表 : (底度[房号]?.电 ?? ''));
       上月[m.id] = { 水: 水起, 电: 电起 };
