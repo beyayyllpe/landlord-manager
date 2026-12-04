@@ -1951,7 +1951,7 @@ async function 设置_参数() {
           ${分段.map(x => `<tr>
             <td><b style="font-variant-numeric:tabular-nums">${转义(x.起始月份)}</b></td>
             <td class="数字" style="font-variant-numeric:tabular-nums">¥${数字(x.金额)}</td>
-            <td class="高设操列"><button class="btn 行内 危险" onclick="删除工资分段('${转义(x.起始月份)}')">删除</button></td>
+            <td class="高设操列">${行删钮HTML(`删除工资分段('${转义(x.起始月份)}')`)}</td>
           </tr>`).join('')}
           ${分段.length ? '' : '<tr><td colspan="3" class="空">还没有分段（工资按 0 算）</td></tr>'}
         </table></div>
