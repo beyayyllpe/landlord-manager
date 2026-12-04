@@ -938,8 +938,8 @@ tr.前任退房子行 td {
 }
 .确认框 h3 { font-size: 17px; margin-bottom: 8px; }
 .确认框 p { font-size: 14px; color: var(--次文字); margin-bottom: 16px; }
-.确认按钮组 { display: flex; flex-direction: column; gap: 8px; }
-.确认按钮组 .btn { width: 100%; }
+.确认按钮组 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.确认按钮组 .btn { width: 100%; padding: 11px 16px; border-radius: 11px; font-size: 14.5px; font-weight: 600; }
 
 /* 楼层分组 */
 .楼层行 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-bottom: 1px dashed var(--边框); }

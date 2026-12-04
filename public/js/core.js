@@ -240,8 +240,8 @@ function 询问退出() {
       <h3>内容还没保存</h3>
       <p>退出后这些改动会丢失。</p>
       <div class="确认按钮组">
-        <button class="btn 危险" data-选择="退出">确定退出</button>
         <button class="btn 次" data-选择="留">继续编辑</button>
+        <button class="btn 危险" data-选择="退出">确定退出</button>
       </div>
     </div>`;
     document.body.appendChild(窗);
@@ -265,8 +265,8 @@ function 询问确认(标题, 内容 = '') {
       <h3>${标题}</h3>
       ${内容 ? `<p>${内容}</p>` : ''}
       <div class="确认按钮组">
-        <button class="btn" data-选择="是">确认</button>
         <button class="btn 次" data-选择="否">取消</button>
+        <button class="btn 成功" data-选择="是">确认</button>
       </div>
     </div>`;
     document.body.appendChild(窗);
