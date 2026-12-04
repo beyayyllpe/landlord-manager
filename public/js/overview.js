@@ -884,11 +884,11 @@ window.欠费滚存 = async function(房号, 来自详情 = false) {
         <span class="划押徽">${转义(房号)} · ${转义(月份)}</span>
       </div>
       <div class="追缴摘卡">
-        <div class="追缴摘行"><span>${未抄 ? '本月抄表状态' : '本月拖欠金额'}</span><b class="红">${未抄 ? '本月未抄表' : '¥' + 数字(拖欠)}</b></div>
-        <div class="追缴摘行" style="font-size:12px;color:var(--ink-3)"><span>欠费滚存（${加月(月份, 1)}）后，本月仍显示欠费，下月账单计入该金额。</span></div>
+        <div class="追缴摘行"><span>${未抄 ? '本月抄表状态' : '当前账单欠款'}</span><b class="红">${未抄 ? '本月未抄表' : '¥' + 数字(拖欠)}</b></div>
+        <div class="追缴摘行" style="font-size:12px;color:var(--ink-3)"><span>将结转至 ${加月(月份, 1)} 账单（本月仍显示欠款，下月自动计入上月结转）</span></div>
       </div>
       <label class="划押卡" for="滚存金额">
-        <div class="划押卡头"><b>滚存金额</b><span>可手动修改</span></div>
+        <div class="划押卡头"><b>本次滚存金额</b><span>可手动修改</span></div>
         <div class="划押输行">
           <span class="划押币">¥</span>
           <input type="number" id="滚存金额" class="划押输" value="${数字(拖欠)}" placeholder="0" step="any" autofocus>
