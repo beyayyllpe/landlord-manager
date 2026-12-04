@@ -314,10 +314,10 @@ function 写状态(键, 值) {
 }
 window.切换删除模式 = function() { 启用删除 = !启用删除; 渲染(); };
 function 删除模式开关HTML(点击事件 = '切换删除模式()', 开 = 启用删除) {
-  return `<button type="button" class="删模胶囊${开 ? ' 开' : ''}" onclick="${点击事件}" title="${开 ? '点击退出删除模式' : '开启后可删除记录'}"><span class="删模点"></span><span>删除模式</span></button>`;
+  return `<button type="button" class="删模胶囊${开 ? ' 开' : ''}" onclick="${点击事件}" aria-label="删除模式" title="${开 ? '点击退出删除模式' : '开启删除模式'}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>`;
 }
 function 行删钮HTML(点击事件, 文案 = '删除') {
-  return `<button type="button" class="行删钮" onclick="${点击事件}"><svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg><span>${文案}</span></button>`;
+  return `<button type="button" class="行删钮" onclick="${点击事件}" title="${转义(文案)}" aria-label="${转义(文案)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
 }
 
 // ============ 切月锁死（前端） ============
