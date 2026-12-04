@@ -938,7 +938,7 @@ tr.前任退房子行 td {
 }
 .确认框 h3 { font-size: 17px; margin-bottom: 8px; }
 .确认框 p { font-size: 14px; color: var(--次文字); margin-bottom: 16px; }
-.确认按钮组 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.确认按钮组 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .确认按钮组 .btn { width: 100%; padding: 11px 16px; border-radius: 11px; font-size: 14.5px; font-weight: 600; }
 
 /* 楼层分组 */
@@ -5279,7 +5279,7 @@ body.有全站背景 .删模胶囊:not(.开) {
 .划押输 { width: 100%; min-width: 0; border: none; background: transparent; outline: none; font-size: 24px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; padding: 2px 0; }
 .划押合计 { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: var(--surface-muted); font-size: 13.5px; color: var(--ink-2); }
 .划押合计 b { font-size: 20px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
-.划押底栏 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 2px; }
+.划押底栏 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 2px; }
 .划押底栏 .btn { width: 100%; padding: 11px 16px; border-radius: 11px; font-size: 14.5px; font-weight: 600; }
 .追缴摘卡 { background: var(--surface-muted); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .追缴摘行 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
