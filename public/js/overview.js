@@ -697,7 +697,7 @@ window.核收 = async function(房号, 来自详情 = false) {
   const 账单 = await api(`/api/bills?month=${月份}`);
   const b = 账单.find(x => x.房号 === 房号);
   if (!b) return;
-  const 默认 = b.欠款 > 0 ? b.欠款 : (b.可计算 ? (b.应付租金 || 0) : (b.结转 || 0));
+  const 默认 = b.欠款 > 0 ? b.欠款 : (b.可计算 ? (b.本月欠款 != null ? b.本月欠款 : Math.max(0, (b.应付租金 || 0) - (b.押金应付 || 0) - (b.补收押金 || 0))) : (b.结转 || 0));
   const 开窗 = 来自详情 ? 打开子模态 : 打开模态;
   开窗(`<h2>核收</h2>
     <p style="font-size:var(--fs-md)">房号 <b>${转义(房号)}</b></p>
