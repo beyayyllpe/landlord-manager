@@ -673,15 +673,30 @@ window.核收 = async function(房号, 来自详情 = false) {
   if (!b) return;
   const 默认 = b.欠款 > 0 ? b.欠款 : (b.可计算 ? (b.本月欠款 != null ? b.本月欠款 : Math.max(0, (b.应付租金 || 0) - (b.押金应付 || 0) - (b.补收押金 || 0))) : (b.结转 || 0));
   const 开窗 = 来自详情 ? 打开子模态 : 打开模态;
-  开窗(`<h2>核收</h2>
-    <p style="font-size:var(--fs-md)">房号 <b>${转义(房号)}</b></p>
-    <p style="color:var(--次文字);font-size:var(--fs-sm);margin:8px 0">核收金额默认 = 当前一共还欠的钱；没欠款时默认 = 本月应付金额。</p>
-    <label style="display:flex;align-items:center;gap:10px;font-size:var(--fs-md);font-weight:var(--fw-semibold)">核收金额
-      <input type="number" id="核收金额" class="大号输入" value="${数字(默认)}">
-    </label>
-    <div class="划押底栏" style="margin-top:18px">
-      <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
-      <button type="button" class="btn" onclick="确认核收('${转义(房号)}')">确认核收</button>
+  开窗(`
+    <div class="划押壳">
+      <div class="划押头">
+        <div>
+          <div class="划押眉">BILL COLLECTION</div>
+          <h2 class="划押题">核收</h2>
+        </div>
+        <span class="划押徽">${转义(房号)} · ${转义(月份)}</span>
+      </div>
+      <div class="追缴摘卡">
+        <div class="追缴摘行"><span>${b.欠款 > 0 ? '当前账单欠款' : '本月待核收金额'}</span><b class="${默认 > 0 ? '红' : ''}">¥${数字(默认)}</b></div>
+        <div class="追缴摘行" style="font-size:12px;color:var(--ink-3)"><span>核收金额默认 = 当前一共还欠的钱；没欠款时默认 = 本月待核收金额。</span></div>
+      </div>
+      <label class="划押卡" for="核收金额">
+        <div class="划押卡头"><b>核收金额</b><span>可手动修改</span></div>
+        <div class="划押输行">
+          <span class="划押币">¥</span>
+          <input type="number" id="核收金额" class="划押输" value="${数字(默认)}" placeholder="0" step="any" autofocus>
+        </div>
+      </label>
+      <div class="划押底栏">
+        <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
+        <button type="button" class="btn" onclick="确认核收('${转义(房号)}')">确认核收</button>
+      </div>
     </div>`, '窄');
 };
 window.确认核收 = async function(房号) {
@@ -859,15 +874,30 @@ window.欠费滚存 = async function(房号, 来自详情 = false) {
   // 对齐后端口径：拖欠 = 上月结转未付 + 本月欠款 − 已转下月（避免漏滚结转或误把新租押金当欠款）
   const 拖欠 = 未抄 ? 0 : Math.max(0, Math.round(((Number(b.结转未付) || 0) + (Number(b.本月欠款) || 0) - (Number(b.转下月) || 0)) * 100) / 100);
   const 开窗 = 来自详情 ? 打开子模态 : 打开模态;
-  开窗(`<h2>欠费滚存</h2>
-    <p style="font-size:var(--fs-md)">房号 <b>${转义(房号)}</b>${未抄 ? '　<span style="color:var(--红)">本月未抄表</span>' : `　本月拖欠 <b style="color:var(--红)">¥${数字(拖欠)}</b>`}</p>
-    <p style="color:var(--次文字);font-size:var(--fs-sm);margin:8px 0">欠费滚存（${加月(月份, 1)}）后，本月仍显示欠费，下月账单计入该金额。金额可手动修改。</p>
-    <label style="display:flex;align-items:center;gap:10px;font-size:var(--fs-md);font-weight:var(--fw-semibold)">滚存金额
-      <input type="number" id="滚存金额" class="大号输入" value="${数字(拖欠)}">
-    </label>
-    <div class="划押底栏" style="margin-top:18px">
-      <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
-      <button type="button" class="btn" onclick="确认欠费滚存('${转义(房号)}')">确认滚存</button>
+  开窗(`
+    <div class="划押壳">
+      <div class="划押头">
+        <div>
+          <div class="划押眉">ARREARS CARRYOVER</div>
+          <h2 class="划押题">欠费滚存</h2>
+        </div>
+        <span class="划押徽">${转义(房号)} · ${转义(月份)}</span>
+      </div>
+      <div class="追缴摘卡">
+        <div class="追缴摘行"><span>${未抄 ? '本月抄表状态' : '本月拖欠金额'}</span><b class="红">${未抄 ? '本月未抄表' : '¥' + 数字(拖欠)}</b></div>
+        <div class="追缴摘行" style="font-size:12px;color:var(--ink-3)"><span>欠费滚存（${加月(月份, 1)}）后，本月仍显示欠费，下月账单计入该金额。</span></div>
+      </div>
+      <label class="划押卡" for="滚存金额">
+        <div class="划押卡头"><b>滚存金额</b><span>可手动修改</span></div>
+        <div class="划押输行">
+          <span class="划押币">¥</span>
+          <input type="number" id="滚存金额" class="划押输" value="${数字(拖欠)}" placeholder="0" step="any" autofocus>
+        </div>
+      </label>
+      <div class="划押底栏">
+        <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
+        <button type="button" class="btn" onclick="确认欠费滚存('${转义(房号)}')">确认滚存</button>
+      </div>
     </div>`, '窄');
 };
 window.确认欠费滚存 = async function(房号) {
