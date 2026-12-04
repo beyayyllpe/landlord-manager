@@ -869,8 +869,11 @@ tr.前任退房子行 td {
   width: 100%;
   max-height: 90vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: var(--阴影浮);
 }
+body:has(.模态遮罩, .确认遮罩) { overflow: hidden; }
+.模态遮罩, .确认遮罩 { overscroll-behavior: contain; }
 .模态框.窄 { max-width: 420px; }
 .模态框 h2 { margin-bottom: 16px; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
 .模态头 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
@@ -1075,9 +1078,14 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
   .房详网格 { grid-template-columns: 1fr; }
 }
 
-/* 添加租户 / 编辑房间弹窗（紧凑一屏版：660px 宽） */
+/* 添加租户 / 编辑房间弹窗（紧凑一屏版：660px 宽，头尾固定、正文独立滚动） */
 .模态框:has(.房表外卡) { max-width: 660px; }
-.房表外卡 { margin: -24px; border-radius: 16px; overflow: hidden; }
+.模态框:has(.房表外卡),
+.模态框:has(.房详外卡) { overflow: hidden; display: flex; flex-direction: column; }
+.房表外卡,
+.房详外卡 { margin: -24px; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; max-height: 90vh; }
+.房表头, .房表底栏, .房详卡头, .房详底栏 { flex-shrink: 0; }
+.房表正文, .房详正文 { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .房表押金段 { display: inline-flex; gap: 3px; padding: 3px; border-radius: 999px; background: var(--surface-muted); border: 1px solid var(--border); flex-wrap: wrap; }
 .房表押金段 button { border: none; background: transparent; color: var(--ink-2); font-size: 12.5px; padding: 4px 11px; border-radius: 999px; cursor: pointer; transition: all .15s; }
 .房表押金段 button.开 { background: var(--ink); color: var(--surface); font-weight: 600; }
