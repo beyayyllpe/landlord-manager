@@ -225,8 +225,8 @@ window.看更新日志 = async function() {
     : '<div style="color:var(--次文字);padding:8px 0">暂无更新日志</div>';
   打开模态(`<h2>更新日志</h2>
     <div class="日志滚动区">${正文}</div>
-    <div style="margin-top:14px;display:flex;gap:8px">
-      <button class="btn 次" onclick="关闭模态()">关闭</button>
+    <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">
+      <button class="btn" onclick="关闭模态()">关闭</button>
     </div>`);
 };
 // 更新/回滚成功后轮询 /api/version，等新进程真的起来了（提交号变化）再刷新页面。
@@ -3483,7 +3483,7 @@ window.锁定月 = async function(月份) {
   if (r.自检 && !r.自检.通过) {
     打开模态(`<h2>已锁定 ${月份}，但自检发现差异</h2>
       <div style="background:var(--warn-bg);color:var(--warn-text);padding:12px 16px;border-radius:10px;font-size:14px;line-height:1.8;margin:10px 0">${r.自检.差异列表.map(x => 转义(x)).join('<br>')}</div>
-      <div style="margin-top:14px;display:flex;gap:8px"><button class="btn" onclick="关闭模态()">知道了</button></div>`);
+      <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px"><button class="btn" onclick="关闭模态()">知道了</button></div>`);
   } else {
     提示(`已锁定 ${月份}（数据自检一致）`);
   }

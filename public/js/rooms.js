@@ -945,9 +945,9 @@ window.打开预缴模态 = async function(房号) {
       </div>
       <div class="字段"><label>备注</label><input id="预缴备注" placeholder="选填，如：续交半年"></div>
     </div>
-    <div style="margin-top:14px;display:flex;gap:8px">
-      <button class="btn 成功" onclick="确认追加预缴('${转义(房号)}')">确认追加</button>
+    <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">
       <button class="btn 次" onclick="请求关闭模态()">关闭</button>
+      <button class="btn" onclick="确认追加预缴('${转义(房号)}')">确认追加</button>
     </div>`);
 };
 window.确认追加预缴 = async function(房号) {
