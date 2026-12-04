@@ -684,10 +684,10 @@ window.核收 = async function(房号, 来自详情 = false) {
       </div>
       <div class="追缴摘卡">
         <div class="追缴摘行"><span>${b.欠款 > 0 ? '当前账单欠款' : '本月待核收金额'}</span><b class="${默认 > 0 ? '红' : ''}">¥${数字(默认)}</b></div>
-        <div class="追缴摘行" style="font-size:12px;color:var(--ink-3)"><span>核收金额默认 = 当前一共还欠的钱；没欠款时默认 = 本月待核收金额。</span></div>
+        <div class="追缴摘行" style="font-size:12px;color:var(--ink-3)"><span>${b.欠款 > 0 ? '当前存在未清欠款 · 默认按欠款核收' : '默认按待核收金额计入'}（已自动扣除已计押金，确认后标记为已核收）</span></div>
       </div>
       <label class="划押卡" for="核收金额">
-        <div class="划押卡头"><b>核收金额</b><span>可手动修改</span></div>
+        <div class="划押卡头"><b>本次核收金额</b><span>可手动修改</span></div>
         <div class="划押输行">
           <span class="划押币">¥</span>
           <input type="number" id="核收金额" class="划押输" value="${数字(默认)}" placeholder="0" step="any" autofocus>
