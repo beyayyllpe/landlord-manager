@@ -245,12 +245,24 @@ function 询问退出() {
       </div>
     </div>`;
     document.body.appendChild(窗);
+    const 留钮 = 窗.querySelector('[data-选择="留"]');
+    const 退钮 = 窗.querySelector('[data-选择="退出"]');
+    留钮?.focus();
+    const 结束 = (结果) => { document.removeEventListener('keydown', 键处理, true); 窗.remove(); resolve(结果); };
+    const 键处理 = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault(); e.stopPropagation();
+        结束(document.activeElement === 退钮);
+      } else if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation();
+      }
+    };
+    document.addEventListener('keydown', 键处理, true);
     // 只认按钮，点小窗周围不做任何反应——避免在「防误触」的弹窗上再踩一次误触
     窗.addEventListener('click', e => {
       const 选择 = e.target.dataset && e.target.dataset.选择;
       if (!选择) return;
-      窗.remove();
-      resolve(选择 === '退出');
+      结束(选择 === '退出');
     });
   });
 }
@@ -270,11 +282,23 @@ function 询问确认(标题, 内容 = '') {
       </div>
     </div>`;
     document.body.appendChild(窗);
+    const 否钮 = 窗.querySelector('[data-选择="否"]');
+    const 是钮 = 窗.querySelector('[data-选择="是"]');
+    是钮?.focus();
+    const 结束 = (结果) => { document.removeEventListener('keydown', 键处理, true); 窗.remove(); resolve(结果); };
+    const 键处理 = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault(); e.stopPropagation();
+        结束(document.activeElement !== 否钮);
+      } else if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation();
+      }
+    };
+    document.addEventListener('keydown', 键处理, true);
     窗.addEventListener('click', e => {
       const 选择 = e.target.dataset && e.target.dataset.选择;
       if (!选择) return;
-      窗.remove();
-      resolve(选择 === '是');
+      结束(选择 === '是');
     });
   });
 }
