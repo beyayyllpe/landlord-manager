@@ -46,6 +46,7 @@ async function 渲染账单(容器) {
     ${汇总类型 === '月租' ? `<select onchange="账单状态筛选=this.value;渲染()">
       <option value="全部" ${账单状态筛选==='全部'?'selected':''}>全部状态</option>
       <option value="已核收" ${账单状态筛选==='已核收'?'selected':''}>已核收</option>
+      <option value="新租" ${账单状态筛选==='新租'?'selected':''}>新租</option>
       <option value="未交" ${账单状态筛选==='未交'?'selected':''}>未交</option>
       <option value="欠款" ${账单状态筛选==='欠款'?'selected':''}>欠款</option>
       <option value="未出租" ${账单状态筛选==='未出租'?'selected':''}>未出租</option>
@@ -423,7 +424,8 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
   const 实收 = 实收分 / 100;
   const 未收 = 未收分 / 100;
   const 进度 = 应收 > 0 ? Math.min(100, Math.round((实收 / 应收) * 100)) : 0;
-  const 显示账单 = 账单状态筛选 === '全部' ? 账单 : 账单.filter(b => b.状态 === 账单状态筛选);
+  const 展示状态 = b => (b.状态 === '未交' && b.当月新租) ? '新租' : b.状态;
+  const 显示账单 = 账单状态筛选 === '全部' ? 账单 : 账单.filter(b => 展示状态(b) === 账单状态筛选);
   const 有押金 = 显示账单.some(b => (b.新收押金 || 0) > 0);
   const 显示操作列 = !只读 && 启用删除;
   const 总列数 = 9 + (有押金 ? 1 : 0) + (显示操作列 ? 1 : 0);
@@ -448,7 +450,7 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
       }
       const 已退房 = b.状态 === '已退房';
       const 空列 = 已退房 && !b.可计算 && b.房租 == null;
-      const 显示状态 = (已退房 && b.当月状态 && b.退房日期 && String(b.退房日期).slice(0, 7) > 月) ? b.当月状态 : b.状态;
+      const 显示状态 = (已退房 && b.当月状态 && b.退房日期 && String(b.退房日期).slice(0, 7) > 月) ? b.当月状态 : 展示状态(b);
       const 操作 = !显示操作列 ? '' : (已退房 ? '<td></td>' : `<td class="操作列">${行删钮HTML(`删除账单('${转义(b.房号)}','${月}')`)}</td>`);
       const 房租列 = 空列 ? '—' : (b.房租已预缴 ? '<span class="已预缴">已预缴</span>' : 数字(b.房租));
       const 管理费列 = 空列 ? '—' : (b.管理费已预缴 ? '<span class="已预缴">已预缴</span>' : 数字(b.管理费));
@@ -464,6 +466,7 @@ async function 渲染月租(容器) {
       <select onchange="账单状态筛选=this.value;渲染()">
         <option value="全部" ${账单状态筛选==='全部'?'selected':''}>全部状态</option>
         <option value="已核收" ${账单状态筛选==='已核收'?'selected':''}>已核收</option>
+        <option value="新租" ${账单状态筛选==='新租'?'selected':''}>新租</option>
         <option value="未交" ${账单状态筛选==='未交'?'selected':''}>未交</option>
         <option value="欠款" ${账单状态筛选==='欠款'?'selected':''}>欠款</option>
         <option value="未出租" ${账单状态筛选==='未出租'?'selected':''}>未出租</option>

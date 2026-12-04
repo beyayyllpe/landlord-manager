@@ -387,6 +387,71 @@ window.下载附件 = async function(pid, 默认名 = '附件') {
     提示('下载失败：' + (e.message || '网络异常'));
   }
 };
+function 随从行HTML(p = {}) {
+  return `<div class="房表随从行">
+    <input class="随姓名" value="${转义(p.姓名 || '')}" placeholder="随从姓名" onchange="带出随从客人(this)">
+    <input class="随电话" value="${转义(p.电话 || '')}" placeholder="手机号码" inputmode="tel">
+    <input class="随身份证" value="${转义(p.身份证 || '')}" placeholder="身份证号码">
+    <button type="button" class="btn 次 小 房表删行" onclick="this.closest('.房表随从行').remove()" title="删掉这一位">−</button>
+  </div>`;
+}
+window.加随从行 = function() {
+  const 区 = document.getElementById('随从人员区');
+  if (!区) return;
+  区.insertAdjacentHTML('beforeend', 随从行HTML());
+  区.querySelector('.房表随从行:last-child .随姓名')?.focus();
+};
+window.带出随从客人 = function(名框) {
+  const 行 = 名框.closest('.房表随从行');
+  if (!行) return;
+  带出客人到(名框, 行.querySelector('.随身份证'), 行.querySelector('.随电话'), null);
+};
+function 收集随从人员() {
+  return [...document.querySelectorAll('#随从人员区 .房表随从行')].map(行 => ({
+    姓名: 行.querySelector('.随姓名')?.value.trim() || '',
+    电话: 行.querySelector('.随电话')?.value.trim() || '',
+    身份证: 行.querySelector('.随身份证')?.value.trim() || ''
+  })).filter(p => p.姓名 || p.电话 || p.身份证);
+}
+function 分月单价行HTML(g = {}) {
+  const 月选 = (cls, val) => `<select class="${cls}">${Array.from({ length: 12 }, (_, i) => i + 1).map(m => `<option value="${m}" ${Number(val) === m ? 'selected' : ''}>${m}月</option>`).join('')}</select>`;
+  return `<div class="房表月价行">
+    ${月选('月价起', g.起始月 || 7)}
+    <span class="月价至">至</span>
+    ${月选('月价止', g.结束月 || 12)}
+    <input class="月价水" type="number" step="0.01" value="${g.水费单价 ?? ''}" placeholder="水单价(留空不变)">
+    <input class="月价电" type="number" step="0.01" value="${g.电费单价 ?? ''}" placeholder="电单价(留空不变)">
+    <button type="button" class="btn 次 小 房表删行" onclick="this.closest('.房表月价行').remove()" title="删掉这条">−</button>
+  </div>`;
+}
+window.加分月单价行 = function() {
+  const 区 = document.getElementById('分月单价区');
+  if (!区) return;
+  区.insertAdjacentHTML('beforeend', 分月单价行HTML());
+};
+function 收集分月单价() {
+  return [...document.querySelectorAll('#分月单价区 .房表月价行')].map(行 => ({
+    起始月: Number(行.querySelector('.月价起')?.value) || 1,
+    结束月: Number(行.querySelector('.月价止')?.value) || 12,
+    水费单价: 行.querySelector('.月价水')?.value ?? '',
+    电费单价: 行.querySelector('.月价电')?.value ?? ''
+  })).filter(x => x.水费单价 !== '' || x.电费单价 !== '');
+}
+function 校验随从与月价(数据) {
+  for (let i = 0; i < (数据.随从人员 || []).length; i++) {
+    const p = 数据.随从人员[i];
+    const 称呼 = p.姓名 || `第 ${i + 1} 位随从人员`;
+    const 话 = 校验手机号(p.电话);
+    if (!话.有效) return `${称呼}手机号${话.原因}`;
+    const 证 = 校验身份证(p.身份证);
+    if (!证.有效) return `${称呼}身份证${证.原因}`;
+  }
+  for (const g of (数据.分月单价 || [])) {
+    if (g.水费单价 !== '' && (!Number.isFinite(Number(g.水费单价)) || Number(g.水费单价) < 0)) return '按月水费单价必须是非负数字';
+    if (g.电费单价 !== '' && (!Number.isFinite(Number(g.电费单价)) || Number(g.电费单价) < 0)) return '按月电费单价必须是非负数字';
+  }
+  return '';
+}
 // 房间表单（新增/编辑共用；r 为空则空表单，有值则预填；预缴模式实时试算可抵月数与期间）
 function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
   const 预缴开 = 房间模式 === '预缴';
@@ -397,12 +462,13 @@ function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
     ${房号控件HTML ? `<div class="房表选房">${房号控件HTML}</div>` : ''}
 
     <section class="房表节">
-      <div class="房表节头"><span class="条"></span><h2>租客信息</h2></div>
+      <div class="房表节头"><span class="条"></span><h2>租客信息</h2><button type="button" class="btn 次 小" style="margin-left:auto" onclick="加随从行()">+ 添加随从人员</button></div>
       <div class="房表网 三">
-        ${字('租客姓名', 'f租客', '租客姓名', '请输入姓名', `onchange="带出客人('f租客','f身份证','f电话')"`)}
+        ${字('租客姓名', 'f租客', '租客姓名（主承租人）', '请输入姓名', `onchange="带出客人('f租客','f身份证','f电话')"`)}
         ${字('电话', 'f电话', '电话', '手机号码', 'inputmode="tel"')}
         ${字('身份证', 'f身份证', '身份证', '身份证号码')}
       </div>
+      <div id="随从人员区" class="房表随从区">${(Array.isArray(r.随从人员) ? r.随从人员 : []).map(p => 随从行HTML(p)).join('')}</div>
     </section>
 
     <section class="房表节">
@@ -464,13 +530,14 @@ function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
     </section>
 
     <section class="房表节">
-      <div class="房表节头"><span class="条"></span><h2>单价与抄表</h2><span class="注">空白则使用默认单价</span></div>
+      <div class="房表节头"><span class="条"></span><h2>单价与抄表</h2><span class="注">空白则使用默认单价</span><button type="button" class="btn 次 小" style="margin-left:8px" onclick="加分月单价行()">+ 按月单价</button></div>
       <div class="房表网">
         <div class="房表字段"><label>水费单价<span class="默认标">默认 ${全局.settings.水价}</span></label><input id="f水单价" type="number" value="${r.水费单价 ?? ''}" placeholder="留空使用默认"></div>
         <div class="房表字段"><label>电费单价<span class="默认标">默认 ${全局.settings.电价}</span></label><input id="f电单价" type="number" value="${r.电费单价 ?? ''}" placeholder="留空使用默认"></div>
         ${数('水表底度', 'f水底', '水表底度', '0')}
         ${数('电表底度', 'f电底', '电表底度', '0')}
       </div>
+      <div id="分月单价区" class="房表月价区">${(Array.isArray(r.分月单价) ? r.分月单价 : []).map(g => 分月单价行HTML(g)).join('')}</div>
     </section>
 
     <section class="房表节">
@@ -539,8 +606,10 @@ function 收集房间数据() {
     待补房卡押金: 暂未 ? (待卡输 !== '' && 待卡输 != null ? Math.max(0, Number(待卡输) || 0) : (房卡数 > 0 ? 0 : 50)) : 0,
     押金不计入入住月: 暂未 ? true : 保留不计,
     水费单价: document.getElementById('f水单价').value, 电费单价: document.getElementById('f电单价').value,
+    分月单价: 收集分月单价(),
     水表底度: document.getElementById('f水底').value, 电表底度: document.getElementById('f电底').value,
     租客姓名: document.getElementById('f租客').value, 电话: document.getElementById('f电话').value,
+    随从人员: 收集随从人员(),
     // 从客人档案带出来的话记着来源，改了字段就覆盖那条（后端不会把这个字段存进房间）
     档案id: document.getElementById('f租客').dataset.档案id ? Number(document.getElementById('f租客').dataset.档案id) : null,
     身份证: document.getElementById('f身份证')?.value || '',
@@ -603,6 +672,8 @@ window.保存房间 = async function() {
   if (!话.有效) { 提示('手机号' + 话.原因); return; }
   const 证 = 校验身份证(数据.身份证);
   if (!证.有效) { 提示('身份证' + 证.原因); return; }
+  const 额外错 = 校验随从与月价(数据);
+  if (额外错) { 提示(额外错); return; }
   if (!(await 询问确认('确认保存？', `${转义(数据.房号)}　出租信息`))) return;
   const r = await api('/api/rooms', { method: 'POST', body: 数据 });
   if (r.错误) { 提示(r.错误); return; }
@@ -649,8 +720,11 @@ window.保存编辑 = async function(房号) {
   if (!话.有效) { 提示('手机号' + 话.原因); return; }
   const 证 = 校验身份证(document.getElementById('f身份证')?.value || '');
   if (!证.有效) { 提示('身份证' + 证.原因); return; }
+  const 数据 = 收集房间数据();
+  const 额外错 = 校验随从与月价(数据);
+  if (额外错) { 提示(额外错); return; }
   if (!(await 询问确认('确认保存？', `${转义(房号)}　房间信息修改`))) return;
-  await api(`/api/rooms/${r.id}`, { method: 'PUT', body: 收集房间数据() }); // 房号由 URL 定位，不可改
+  await api(`/api/rooms/${r.id}`, { method: 'PUT', body: 数据 }); // 房号由 URL 定位，不可改
   提示('已保存'); 关闭模态(); 渲染();
 };
 // 房间详情弹框（Hero + 三核心指标 + 分节明细 + 备注提示卡 + 底部操作）
@@ -708,6 +782,7 @@ window.打开详情 = async function(房号) {
             ${字段('联系电话', 电话Html, '暂无', true)}
             ${r.身份证 ? 字段('身份证', r.身份证) : ''}
           </div>
+          ${Array.isArray(r.随从人员) && r.随从人员.length ? `<div class="房详随从">${r.随从人员.map((p, idx) => `<div class="房详随从项"><span>随从 ${idx + 1}：<b>${转义(p.姓名 || '—')}</b></span><span>${转义(p.电话 || '—')}</span><span>${转义(p.身份证 || '—')}</span></div>`).join('')}</div>` : ''}
         </section>
 
         <section class="房详节">
@@ -724,6 +799,10 @@ window.打开详情 = async function(房号) {
             ${字段('水费单价', 水价展示)}
             ${字段('电费单价', 电价展示)}
           </div>
+          ${Array.isArray(r.分月单价) && r.分月单价.length ? `<div class="房详随从">${r.分月单价.map(g => {
+            const 项 = [g.水费单价 !== '' && g.水费单价 != null ? `水 ${精金额(g.水费单价)}元/方` : '', g.电费单价 !== '' && g.电费单价 != null ? `电 ${精金额(g.电费单价)}元/度` : ''].filter(Boolean).join(' · ');
+            return `<div class="房详随从项"><span><b>${g.起始月}–${g.结束月}月</b></span><span>${项}</span></div>`;
+          }).join('')}</div>` : ''}
         </section>
 
         <section class="房详节">

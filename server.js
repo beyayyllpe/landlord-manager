@@ -1093,8 +1093,32 @@ function 记录全局价格变更(data, 补丁, 当前月) {
   else data.全局价格历史.push({ 生效月份: 当前月, ...新 });
 }
 
-function 房水价(data, 房, 月份) { const v = 房价格(房, 月份).水费单价; return v !== '' && v != null ? Number(v) : 全局价格(data, 月份).水价; }
-function 房电价(data, 房, 月份) { const v = 房价格(房, 月份).电费单价; return v !== '' && v != null ? Number(v) : 全局价格(data, 月份).电价; }
+function 取分月单价(房, 月份, 字段) {
+  if (!月份 || !Array.isArray(房?.分月单价) || !房.分月单价.length) return null;
+  const 月 = Number(String(月份).split('-')[1]);
+  if (!Number.isInteger(月) || 月 < 1 || 月 > 12) return null;
+  for (const 规 of 房.分月单价) {
+    const 起 = Number(规.起始月), 止 = Number(规.结束月);
+    if (!Number.isInteger(起) || !Number.isInteger(止)) continue;
+    const 命中 = 起 <= 止 ? (月 >= 起 && 月 <= 止) : (月 >= 起 || 月 <= 止);
+    if (!命中) continue;
+    const 值 = 规[字段];
+    if (值 !== undefined && 值 !== '' && 值 !== null && Number.isFinite(Number(值))) return Number(值);
+  }
+  return null;
+}
+function 房水价(data, 房, 月份) {
+  const 月价 = 取分月单价(房, 月份, '水费单价');
+  if (月价 !== null) return 月价;
+  const v = 房价格(房, 月份).水费单价;
+  return v !== '' && v != null ? Number(v) : 全局价格(data, 月份).水价;
+}
+function 房电价(data, 房, 月份) {
+  const 月价 = 取分月单价(房, 月份, '电费单价');
+  if (月价 !== null) return 月价;
+  const v = 房价格(房, 月份).电费单价;
+  return v !== '' && v != null ? Number(v) : 全局价格(data, 月份).电价;
+}
 function 租客存在(房) { return (房.月租金 !== '' && 房.月租金 != null) || (房.租客姓名 && 房.租客姓名 !== ''); }
 function 按房号排序(list) { return list.sort((a, b) => (parseInt(a.房号) || 0) - (parseInt(b.房号) || 0) || String(a.房号).localeCompare(String(b.房号))); }
 
@@ -1686,10 +1710,46 @@ app.get('/api/rooms', (req, res) => {
       const 概 = 预缴概况(data, 在租);
       return { ...在租, 预缴笔数: 概.笔数, 预缴余额: 概.余额, 预缴余额房租: 概.余额房租, 预缴余额管理费: 概.余额管理费, 预缴剩余月数: 概.剩余月数房租 };
     }
-    return { id: 源.id, 房源id: 源.id, 房号: 源.房号, 月租金: '', 管理费: '', 押金: '', 房卡押金: '', 水表底度: '', 电表底度: '', 水费单价: '', 电费单价: '', 租客姓名: '', 电话: '', 入住日: '', 到期日: '', 备注: '', 预缴笔数: 0, 预缴余额: 0 };
+    return { id: 源.id, 房源id: 源.id, 房号: 源.房号, 月租金: '', 管理费: '', 押金: '', 房卡押金: '', 水表底度: '', 电表底度: '', 水费单价: '', 电费单价: '', 分月单价: [], 租客姓名: '', 电话: '', 随从人员: [], 入住日: '', 到期日: '', 备注: '', 预缴笔数: 0, 预缴余额: 0 };
   });
   res.json(按房号排序(列表));
 });
+function 规范化随从人员(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map(p => ({
+      姓名: String(p?.姓名 || '').trim(),
+      电话: String(p?.电话 || '').trim(),
+      身份证: String(p?.身份证 || '').trim()
+    }))
+    .filter(p => p.姓名 || p.电话 || p.身份证);
+}
+function 规范化分月单价(list) {
+  if (!Array.isArray(list)) return { 列表: [], 错误: '' };
+  const 结果 = [];
+  for (const item of list) {
+    const 水空 = item?.水费单价 === undefined || item?.水费单价 === '' || item?.水费单价 === null;
+    const 电空 = item?.电费单价 === undefined || item?.电费单价 === '' || item?.电费单价 === null;
+    if (水空 && 电空) continue;
+    const 起 = Number(item?.起始月), 止 = Number(item?.结束月);
+    if (!Number.isInteger(起) || 起 < 1 || 起 > 12 || !Number.isInteger(止) || 止 < 1 || 止 > 12) {
+      return { 列表: [], 错误: '按月单价的起始月和结束月必须是 1~12 的整数' };
+    }
+    const 项 = { 起始月: 起, 结束月: 止, 水费单价: '', 电费单价: '' };
+    if (!水空) {
+      const n = Number(item.水费单价);
+      if (!Number.isFinite(n) || n < 0 || n > 1e8) return { 列表: [], 错误: '按月水费单价必须是有效的非负数字' };
+      项.水费单价 = 舍入(n);
+    }
+    if (!电空) {
+      const n = Number(item.电费单价);
+      if (!Number.isFinite(n) || n < 0 || n > 1e8) return { 列表: [], 错误: '按月电费单价必须是有效的非负数字' };
+      项.电费单价 = 舍入(n);
+    }
+    结果.push(项);
+  }
+  return { 列表: 结果, 错误: '' };
+}
 function 规范化房间数值字段(目标) {
   const 数值键 = ['月租金', '管理费', '押金', '房卡押金', '待补押金', '待补房卡押金', '水费单价', '电费单价'];
   for (const k of 数值键) {
@@ -1711,6 +1771,10 @@ app.post('/api/rooms', (req, res) => {
   delete 房.价格历史;
   const 数值错 = 规范化房间数值字段(房);
   if (数值错) return res.status(400).json({ 错误: 数值错 });
+  房.随从人员 = 规范化随从人员(房.随从人员);
+  const 月价检 = 规范化分月单价(房.分月单价);
+  if (月价检.错误) return res.status(400).json({ 错误: 月价检.错误 });
+  房.分月单价 = 月价检.列表;
 
   let 附件新增;
   try { 附件新增 = 认领附件(房.附件); } catch (e) { return res.status(400).json({ 错误: e.message }); }
@@ -1739,6 +1803,7 @@ app.post('/api/rooms', (req, res) => {
   data.rooms.push(房);
   if (Array.isArray(data.settings.空置脏房)) data.settings.空置脏房 = data.settings.空置脏房.filter(x => x !== 房号);
   记客人(房.租客姓名, 房.身份证, 房.电话, '', 档案id);   // 月租不带备注（按用户要求）
+  for (const p of 房.随从人员) 记客人(p.姓名, p.身份证, p.电话, '');
   // 自动生成初始抄表记录：日期=入住日，读数=水电底度
   if (需建初抄) {
     data.meters.push({ id: 新id(data.meters), 日期: 房.入住日, 房号, 水表: 房.水表底度 || null, 电表: 房.电表底度 || null });
@@ -1759,6 +1824,12 @@ app.put('/api/rooms/:id', (req, res) => {
   delete 补丁.价格历史;
   const 数值错 = 规范化房间数值字段(补丁);
   if (数值错) return res.status(400).json({ 错误: 数值错 });
+  if (补丁.随从人员 !== undefined) 补丁.随从人员 = 规范化随从人员(补丁.随从人员);
+  if (补丁.分月单价 !== undefined) {
+    const 月价检 = 规范化分月单价(补丁.分月单价);
+    if (月价检.错误) return res.status(400).json({ 错误: 月价检.错误 });
+    补丁.分月单价 = 月价检.列表;
+  }
   const 原房 = { ...data.rooms[i] };
   const 该房入住月 = (补丁.入住日 !== undefined ? 补丁.入住日 : 原房.入住日) ? String(补丁.入住日 !== undefined ? 补丁.入住日 : 原房.入住日).slice(0, 7) : '';
   const 追加月 = String(req.body.预缴月份 || '').slice(0, 7) || data.settings.当前月份;
@@ -1790,11 +1861,14 @@ app.put('/api/rooms/:id', (req, res) => {
   const 变更字段 = ['租客姓名', '电话', '身份证', '月租金', '管理费', '押金', '房卡押金', '水费单价', '电费单价', '入住日', '到期日', '备注']
     .filter(k => String(原房[k] ?? '') !== String(data.rooms[i][k] ?? ''))
     .map(k => `${k}: ${原房[k] ?? '空'} → ${data.rooms[i][k] ?? '空'}`);
+  if (JSON.stringify(原房.随从人员 || []) !== JSON.stringify(data.rooms[i].随从人员 || [])) 变更字段.push(`随从人员 ${(data.rooms[i].随从人员 || []).length} 人`);
+  if (JSON.stringify(原房.分月单价 || []) !== JSON.stringify(data.rooms[i].分月单价 || [])) 变更字段.push(`按月单价 ${(data.rooms[i].分月单价 || []).length} 条`);
   if (附件新增.length) 变更字段.push(`新增附件 ${附件新增.length} 条`);
   if ((Number(req.body.预缴金) || 0) > 0 || (Number(req.body.管理费预缴金) || 0) > 0) 变更字段.push(`追加预缴 房租¥${Number(req.body.预缴金) || 0}/管理费¥${Number(req.body.管理费预缴金) || 0}`);
   记操作日志(data, 当前操作人(), '修改房间档案', `${data.rooms[i].房号} (${data.rooms[i].租客姓名 || '—'})`, 变更字段.join('；') || '无字段变化');
   写数据(data);
   记客人(data.rooms[i].租客姓名, data.rooms[i].身份证, data.rooms[i].电话, '', 档案id);   // 编辑时补填的也存档
+  for (const p of (data.rooms[i].随从人员 || [])) 记客人(p.姓名, p.身份证, p.电话, '');
   res.json(data.rooms[i]);
 });
 // 删除：有租客的房间锁定，不能删
@@ -2417,13 +2491,16 @@ app.post('/api/switch', (req, res) => {
       待补押金: 原房.待补押金 || 0, 待补房卡押金: 原房.待补房卡押金 || 0,
       押金不计入入住月: Boolean(原房.押金不计入入住月),
       水费单价: 原房.水费单价, 电费单价: 原房.电费单价,
+      分月单价: Array.isArray(原房.分月单价) ? 原房.分月单价.map(x => ({ ...x })) : [],
       价格历史: Array.isArray(原房.价格历史) ? 原房.价格历史.map(x => ({ ...x })) : [],
-      水表底度: '', 电表底度: '', 租客姓名: '', 电话: '', 入住日: '', 到期日: '', 备注: '', 附件: []
+      水表底度: '', 电表底度: '', 租客姓名: '', 电话: '', 随从人员: [], 入住日: '', 到期日: '', 备注: '', 附件: []
     };
     data.rooms.push(新房);
   }
   const 换房附件 = (原房.附件 || []).map(a => ({ ...a }));
-  Object.assign(新房, { 租客姓名: 原房.租客姓名, 电话: 原房.电话, 身份证: 原房.身份证 || '', 入住日: 原房.入住日, 到期日: 原房.到期日, 水表底度: 新水底 || '', 电表底度: 新电底 || '', 备注: 原房.备注, 附件: 换房附件 });
+  const 换房随从 = Array.isArray(原房.随从人员) ? 原房.随从人员.map(x => ({ ...x })) : [];
+  const 换房月价 = Array.isArray(原房.分月单价) ? 原房.分月单价.map(x => ({ ...x })) : [];
+  Object.assign(新房, { 租客姓名: 原房.租客姓名, 电话: 原房.电话, 身份证: 原房.身份证 || '', 随从人员: 换房随从, 分月单价: 换房月价, 入住日: 原房.入住日, 到期日: 原房.到期日, 水表底度: 新水底 || '', 电表底度: 新电底 || '', 备注: 原房.备注, 附件: 换房附件 });
   const 新名集 = new Set();
   for (const a of 新房.附件) a.名称 = 附件库.生成附件规范名(新房, a, 新名集);
   // 仅迁移本任租客未作废的预缴记录，避免把前任历史预缴串到新房号
@@ -2580,7 +2657,11 @@ app.delete('/api/meters/:id', (req, res) => {
 });
 app.get('/api/meters/missing', (req, res) => {
   const data = 读数据(); const 月份 = req.query.month || data.settings.当前月份;
-  const 未抄 = data.rooms.filter(租客存在).filter(房 => !data.meters.some(m => m.房号 === 房.房号 && (m.日期 || '').startsWith(月份))).map(房 => {
+  const 未抄 = data.rooms.filter(租客存在).filter(房 => {
+    const 入住月 = 房.入住日 ? String(房.入住日).slice(0, 7) : '';
+    if (入住月 && 入住月 === String(月份)) return false; // 当月新租水电免算，不列入待抄表
+    return !data.meters.some(m => m.房号 === 房.房号 && (m.日期 || '').startsWith(月份));
+  }).map(房 => {
     const 水电 = 算水电(data, 房.房号, 月份);
     return { 房号: 房.房号, 租客: 房.租客姓名, 交租日: 交租日(房), 上月水表: 水电.上月水底, 上月电表: 水电.上月电底 };
   });

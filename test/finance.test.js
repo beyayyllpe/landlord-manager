@@ -1108,6 +1108,43 @@ async function main() {
       assert.strictEqual(u6.status, 429, '连续 5 次输错备份密钥应触发 429 限流');
     });
 
+    await test('33. 随从人员 + 按月分月单价 + 当月新租不列入待抄表', async () => {
+      await req('POST', '/api/houses', { 房号: '905', 房型: '月租' });
+      const add = await req('POST', '/api/rooms', {
+        房号: '905',
+        租客姓名: '主租客',
+        电话: '13800138000',
+        入住日: '2027-08-10',
+        月租金: 900,
+        管理费: 20,
+        押金: 900,
+        水表底度: '',
+        电表底度: '',
+        随从人员: [{ 姓名: '随从甲', 电话: '13900139000', 身份证: '' }],
+        分月单价: [{ 起始月: 7, 结束月: 12, 水费单价: '', 电费单价: 1.1 }]
+      });
+      assert.strictEqual(add.status, 200);
+      assert.strictEqual(add.json.随从人员.length, 1);
+      assert.strictEqual(add.json.随从人员[0].姓名, '随从甲');
+      assert.strictEqual(add.json.分月单价[0].电费单价, 1.1);
+
+      // 当月新租（2027-08）即使无抄表记录也不应出现在未抄表列表
+      const missAug = await req('GET', '/api/meters/missing?month=2027-08');
+      assert.ok(!missAug.json.some(x => x.房号 === '905'), '当月新租不应出现在待抄表列表');
+
+      // 2027-09（7-12月区间内）：电费单价应为 1.1
+      await req('POST', '/api/meters', { 房号: '905', 日期: '2027-09-10', 水表: 10, 电表: 100 });
+      const billsSep = await req('GET', '/api/bills?month=2027-09&房号=905');
+      const bSep = billsSep.json.find(x => x.房号 === '905');
+      assert.strictEqual(bSep.电费单价, 1.1, '7-12月应命中分月电费单价 1.1');
+
+      // 2028-01（7-12月区间外）：电费单价应回退全局默认 1.3
+      await req('POST', '/api/meters', { 房号: '905', 日期: '2028-01-10', 水表: 15, 电表: 200 });
+      const billsJan = await req('GET', '/api/bills?month=2028-01&房号=905');
+      const bJan = billsJan.json.find(x => x.房号 === '905');
+      assert.strictEqual(bJan.电费单价, 1.3, '非7-12月应回退默认电费单价 1.3');
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();

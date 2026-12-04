@@ -668,6 +668,7 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
   flex: 0 0 auto;
 }
 .徽章.已核收 { background: linear-gradient(135deg, var(--ok-a) 0%, var(--ok-b) 100%); color: var(--ok-text); }
+.徽章.新租 { background: var(--info-bg, #D8E6F5); color: var(--info-text, #2B5E98); }
 .徽章.未交 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); color: var(--danger-text); }
 .徽章.欠款 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); color: var(--danger-text); }
 .徽章.未出租 { background: var(--surface-subtle); color: var(--ink-3); }
@@ -1215,6 +1216,47 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
   .房表选房 .选房框 { width: 100%; }
   .房表网, .房表网.三 { grid-template-columns: 1fr; }
   .房表网.四 { grid-template-columns: 1fr 1fr; }
+  .房表随从行, .房表月价行 { grid-template-columns: 1fr 1fr; }
+}
+.房表随从区:not(:empty), .房表月价区:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.房表随从行 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.房表月价行 {
+  display: grid;
+  grid-template-columns: 76px auto 76px 1fr 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.房表随从行 input, .房表月价行 input, .房表月价行 select {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--卡片);
+  color: var(--ink);
+  font-size: 13px;
+  min-width: 0;
+}
+.房表月价行 .月价至 { font-size: 12px; color: var(--ink-3); text-align: center; }
+.房表删行 { padding: 4px 10px; line-height: 1.2; }
+.房详随从 { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.房详随从项 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-size: 13px;
+  color: var(--ink-2);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-muted);
 }
 
 /* 总览月租房间详情弹窗（档案摘要 + 本月账单进度卡 + 历史累计四卡） */
