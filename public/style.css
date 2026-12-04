@@ -668,11 +668,11 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
   flex: 0 0 auto;
 }
 .徽章.已核收 { background: linear-gradient(135deg, var(--ok-a) 0%, var(--ok-b) 100%); color: var(--ok-text); }
-.徽章.新租 { background: var(--info-bg, #D8E6F5); color: var(--info-text, #2B5E98); }
+.徽章.新租 { background: var(--daily-bg); color: var(--daily-text); }
 .徽章.未交 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); color: var(--danger-text); }
 .徽章.欠款 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); color: var(--danger-text); }
 .徽章.未出租 { background: var(--surface-subtle); color: var(--ink-3); }
-.徽章.已退房 { background: var(--daily-bg); color: var(--daily-text); }
+.徽章.已退房 { background: var(--warn-bg, #EFE0BC); color: var(--warn-text, #8A6516); }
 
 /* ============ 汇总大数字 ============ */
 .汇总网格 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
