@@ -673,6 +673,27 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
 .徽章.欠款 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); color: var(--danger-text); }
 .徽章.未出租 { background: var(--surface-subtle); color: var(--ink-3); }
 .徽章.已退房 { background: var(--warn-bg, #EFE0BC); color: var(--warn-text, #8A6516); }
+.前任折叠钮 {
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.前任折叠钮:hover { background: var(--surface-subtle); }
+tr.前任退房子行 td {
+  background: var(--surface-muted);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.前任子标 {
+  padding-left: 10px;
+  border-left: 2px solid var(--warn-text, #8A6516);
+  font-size: 12px;
+}
 
 /* ============ 汇总大数字 ============ */
 .汇总网格 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }

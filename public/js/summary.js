@@ -410,11 +410,20 @@ window.删除账单 = async function(房号, 月份) {
   if (!r || r.错误) { 提示((r && r.错误) || '删除账单失败'); return; }
   提示(r.保留结转 ? '已清空本月操作（保留上月结转）' : '已删除'); 渲染();
 };
+const 展开前任键 = new Set();
+window.切换前任展开 = function(键) {
+  if (展开前任键.has(键)) 展开前任键.delete(键);
+  else 展开前任键.add(键);
+  渲染();
+};
 // 月租表（独立导航页「月租」可编辑；「汇总」页引用为只读）
 function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
   const 在租账单 = 账单.filter(b => b.状态 !== '未出租');
   const 应收分 = 在租账单.reduce((s, b) => s + Math.round((Number(b.应付租金) || 0) * 100), 0);
-  const 实收分 = 在租账单.reduce((s, b) => s + Math.round(((Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0)) * 100), 0);
+  const 实收分 = 在租账单.reduce((s, b) => {
+    const 前任分 = Array.isArray(b.前任退房) ? b.前任退房.reduce((ps, p) => ps + Math.round(((Number(p.实收) || 0) + (Number(p.补缴) || 0) + (Number(p.新收押金) || 0) + (Number(p.预缴) || 0)) * 100), 0) : 0;
+    return s + Math.round(((Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0)) * 100) + 前任分;
+  }, 0);
   const 未收分 = 在租账单.reduce((s, b) => {
     if (b.状态 === '已核收' || b.状态 === '已退房') return s;
     if (b.状态 === '欠款') return s + Math.max(0, Math.round((Number(b.欠款) || 0) * 100));
@@ -463,7 +472,17 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
       const 房租列 = 空列 ? '—' : (b.房租已预缴 ? '<span class="已预缴">已预缴</span>' : 数字(b.房租));
       const 管理费列 = 空列 ? '—' : (b.管理费已预缴 ? '<span class="已预缴">已预缴</span>' : 数字(b.管理费));
       const 当月实收 = (b.实收 || 0) + (b.补缴 || 0) + (b.新收押金 || 0) + (b.预缴 || 0);
-      return `<tr><td><b>${转义(b.房号)}</b></td><td>${徽章HTML}${欠款提示 ? ` <span style="color:var(--红);font-size:var(--fs-xs);font-variant-numeric:tabular-nums">${欠款提示}</span>` : ''}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${空列 ? '—' : 转义(b.交租日期 || '')}</td><td class="数字">${房租列}</td>${有押金 ? `<td class="数字">${空列 ? '—' : (b.新收押金 ? 数字(b.新收押金) : '')}</td>` : ''}<td class="数字">${管理费列}</td><td class="数字">${空列 ? '—' : 数字(b.水费)}</td><td class="数字">${空列 ? '—' : 数字(b.电费)}</td><td class="数字">${空列 ? '—' : (b.结转 ? 数字(b.结转) : '')}</td><td class="数字">${当月实收 > 0 ? 数字(当月实收) : '<span style="color:var(--次文字)">—</span>'}</td>${操作}</tr>`;
+      const 前任列表 = Array.isArray(b.前任退房) ? b.前任退房 : [];
+      const 键 = `${月}_${b.房号}`;
+      const 已展开 = 展开前任键.has(键);
+      const 折叠钮 = 前任列表.length ? `<button type="button" class="前任折叠钮" onclick="切换前任展开('${转义(键)}')" title="查看同月退房前任记录">${已展开 ? '▾' : '▸'} 前任(${前任列表.length})</button>` : '';
+      const 主行 = `<tr><td><b>${转义(b.房号)}</b>${折叠钮}</td><td>${徽章HTML}${欠款提示 ? ` <span style="color:var(--红);font-size:var(--fs-xs);font-variant-numeric:tabular-nums">${欠款提示}</span>` : ''}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${空列 ? '—' : 转义(b.交租日期 || '')}</td><td class="数字">${房租列}</td>${有押金 ? `<td class="数字">${空列 ? '—' : (b.新收押金 ? 数字(b.新收押金) : '')}</td>` : ''}<td class="数字">${管理费列}</td><td class="数字">${空列 ? '—' : 数字(b.水费)}</td><td class="数字">${空列 ? '—' : 数字(b.电费)}</td><td class="数字">${空列 ? '—' : (b.结转 ? 数字(b.结转) : '')}</td><td class="数字">${当月实收 > 0 ? 数字(当月实收) : '<span style="color:var(--次文字)">—</span>'}</td>${操作}</tr>`;
+      const 子行们 = (前任列表.length && 已展开) ? 前任列表.map(p => {
+        const 前实收 = (p.实收 || 0) + (p.补缴 || 0) + (p.新收押金 || 0) + (p.预缴 || 0);
+        const 退注 = Number(p.退入金额) > 0 ? ` <span style="color:var(--次文字);font-size:var(--fs-xs)">(退¥${数字(p.退入金额)})</span>` : '';
+        return `<tr class="前任退房子行"><td><span class="前任子标">前任 ${转义(p.租客 || '—')}</span></td><td>${状态徽章('已退房')}${退注}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(p.退房日期 || p.交租日期 || '')}</td><td class="数字">${数字(p.房租 || 0)}</td>${有押金 ? `<td class="数字">${p.新收押金 ? 数字(p.新收押金) : ''}</td>` : ''}<td class="数字">${数字(p.管理费 || 0)}</td><td class="数字">${数字(p.水费 || 0)}</td><td class="数字">${数字(p.电费 || 0)}</td><td class="数字">${p.结转 ? 数字(p.结转) : ''}</td><td class="数字">${前实收 > 0 ? 数字(前实收) : '<span style="color:var(--次文字)">—</span>'}</td>${显示操作列 ? '<td></td>' : ''}</tr>`;
+      }).join('') : '';
+      return 主行 + 子行们;
     }).join('')}</table></div></div>`;
 }
 async function 渲染月租(容器) {

@@ -1145,6 +1145,39 @@ async function main() {
       assert.strictEqual(bJan.电费单价, 1.3, '非7-12月应回退默认电费单价 1.3');
     });
 
+    await test('34. 同月退房再新租：前任实收剥离折叠、新任独立计账、汇总实收自动叠加', async () => {
+      await req('POST', '/api/houses', { 房号: '906', 房型: '月租' });
+      await req('POST', '/api/settings', { 当前月份: '2028-02' });
+      await req('POST', '/api/rooms', {
+        房号: '906', 租客姓名: '前任老王', 月租金: 1000, 管理费: 0, 押金: 800, 房卡押金: 0,
+        入住日: '2028-01-10', 水表底度: 10, 电表底度: 100
+      });
+      await req('POST', '/api/meters', { 房号: '906', 日期: '2028-02-10', 水表: 10, 电表: 100 });
+      await req('POST', '/api/bills/collect', { 房号: '906', 月份: '2028-02', 实收: 1000, 强制: true });
+      // 20 号退房：退 800（计入支出）
+      const co = await req('POST', '/api/checkout', {
+        房号: '906', 日期: '2028-02-20', 上月水底: 10, 上月电底: 100, 退房水底: 10, 退房电底: 100,
+        退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: false
+      });
+      assert.strictEqual(co.status, 200);
+      assert.strictEqual(co.json.退入金额, 800);
+      // 25 号新租客入住：月租 1000 + 押金 1000，并核收 1000 房租（新任共收 2000）
+      await req('POST', '/api/rooms', {
+        房号: '906', 租客姓名: '新任小李', 月租金: 1000, 管理费: 0, 押金: 1000, 房卡押金: 0,
+        入住日: '2028-02-25', 水表底度: 10, 电表底度: 100
+      });
+      const beforeCollect = (await req('GET', '/api/bills?month=2028-02&房号=906')).json.find(x => x.房号 === '906');
+      assert.strictEqual(beforeCollect.状态, '未交', '新租客未核收前不得继承前任已核收状态');
+      assert.strictEqual(beforeCollect.前任退房.length, 1, '应携带同月前任退房记录');
+      assert.strictEqual(beforeCollect.前任退房[0].实收, 1000, '前任退房实收应保留 1000');
+
+      await req('POST', '/api/bills/collect', { 房号: '906', 月份: '2028-02', 实收: 1000, 强制: true });
+      const sumBefore = (await req('GET', '/api/summary?month=2028-02')).json;
+      assert.ok(sumBefore.月租已收 >= 3000, '汇总月租已收应包含前任 1000 + 新任 2000');
+      const aud = (await req('POST', '/api/audit-month', { 月份: '2028-02' })).json;
+      assert.ok(!(aud.第一条异常 || []).some(x => x.房号 === '906'), '同月退房再新租的 906 必须通过核验第 1 条');
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();
