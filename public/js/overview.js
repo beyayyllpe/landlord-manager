@@ -206,45 +206,13 @@ function 渲染楼层工作台HTML(卡片列表) {
   const 欠款比 = 待收合计 > 0 ? Math.round((欠款总额 / 待收合计) * 100) : 0;
   const 未交比 = 待收合计 > 0 ? Math.max(0, 100 - 欠款比) : 0;
 
-  // 待划押金：仅当「押金未交齐」且「本月已经收到款项（实收+补缴 > 0）」时才出现提醒，没收钱绝不打扰
-  const 待划押们 = 卡片列表.filter(c => {
-    const f = c.房, b = c.账单;
-    if (!f || !b) return false;
-    const 待 = (Number(f.待补押金) || 0) + (Number(f.待补房卡押金) || 0);
-    const 可划 = (Number(b.实收) || 0) + (Number(b.补缴) || 0);
-    return 待 > 0 && 可划 > 0;
-  });
-  const 渲染待划押组 = () => {
-    if (!待划押们.length) return '';
-    const 总待划 = 待划押们.reduce((s, c) => s + (Number(c.房.待补押金) || 0) + (Number(c.房.待补房卡押金) || 0), 0);
-    const 当前月 = (全局.settings && 全局.settings.当前月份) || '';
-    return `
-      <div class="待办组">
-        <div class="待办组头">
-          <span class="待办组名"><i class="黄"></i>待划押金</span>
-          <span class="待办组数">${待划押们.length} 间 · ¥${千分位(总待划)}</span>
-        </div>
-        ${待划押们.map(c => {
-          const 待押 = Number(c.房.待补押金) || 0, 待卡 = Number(c.房.待补房卡押金) || 0;
-          const 可划 = Math.round(((Number(c.账单.实收) || 0) + (Number(c.账单.补缴) || 0)) * 100) / 100;
-          const 房 = 转义(c.房号);
-          return `<div class="待办行" onclick="打开划转押金弹窗('${房}',${待押},${待卡},'本月已收 ¥${数字(可划)}，可从中划出押金/房卡记入本月「新收押金」列（总实收不变）：','${转义(当前月)}')" onmouseenter="高亮全景房('${房}')" onmouseleave="高亮全景房('')">
-            <b class="待办房">${房}</b>
-            <span class="待办副">${转义(简左(c))} · 本月已收 ¥${数字(可划)}</span>
-            <span class="待办钱">¥${千分位(待押 + 待卡)}</span>
-            <button type="button" class="待办钮 待发送钮" onclick="event.stopPropagation();打开划转押金弹窗('${房}',${待押},${待卡},'本月已收 ¥${数字(可划)}，可从中划出押金/房卡记入本月「新收押金」列（总实收不变）：','${转义(当前月)}')">划押金</button>
-          </div>`;
-        }).join('')}
-      </div>`;
-  };
-
-  // 仅欠押金（房租已核收、不在欠款/未交/待划押金里，但仍有押金未结清）也在待处理清单标注，不遗漏
+  // 仅欠押金（房租已核收、不在欠款/未交里，但仍有押金未结清）也在待处理清单标注，不遗漏
   const 仅欠押们 = 卡片列表.filter(c => {
     const f = c.房;
     if (!f) return false;
     const 待 = (Number(f.待补押金) || 0) + (Number(f.待补房卡押金) || 0);
     if (!(待 > 0)) return false;
-    if (待划押们.some(x => x.房号 === c.房号) || 欠款们.some(x => x.房号 === c.房号) || 未交们.some(x => x.房号 === c.房号)) return false;
+    if (欠款们.some(x => x.房号 === c.房号) || 未交们.some(x => x.房号 === c.房号)) return false;
     return true;
   });
   const 渲染仅欠押组 = () => {
@@ -269,7 +237,6 @@ function 渲染楼层工作台HTML(卡片列表) {
   };
 
   const 待处理内容 =
-    渲染待划押组() +
     渲染待处理组('欠款', '红', 欠款们, 欠款总额) +
     渲染待处理组('未交', '浅红', 未交们, 未交总额) +
     渲染仅欠押组() +
