@@ -107,6 +107,8 @@
       .slice(0, 4000)
       .replace(/<\s*\/?\s*style[^>]*>/gi, '')
       .replace(/<\s*\/?\s*script[^>]*>/gi, '')
+      .replace(/@import\b[^;{}]*;?/gi, '')
+      .replace(/url\(\s*['"]?\s*(?:https?:|\/\/)[^)]*\)/gi, 'none')
       .replace(/expression\s*\(/gi, '')
       .replace(/javascript\s*:/gi, '');
   }

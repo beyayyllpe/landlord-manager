@@ -2052,7 +2052,7 @@ async function 设置_参数() {
             const 状态字 = 在租 ? '在租' : (日占 ? `日租${日态.状态}` : '<span style="color:var(--ink-3)">空置</span>');
             return `<tr>
               <td><b>${转义(h.房号)}</b></td>
-              <td><button class="btn 行内 ${房型类}" onclick="切换房型(${h.id},'${房型}','${转义(h.房号)}')">${房型}</button></td>
+              <td><button class="btn 行内 ${房型类}" data-room="${转义(h.房号)}" onclick="切换房型(${h.id},'${房型}',this.dataset.room)">${房型}</button></td>
               <td>${状态字}</td>
               <td class="高设操列">${房源删除模式 && !在租 && !日占 ? 行删钮HTML(`删除单个房源(${h.id},'${转义(h.房号)}')`) : ''}</td>
             </tr>`;
@@ -2424,8 +2424,8 @@ window.切下月 = async function(选项 = {}) {
   }
   打行('ok', `✓ [3/6] 第1条核验通过（逐房应付与实收/欠款完全一致）`);
 
-  // [4/6] 综合风控检查：待划押金 / 退房倒补 / 结转核对 / 退房结算差异 / 交租日异常
-  打行('info', `[4/6] 综合风控核验（待划押金 / 退房倒补 / 结转核对 / 交租日 / 总账单）...`);
+  // [4/6] 综合风控检查：待划押金 / 退房倒补 / 结转核对 / 退房结算差异 / 交租日异常 / 疑似重复流水
+  打行('info', `[4/6] 综合风控核验（待划押金 / 退房倒补 / 结转核对 / 交租日 / 疑似重复流水 / 总账单）...`);
   await 停顿(120);
   const 风控项 = [];
   for (const d of (核.待划押金房 || [])) 风控项.push(`待划押金：${转义(d.房号)} 尚待补 ¥${d.待补押金 + d.待补房卡押金}（本月可划 ¥${d.可划}）`);
@@ -2433,6 +2433,7 @@ window.切下月 = async function(选项 = {}) {
   for (const c of ((核.结转核对 && 核.结转核对.行) || [])) 风控项.push(`结转核对：${转义(c.房号)} 上月转下月 ¥${c.上月转下月} vs 本月结转 ¥${c.本月结转}`);
   for (const s of (核.退房结算差异 || [])) 风控项.push(`退房结算差异：${转义(s.房号)} 旧 ¥${s.旧} → 新 ¥${s.新}`);
   for (const r of (核.交租日异常 || [])) 风控项.push(`交租日串号：${转义(r.房号)} ${转义(r.说明)}`);
+  for (const dup of (核.疑似重复流水 || [])) 风控项.push(`疑似重复流水[${转义(dup.类型)}]：${转义(dup.摘要)}`);
   if (核.当月换房 && 核.当月换房.length) {
     打行('info', `  · 检测到本月换房 ${核.当月换房.length} 笔（${核.当月换房.map(x => `${转义(x.原房号)}→${转义(x.新房号)}`).join('、')}），已关联新旧房历史边界与结转衔接`);
   }
@@ -2446,8 +2447,8 @@ window.切下月 = async function(选项 = {}) {
   }
   打行('ok', `✓ [4/6] 综合风控与总账单核对通过（月租 ¥${核.新汇总.月租} / 日租 ¥${核.新汇总.日租} / 支出 ¥${核.新汇总.支出}）`);
 
-  // [5/6] 独立整数分影子审计（S1~S6）
-  打行('info', `[5/6] 独立整数分影子审计（历史总分平 / 快照横平 / 跨月纵平 / 退房流水 / 押金房态 / 换房快照）...`);
+  // [5/6] 独立整数分影子审计（S1~S8）
+  打行('info', `[5/6] 独立整数分影子审计（S1~S8：总分平 / 横平 / 纵平 / 退房流水 / 押金 / 换房 / 押金防重 / 主键日期）...`);
   await 停顿(120);
   const 影 = 核.影子审计 || { ok: true, 通过数: 0, 检查明细: [], 异常: [] };
   for (const item of (影.检查明细 || [])) {
@@ -2458,11 +2459,11 @@ window.切下月 = async function(选项 = {}) {
     底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" data-ai诊键="${转义(构造AI诊断Key(当前月, ''))}" onclick="触发AI核算诊断('${转义(当前月)}','')">${有AI诊断缓存(当前月, '') ? '✨ 查看诊断' : '✨ 智能归因'}</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
     return;
   }
-  打行('ok', `✓ [5/6] 独立影子审计 ${影.通过数 || 6} 项全部通过`);
+  打行('ok', `✓ [5/6] 独立影子审计 ${影.通过数 || 8} 项全部通过`);
 
   // [6/6] 执行固化与自检，确认自检 100% 一致后再切到下月
   打行('info', `[6/6] 正在固化 ${转义(当前月)} 至历史总账单与月度快照并执行自检...`);
-  const r = await api('/api/settle', { method: 'POST', body: { 月份: 当前月, 忽略未抄表: !!选项.忽略未抄表 } });
+  const r = await api('/api/settle', { method: 'POST', body: { 月份: 当前月, 忽略未抄表: !!选项.忽略未抄表, 忽略重复流水: !!选项.忽略风控 } });
   if (r && r.错误) {
     打行('err', `✕ 固化失败（未切月）：${转义(r.错误)}`);
     底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
@@ -2602,7 +2603,7 @@ function 核算月租区(月份, 逐房行, 差异map, 第一条异常Map, 只�
     const 房 = 房间表.get(b.房号);
     const 可改押金 = !!(房 && (房.租客姓名 || (房.月租金 !== '' && 房.月租金 != null)) && String(房.入住日 || '').slice(0, 7) === 月份 && (!房.换入日 || String(房.换入日).slice(0, 7) <= 月份));
     const 押金 = 可改押金
-      ? 核算输(房.押金, `核算改押金('${房号}','${月}','押金',this.value,${已发})`)
+      ? `<input class="核算输" type="number" step="0.01" value="${房.押金 ?? ''}" data-room="${房号}" onchange="核算改押金(this.dataset.room,'${月}','押金',this.value,${已发})">`
       : '';
     const 表 = 抄表表.get(b.房号);
     const 水读 = 表 ? 核算输(表.水表 ?? '', `核算改记录('meters',${Number(表.id)},'水表',this.value,'${月}')`) : 核算只('未抄表');
@@ -2618,8 +2619,8 @@ function 核算月租区(月份, 逐房行, 差异map, 第一条异常Map, 只�
         <span class="核算小">${转义(b.状态 || '')}</span>
         ${错 ? `<span class="核算错标">实收与应付不符</span>` : ''}
         <span class="核算应付">应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)}</span>
-        ${需诊断 ? `<button type="button" class="核算详情钮 ai轻钮" data-ai诊键="${转义(构造AI诊断Key(月份, b.房号))}" onclick="触发AI核算诊断('${月}','${房号}')">${有AI诊断缓存(月份, b.房号) ? '✨ 查看诊断' : '✨ 智能诊断'}</button>` : ''}
-        <button type="button" class="核算详情钮" onclick="核算房详情('${房号}','${月}')">详情 / 修改</button>
+        ${需诊断 ? `<button type="button" class="核算详情钮 ai轻钮" data-ai诊键="${转义(构造AI诊断Key(月份, b.房号))}" data-room="${房号}" onclick="触发AI核算诊断('${月}',this.dataset.room)">${有AI诊断缓存(月份, b.房号) ? '✨ 查看诊断' : '✨ 智能诊断'}</button>` : ''}
+        <button type="button" class="核算详情钮" data-room="${房号}" onclick="核算房详情(this.dataset.room,'${月}')">详情 / 修改</button>
       </div>
       <div class="核算明细条">
         <span>房租 <b>${核算元(b.房租 || 0)}</b></span>
@@ -3186,12 +3187,17 @@ window.核算终端核验 = async function(月份) {
   打行(核.汇总差异 && 核.汇总差异.length ? 'warn' : 'ok',
     `${核.汇总差异 && 核.汇总差异.length ? '!' : '✓'} 月租 ¥${核.新汇总.月租}（历史 ¥${核.旧汇总.月租}） / 日租 ¥${核.新汇总.日租}（历史 ¥${核.旧汇总.日租}） / 支出 ¥${核.新汇总.支出}（历史 ¥${核.旧汇总.支出}）`);
 
-  打行('info', `[6] 独立整数分影子审计（S1~S6）`);
+  打行('info', `[6] 独立整数分影子审计（S1~S8）`);
   const 影 = 核.影子审计 || { ok: true, 通过数: 0, 检查明细: [], 异常: [] };
   for (const item of (影.检查明细 || [])) {
     打行(item.ok ? 'ok' : 'err', item.ok ? `  ✓ ${转义(item.名称)}` : `  ✕ ${转义(item.名称)}：${转义(item.错误 || '')}`);
   }
-  if (影.ok) 打行('ok', `✓ 影子审计 ${影.通过数 || 6} 项全部通过`);
+  if (影.ok) 打行('ok', `✓ 影子审计 ${影.通过数 || 8} 项全部通过`);
+
+  if ((核.疑似重复流水 || []).length) {
+    打行('warn', `[提示] 检测到 ${核.疑似重复流水.length} 处疑似重复流水（请核实是否误操作重录）：`);
+    for (const dup of 核.疑似重复流水) 打行('warn', `· [${转义(dup.类型)}] ${转义(dup.摘要)}`);
+  }
 
   if (核.当月换房 && 核.当月换房.length) {
     打行('info', `[提示] 本月换房联动记录：${核.当月换房.map(x => `${转义(x.原房号)}→${转义(x.新房号)}（${转义(x.日期)}）`).join('、')}`);
@@ -3354,13 +3360,13 @@ window.核算月 = async function(月份, 预设结果) {
   const 结转可同步 = 结转核.行.filter(r => r.应为 !== null && r.差异 !== null);
   const 结转段 = 结转核.跳过
     ? `<div class="核算段"><div class="核算段题">上月结转核对</div><div class="核算小">${转义(结转核.跳过)}</div></div>`
-    : (结转核.行.length ? `<div class="核算段"><div class="核算段题">上月结转核对（${结转核.行.length} 户需处理）</div>${结转核.行.map(r => `<div class="核算差项 可点" onclick="核算房详情('${转义(r.房号)}','${月}')"><b>${转义(r.房号)}</b> ${转义(r.类型)}：上月转下月 ${核算元(r.上月转下月)}，本月结转 ${核算元(r.本月结转)}${r.应为 !== null ? `，应为 ${核算元(r.应为)}` : ''}<span class="核算小">${转义(r.说明)}</span></div>`).join('')}${结转可同步.length ? `<div class="核算底栏"><button type="button" class="btn 主" onclick="核算同步结转('${月}')">同步 ${结转可同步.length} 户结转（只改本月）</button></div>` : ''}</div>` : '');
+    : (结转核.行.length ? `<div class="核算段"><div class="核算段题">上月结转核对（${结转核.行.length} 户需处理）</div>${结转核.行.map(r => `<div class="核算差项 可点" data-room="${转义(r.房号)}" onclick="核算房详情(this.dataset.room,'${月}')"><b>${转义(r.房号)}</b> ${转义(r.类型)}：上月转下月 ${核算元(r.上月转下月)}，本月结转 ${核算元(r.本月结转)}${r.应为 !== null ? `，应为 ${核算元(r.应为)}` : ''}<span class="核算小">${转义(r.说明)}</span></div>`).join('')}${结转可同步.length ? `<div class="核算底栏"><button type="button" class="btn 主" onclick="核算同步结转('${月}')">同步 ${结转可同步.length} 户结转（只改本月）</button></div>` : ''}</div>` : '');
 
   const 交租异 = 核.交租日异常 || [];
-  const 交租段 = 交租异.length ? `<div class="核算段"><div class="核算段题">交租日需确认（${交租异.length} 户）</div>${交租异.map(x => `<div class="核算差项"><b>${转义(x.房号)}</b> ${转义(x.说明)}<span class="核算小">快照交租日期 ${转义(x.快照交租日期)}，当前入住 ${转义(x.当前入住日)}</span><div class="行"><input id="交租_${转义(x.房号)}" type="number" min="1" max="31" placeholder="正确交租日" style="width:120px"><button type="button" class="btn 次" onclick="核算确认交租日('${转义(x.房号)}','${月}')">确认</button></div></div>`).join('')}</div>` : '';
+  const 交租段 = 交租异.length ? `<div class="核算段"><div class="核算段题">交租日需确认（${交租异.length} 户）</div>${交租异.map(x => `<div class="核算差项"><b>${转义(x.房号)}</b> ${转义(x.说明)}<span class="核算小">快照交租日期 ${转义(x.快照交租日期)}，当前入住 ${转义(x.当前入住日)}</span><div class="行"><input id="交租_${转义(x.房号)}" type="number" min="1" max="31" placeholder="正确交租日" style="width:120px"><button type="button" class="btn 次" data-room="${转义(x.房号)}" onclick="核算确认交租日(this.dataset.room,'${月}')">确认</button></div></div>`).join('')}</div>` : '';
 
   const 平账列表 = 核.平账明细 || [];
-  const 平账段 = 平账列表.length ? `<div class="核算段"><div class="核算段题">平账抹平提示（${平账列表.length} 户，仅供财务复核）</div>${平账列表.map(p => `<div class="核算差项 可点" onclick="核算房详情('${转义(p.房号)}','${月}')"><b>${转义(p.房号)}</b> ${转义(p.说明)}<span class="核算小">应付 ${核算元(p.应付)} / 已收 ${核算元(p.已收)}</span></div>`).join('')}</div>` : '';
+  const 平账段 = 平账列表.length ? `<div class="核算段"><div class="核算段题">平账抹平提示（${平账列表.length} 户，仅供财务复核）</div>${平账列表.map(p => `<div class="核算差项 可点" data-room="${转义(p.房号)}" onclick="核算房详情(this.dataset.room,'${月}')"><b>${转义(p.房号)}</b> ${转义(p.说明)}<span class="核算小">应付 ${核算元(p.应付)} / 已收 ${核算元(p.已收)}</span></div>`).join('')}</div>` : '';
 
   const 倒补列表 = 核.退房倒补 || [];
   const 倒补段 = 倒补列表.length ? `<div class="核算段"><div class="核算段题">本月退房需租客倒补（${倒补列表.length} 户，供核对是否已追回）</div>${倒补列表.map(t => `<div class="核算差项"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>${转义(t.房号)}</b> 退房日 ${转义(t.日期)}，押金不足抵扣，租客应补 <b>${核算元(t.应补)}</b></span><button type="button" class="btn 次 小" onclick="核算标记倒补已结清(${Number(t.id)},'${月}')">已结清（不再提示）</button></div></div>`).join('')}</div>` : '';
@@ -3371,11 +3377,15 @@ window.核算月 = async function(月份, 预设结果) {
   const 影子异常 = (核.影子审计 && !核.影子审计.ok) ? (核.影子审计.异常 || []) : [];
   const 影子段 = 影子异常.length ? `<div class="核算段"><div class="核算段题" style="color:var(--danger-text)">独立整数分影子审计未通过（${影子异常.length} 项）</div>${影子异常.map(x => `<div class="核算错条" style="margin-bottom:6px">✕ ${转义(x)}</div>`).join('')}</div>` : '';
 
+  const 重复列表 = 核.疑似重复流水 || [];
+  const 重复段 = 重复列表.length ? `<div class="核算段"><div class="核算段题" style="color:var(--warn-text, #8a5a00)">疑似重复流水提醒（${重复列表.length} 处 · 请核对是否误操作重录）</div>${重复列表.map(dup => `<div class="核算差项"><b>[${转义(dup.类型)}]</b> ${转义(dup.摘要)}</div>`).join('')}</div>` : '';
+
   const 需AI解释 = Boolean(
     核.有差异 ||
     (结转核.行 && 结转核.行.length) ||
     交租异.length ||
     (核.退房结算差异 && 核.退房结算差异.length) ||
+    重复列表.length ||
     (核.影子审计 && !核.影子审计.ok)
   );
   const ai条HTML = 需AI解释 ? `<div class="ai核算导条">
@@ -3393,6 +3403,7 @@ window.核算月 = async function(月份, 预设结果) {
     ${ai条HTML}
     ${!核.第一条通过 ? `<div class="核算错条" style="margin-bottom:10px"><b>⚠ 发现 ${第一条异常Map.size} 间房存在账目异常</b>：下方已自动筛选并排在最前，请核对「房租 / 水电 / 管理费 / 实收」并修正后再点「确认修改并核验」。</div>` : ''}
     ${影子段}
+    ${重复段}
     ${(金额差.length > 0 && 核.第一条通过) ? `<div class="核算段"><div class="核算段题">解锁后变动的房间（${金额差.length} 间）</div>${核算差异区(核, 金额差)}</div>` : ''}
     ${状态段}
     ${结转段}

@@ -10,8 +10,12 @@ async function 渲染抄表(容器) {
   // 未抄表只显示「未来两天要抄」+「今天及之前已到期未抄」，按交租日升序（无交租日排最后）
   const 今天 = new Date();
   const 未来两天 = new Date(今天.getFullYear(), 今天.getMonth(), 今天.getDate() + 2).getTime();
+  const 月末日 = new Date(Number(String(月份).slice(0, 4)), Number(String(月份).slice(5, 7)), 0).getDate();
   const 未抄表列表 = 未抄
-    .map(x => ({ ...x, 交租日期: x.交租日 ? new Date(`${月份}-${String(x.交租日).padStart(2, '0')}T00:00:00`).getTime() : null }))
+    .map(x => {
+      const 有效交租日 = x.交租日 ? Math.min(Number(x.交租日), 月末日) : null;
+      return { ...x, 交租日期: 有效交租日 ? new Date(`${月份}-${String(有效交租日).padStart(2, '0')}T00:00:00`).getTime() : null };
+    })
     .filter(x => x.交租日期 == null || x.交租日期 <= 未来两天)
     .sort((a, b) => (a.交租日期 ?? Infinity) - (b.交租日期 ?? Infinity));
   容器.innerHTML = `
@@ -32,20 +36,20 @@ async function 渲染抄表(容器) {
             <div class="未抄表组">
               <div class="读数胶囊 水">
                 <span class="读数标">水</span>
-                <button type="button" id="只读上月水${转义(x.房号)}" class="读数上月" title="点击修改上月水表底数" data-原值="${x.上月水表 ?? ''}" onclick="解锁上月读数('水','${转义(x.房号)}')">${x.上月水表 ?? '—'}</button>
-                <input type="hidden" id="快上月水${转义(x.房号)}" value="${x.上月水表 ?? ''}" onblur="收起上月读数('水','${转义(x.房号)}')" onkeydown="if(event.key==='Enter'){event.preventDefault();收起上月读数('水','${转义(x.房号)}');document.getElementById('快水${转义(x.房号)}')?.focus();}">
+                <button type="button" id="只读上月水${转义(x.房号)}" class="读数上月" title="点击修改上月水表底数" data-原值="${x.上月水表 ?? ''}" data-room="${转义(x.房号)}" onclick="解锁上月读数('水',this.dataset.room)">${x.上月水表 ?? '—'}</button>
+                <input type="hidden" id="快上月水${转义(x.房号)}" value="${x.上月水表 ?? ''}" data-room="${转义(x.房号)}" onblur="收起上月读数('水',this.dataset.room)" onkeydown="if(event.key==='Enter'){event.preventDefault();收起上月读数('水',this.dataset.room);document.getElementById('快水'+this.dataset.room)?.focus();}">
                 <span class="读数箭">→</span>
-                <input type="number" class="读数本月" id="快水${转义(x.房号)}" placeholder="本月水表" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('快电${转义(x.房号)}')?.focus();}">
+                <input type="number" class="读数本月" id="快水${转义(x.房号)}" placeholder="本月水表" data-room="${转义(x.房号)}" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('快电'+this.dataset.room)?.focus();}">
               </div>
               <div class="读数胶囊 电">
                 <span class="读数标">电</span>
-                <button type="button" id="只读上月电${转义(x.房号)}" class="读数上月" title="点击修改上月电表底数" data-原值="${x.上月电表 ?? ''}" onclick="解锁上月读数('电','${转义(x.房号)}')">${x.上月电表 ?? '—'}</button>
-                <input type="hidden" id="快上月电${转义(x.房号)}" value="${x.上月电表 ?? ''}" onblur="收起上月读数('电','${转义(x.房号)}')" onkeydown="if(event.key==='Enter'){event.preventDefault();收起上月读数('电','${转义(x.房号)}');document.getElementById('快电${转义(x.房号)}')?.focus();}">
+                <button type="button" id="只读上月电${转义(x.房号)}" class="读数上月" title="点击修改上月电表底数" data-原值="${x.上月电表 ?? ''}" data-room="${转义(x.房号)}" onclick="解锁上月读数('电',this.dataset.room)">${x.上月电表 ?? '—'}</button>
+                <input type="hidden" id="快上月电${转义(x.房号)}" value="${x.上月电表 ?? ''}" data-room="${转义(x.房号)}" onblur="收起上月读数('电',this.dataset.room)" onkeydown="if(event.key==='Enter'){event.preventDefault();收起上月读数('电',this.dataset.room);document.getElementById('快电'+this.dataset.room)?.focus();}">
                 <span class="读数箭">→</span>
-                <input type="number" class="读数本月" id="快电${转义(x.房号)}" placeholder="本月电表" onkeydown="if(event.key==='Enter'){event.preventDefault();window.抄表下个焦点='${转义(下一房)}';快速抄表('${转义(x.房号)}');}">
+                <input type="number" class="读数本月" id="快电${转义(x.房号)}" placeholder="本月电表" data-room="${转义(x.房号)}" data-next="${转义(下一房)}" onkeydown="if(event.key==='Enter'){event.preventDefault();window.抄表下个焦点=this.dataset.next;快速抄表(this.dataset.room);}">
               </div>
             </div>
-            <button type="button" class="btn 行内 未抄录钮" onclick="快速抄表('${转义(x.房号)}')">记录</button>
+            <button type="button" class="btn 行内 未抄录钮" data-room="${转义(x.房号)}" onclick="快速抄表(this.dataset.room)">记录</button>
           </div>`;
         }).join('')}
       </div>

@@ -351,7 +351,7 @@ window.查看附件 = function(pid, 名称 = '', 本地地址 = '') {
     <div class="附件灯箱头">
       <div class="附件灯箱名" title="${转义(标题)}">${转义(标题)}</div>
       <div class="附件灯箱操">
-        ${本地地址 ? '' : `<button type="button" class="附件灯箱钮" onclick="下载附件('${pid}','${转义(标题)}')">下载</button>`}
+        ${本地地址 ? '' : `<button type="button" class="附件灯箱钮" data-pid="${转义(pid)}" data-name="${转义(标题)}" onclick="下载附件(this.dataset.pid,this.dataset.name)">下载</button>`}
         <a class="附件灯箱钮" href="${地址}" target="_blank" rel="noopener">新窗口打开</a>
         <button type="button" class="附件灯箱钮 关" onclick="关闭附件预览()">关闭</button>
       </div>

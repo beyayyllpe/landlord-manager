@@ -9,6 +9,19 @@ const DATA_FILE = path.join(__dirname, '..', 'data', '数据.json');
 
 const 分 = v => Math.round((Number(v) || 0) * 100);
 const 元 = f => (f / 100).toFixed(2);
+const 取整元 = f => {
+  const v = f / 100;
+  if (!Number.isFinite(v) || v === 0) return 0;
+  return Math.sign(v) * Math.round(Math.abs(v) + 1e-9);
+};
+const 是有效年月 = s => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(s || ''));
+const 是有效日历日期 = s => {
+  const mat = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(String(s || ''));
+  if (!mat) return false;
+  const y = Number(mat[1]), m = Number(mat[2]), d = Number(mat[3]);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+};
 const 月份加 = (ym, delta) => {
   const [y, m] = String(ym).split('-').map(Number);
   const d = new Date(Date.UTC(y, m - 1 + delta, 1));
@@ -140,7 +153,7 @@ function 运行影子审计(data) {
     for (const r of (data.退房记录 || [])) {
       const 应收分 = 分(r.押金) + 分(r.房卡押金) + 分(r.留存金额);
       const 应扣分 = 分(r.水费) + 分(r.电费) + 分(r.退房卫生费) + 分(r.房间损耗) + 分(r.欠款对冲);
-      const 算退 = Math.round((应收分 - 应扣分) / 100);
+      const 算退 = 取整元(应收分 - 应扣分);
       const 实退 = Math.round(Number(r.退入金额) || 0);
       assert.strictEqual(实退, 算退, `退房记录 #${r.id} (${r.房号} ${r.日期}) 实退(${实退}) !== 算退(${算退})`);
 
@@ -189,6 +202,88 @@ function 运行影子审计(data) {
       assert.ok(p && p.房号 && /^\d{4}-\d{2}$/.test(String(p.月份 || '')), `预缴记录 #${p && p.id} 房号或月份无效`);
       assert.ok(Number(p.金额) > 0, `预缴记录 #${p && p.id} 金额非正: ${p && p.金额}`);
     }
+  });
+
+  跑一项('S7. 押金全生命周期防重算与退房预缴作废闭环', () => {
+    const 在租集 = new Set((data.rooms || []).map(r => r.房号));
+    const 快照表 = data.月度快照 || [];
+    const 账单表 = data.bills || [];
+    const 退房表 = data.退房记录 || [];
+
+    // 1) 退房记录：入住月快照新收押金 + 同任后续月份补收押金 <= 合同押金 + 房卡押金（防 CL-01 同源双算）
+    for (const c of 退房表) {
+      if (!c || !c.房间快照 || c.房间快照.押金不计入入住月) continue;
+      const 入住月 = c.房间快照.入住日 ? String(c.房间快照.入住日).slice(0, 7) : '';
+      const 退房月 = c.日期 ? String(c.日期).slice(0, 7) : '';
+      if (!入住月 || 入住月 < '2026-08') continue;
+      const 有重叠同房 = 退房表.some(x =>
+        x && x.id !== c.id && x.房号 === c.房号 &&
+        String(x.日期 || '').slice(0, 7) >= 入住月 &&
+        String((x.房间快照 && x.房间快照.入住日) || '').slice(0, 7) <= (退房月 || '9999-99')
+      );
+      if (有重叠同房) continue;
+      const 入住快照 = 快照表.find(s => s.月份 === 入住月);
+      const 快照行 = 入住快照 && (入住快照.账单 || []).find(b => b.房号 === c.房号 && b.状态 !== '未出租');
+      if (!快照行) continue;
+      const 入住押金分 = 分(快照行.新收押金);
+      const 后续补收分 = 账单表
+        .filter(b => b.房号 === c.房号 && b.月份 > 入住月 && (!退房月 || b.月份 <= 退房月))
+        .reduce((s, b) => s + Math.max(0, 分(b.补收押金)), 0);
+      const 押金上限分 = 分(c.房间快照.押金) + 分(c.房间快照.房卡押金);
+      assert.ok(入住押金分 + 后续补收分 <= 押金上限分, `${c.房号}（${入住月}~${退房月}）押金超额：入住新收 ${元(入住押金分)} + 后续补收 ${元(后续补收分)} > 押金总额 ${元(押金上限分)}`);
+    }
+
+    // 2) 已退房且未在租的空房：名下不得残留未标记「已退房作废」的预缴记录（防 CL-05 未来预缴漏作废）
+    for (const p of (data.预缴记录 || [])) {
+      if (!在租集.has(p.房号) && !p.已退房作废) {
+        assert.fail(`非在租房 ${p.房号} 存在未作废预缴记录 #${p.id}（${p.月份} ¥${p.金额}）`);
+      }
+    }
+  });
+
+  跑一项('S8. 主键唯一性、有效日历日期与退房退还流水双向防重校验', () => {
+    const 账单键 = new Set();
+    for (const b of (data.bills || [])) {
+      assert.ok(是有效年月(b.月份), `bills #${b.id} (${b.房号}) 月份格式非法: ${b.月份}`);
+      const k = `${b.房号}|${b.月份}`;
+      assert.ok(!账单键.has(k), `bills 存在重复记录 (${k})`);
+      账单键.add(k);
+    }
+    const 历史月 = new Set();
+    for (const h of (data.历史总账单 || [])) {
+      assert.ok(!历史月.has(h.月份), `历史总账单存在重复月份 ${h.月份}`);
+      历史月.add(h.月份);
+    }
+    const 快照月 = new Set();
+    for (const snap of (data.月度快照 || [])) {
+      assert.ok(!快照月.has(snap.月份), `月度快照存在重复月份 ${snap.月份}`);
+      快照月.add(snap.月份);
+      for (const b of (snap.账单 || [])) {
+        if (b.交租日期) {
+          assert.ok(是有效日历日期(b.交租日期), `快照 ${snap.月份} ${b.房号} 交租日期非法: ${b.交租日期}`);
+        }
+      }
+    }
+    for (const [表名, 表] of [['daily', data.daily], ['transactions', data.transactions], ['meters', data.meters], ['退房记录', data.退房记录]]) {
+      for (const r of (表 || [])) {
+        assert.ok(是有效日历日期(r.日期), `${表名} #${r.id} 日期非法: ${r.日期}`);
+      }
+    }
+    const 流水表 = data.transactions || [];
+    const 流水ById = new Map(流水表.map(t => [t.id, t]));
+    const 已挂流水 = new Set();
+    for (const r of (data.退房记录 || [])) {
+      if (String(r.日期 || '') < '2026-08') continue;
+      if (r.流水id != null) {
+        assert.ok(!已挂流水.has(r.流水id), `退房记录 #${r.id} 复用了重复流水id=${r.流水id}`);
+        已挂流水.add(r.流水id);
+        const 流 = 流水ById.get(r.流水id);
+        assert.ok(流 && 分(流.金额) === 分(r.退入金额), `退房记录 #${r.id} 挂接流水 #${r.流水id} 缺失或金额不符`);
+      }
+    }
+    const 退还流水数 = 流水表.filter(t => String(t.日期 || '') >= '2026-08' && /退房退还/.test(String(t.事项 || ''))).length;
+    const 正退房数 = (data.退房记录 || []).filter(r => String(r.日期 || '') >= '2026-08' && Math.round(Number(r.退入金额) || 0) > 0).length;
+    assert.strictEqual(退还流水数, 正退房数, `2026-08 起退房退还支出流水笔数(${退还流水数}) !== 实退>0 退房记录数(${正退房数})`);
   });
 
   return { ok: 异常.length === 0, 通过数, 检查明细, 异常 };

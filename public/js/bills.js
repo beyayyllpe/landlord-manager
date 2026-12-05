@@ -239,9 +239,9 @@ async function 加载租客账单列表() {
           }
           return `<div class="明细行">
             <span class="明细标签"><span class="标签名">其它</span></span>
-            <span class="明细底度"><input id="损${转义(b.房号)}说明" class="其它无框输" value="${转义(b.损耗说明||'')}" placeholder="点击添加备注说明…" onchange="改损耗说明('${转义(b.房号)}','${b.月份}',this.value,${锁定发送 ? 'true' : 'false'})"></span>
+            <span class="明细底度"><input id="损${转义(b.房号)}说明" class="其它无框输" value="${转义(b.损耗说明||'')}" placeholder="点击添加备注说明…" data-room="${转义(b.房号)}" data-month="${转义(b.月份)}" onchange="改损耗说明(this.dataset.room,this.dataset.month,this.value,${锁定发送 ? 'true' : 'false'})"></span>
             <span class="明细用量"></span>
-            <span class="明细金额"><input id="损${转义(b.房号)}金额" type="number" class="其它无框输 钱数" value="${b.房间损耗 || ''}" placeholder="¥0" onchange="改损耗('${转义(b.房号)}','${b.月份}',this.value,${锁定发送 ? 'true' : 'false'})"></span>
+            <span class="明细金额"><input id="损${转义(b.房号)}金额" type="number" class="其它无框输 钱数" value="${b.房间损耗 || ''}" placeholder="¥0" data-room="${转义(b.房号)}" data-month="${转义(b.月份)}" onchange="改损耗(this.dataset.room,this.dataset.month,this.value,${锁定发送 ? 'true' : 'false'})"></span>
           </div>`;
         })()}
         ${(() => {
@@ -315,11 +315,11 @@ async function 加载租客账单列表() {
       ${账单状态栏(原始, Number(原始.结转) || 0)}
       ${b.房间备注 ? `<div class="账单备注">房间备注：${转义(b.房间备注)}</div>` : ''}
       <div style="margin-top:12px;display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap">
-        ${!月份锁定(b.月份) && b.可计算 && !b.已发送 ? `<button class="btn 成功" onclick="标记已发送('${转义(b.房号)}','${b.月份}',${idx})">发送账单</button>` : ''}
+        ${!月份锁定(b.月份) && b.可计算 && !b.已发送 ? `<button class="btn 成功" data-room="${转义(b.房号)}" data-month="${转义(b.月份)}" onclick="标记已发送(this.dataset.room,this.dataset.month,${idx})">发送账单</button>` : ''}
         ${b.可计算 ? `<button class="btn 次 小 仅电脑复制图钮" onclick="复制账单图片(${idx})">复制图片</button>` : ''}
         ${b.可计算 ? `<button class="btn 次 小 仅手机分享图钮" onclick="分享账单图片(${idx})">分享图片</button>` : ''}
         ${!月份锁定(b.月份) && b.可计算 && !b.已发送 ? `<span style="font-size:var(--fs-xs);color:var(--次文字)">点「发送账单」定格并自动复制或分享账单图片</span>` : ''}
-        ${b.可计算 && b.已发送 && !月份锁定(b.月份) ? `<button class="btn 次 小" onclick="撤销发送('${转义(b.房号)}','${b.月份}')">撤销发送</button>` : ''}
+        ${b.可计算 && b.已发送 && !月份锁定(b.月份) ? `<button class="btn 次 小" data-room="${转义(b.房号)}" data-month="${转义(b.月份)}" onclick="撤销发送(this.dataset.room,this.dataset.month)">撤销发送</button>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -742,7 +742,7 @@ function 账单状态栏(b, 结转) {
     const 标 = [待补押 > 0 ? `押金 ¥${数字(待补押)}` : '', 待补卡 > 0 ? `房卡 ¥${数字(待补卡)}` : ''].filter(Boolean).join(' + ');
     const 可划额 = Math.round(((Number(b.实收) || 0) + (Number(b.补缴) || 0)) * 100) / 100;
     if (可划额 > 0 && !月份锁定(b.月份)) {
-      芯.push(`<span class="状态芯 黄" style="cursor:pointer" title="点击从本月实收中划出押金/房卡记入本月新收押金" onclick="打开划转押金弹窗('${转义(b.房号)}',${待补押},${待补卡},'将从 ${转义(b.月份)} 实收（可划 ¥${数字(可划额)}）中划出押金/房卡记入本月「新收押金」列，总实收不变：','${转义(b.月份)}')">待补 ${标} · 点此划入</span>`);
+      芯.push(`<span class="状态芯 黄" style="cursor:pointer" title="点击从本月实收中划出押金/房卡记入本月新收押金" data-room="${转义(b.房号)}" data-month="${转义(b.月份)}" data-msg="将从 ${转义(b.月份)} 实收（可划 ¥${数字(可划额)}）中划出押金/房卡记入本月「新收押金」列，总实收不变：" onclick="打开划转押金弹窗(this.dataset.room,${待补押},${待补卡},this.dataset.msg,this.dataset.month)">待补 ${标} · 点此划入</span>`);
     }
   }
   return 芯.length ? `<div class="状态栏">${芯.join('')}</div>` : '';
