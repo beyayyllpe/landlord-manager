@@ -1745,10 +1745,16 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .备忘勾 { flex: 0 0 auto; width: 18px; height: 18px; cursor: pointer; accent-color: var(--主色); }
 .备忘选择 { flex: 0 0 auto; width: 18px; height: 18px; cursor: pointer; accent-color: var(--红); }
 .备忘内容 { flex: 1; min-width: 0; font-size: 14px; word-break: break-word; }
-.备忘内容.备忘可折叠 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.备忘内容.备忘可折叠 > * { display: inline; margin: 0; font-size: inherit; }
+.备忘内容.备忘可折叠 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: normal;
+}
+.备忘内容.备忘可折叠 > * { margin: 2px 0; font-size: inherit; }
 .备忘内容.备忘展开 { white-space: normal; }
-.备忘折叠钮 { flex: 0 0 auto; background: none; border: none; color: var(--主色); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; white-space: nowrap; }
+.备忘折叠钮 { flex: 0 0 auto; margin-top: 4px; display: inline-block; background: none; border: none; color: var(--主色); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; white-space: nowrap; }
 .备忘项展开 { align-items: flex-start; }
 .备忘项展开 .备忘勾 { margin-top: 3px; }
 .备忘日期 { color: var(--次文字); font-size: 12px; white-space: nowrap; }
@@ -2907,7 +2913,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   gap: 10px;
   padding: 8px 4px;
   border-radius: 8px;
-  cursor: pointer;
+  cursor: default;
   transition: background .12s;
 }
 .待办单项:hover { background: var(--surface-muted); }

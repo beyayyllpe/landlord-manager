@@ -29,6 +29,55 @@ function 预缴展示拆分(b) {
   const 预缴说明 = [预房余 > 0 ? `房租 ¥${数字(预房余)}` : '', 预管余 > 0 ? `管理费 ¥${数字(预管余)}` : ''].filter(Boolean).join(' + ');
   return { 有预缴: true, 房租显, 管理显, 预缴款, 预缴说明, 预缴总 };
 }
+function 取押金与已付明细(b) {
+  const 早押 = Math.max(0, Number(b.早补押金) || 0);
+  const 押未付 = Math.max(0, Number(b.押金未付) || 0);
+  const 账单押金 = Math.round((Math.max(0, (Number(b.新收押金) || 0) - 早押) + 押未付) * 100) / 100;
+  let 押金行 = null;
+  if (b.当月新租 && 账单押金 > 0) {
+    const 合房 = Number(b.合同房屋押金) || 0, 合卡 = Number(b.合同房卡押金) || 0;
+    const 构成 = (合房 > 0 || 合卡 > 0)
+      ? [合房 > 0 ? `房屋押金 ¥${数字(合房)}` : '', 合卡 > 0 ? `房卡押金 ¥${数字(合卡)}` : ''].filter(Boolean).join(' + ')
+      : `押金合计 ¥${数字(账单押金)}`;
+    押金行 = {
+      名称: '押金明细',
+      说明: 构成 + (押未付 > 0 ? `（未结清 ¥${数字(押未付)}）` : ''),
+      说明HTML: `${转义(构成)}${押未付 > 0 ? `<span style="color:var(--红,#DC2626)">（未结清 ¥${数字(押未付)}）</span>` : ''}`,
+      金额文: `¥${数字(账单押金)}`,
+      色: ''
+    };
+  } else if (押未付 > 0) {
+    const 明 = b.押金未付说明 || [Number(b.待补押金) > 0 ? `房屋押金 ¥${数字(b.待补押金)}` : '', Number(b.待补房卡押金) > 0 ? `房卡押金 ¥${数字(b.待补房卡押金)}` : ''].filter(Boolean).join(' + ');
+    押金行 = { 名称: '押金未结清', 说明: 明, 说明HTML: 转义(明), 金额文: `¥${数字(押未付)}`, 色: '红' };
+  }
+
+  const 早补本金 = Math.max(0, Number(b.早补本金) || 0);
+  let 已付行 = null;
+  if (早补本金 > 0) {
+    const 押付 = Math.max(0, Number(b.押金应付) || 0);
+    const 费付 = Math.max(0, Math.round((早补本金 - 押付) * 100) / 100);
+    const 预 = 预缴展示拆分(b);
+    const 房租显 = Number(预.房租显) || 0, 管理显 = Number(预.管理显) || 0;
+    const 段 = [];
+    if (费付 > 0) {
+      if (房租显 > 0 && Math.abs(费付 - 房租显) < 0.01) 段.push(`租金 ¥${数字(费付)}`);
+      else if (管理显 > 0 && Math.abs(费付 - (房租显 + 管理显)) < 0.01) 段.push(`租金 ¥${数字(房租显)} + 管理费 ¥${数字(管理显)}`);
+      else 段.push(`预付费用 ¥${数字(费付)}`);
+    }
+    if (押付 > 0) {
+      const 交房 = Number(b.已交房屋押金) || 0, 交卡 = Number(b.已交房卡押金) || 0;
+      if (交房 > 0 || 交卡 > 0) {
+        if (交房 > 0) 段.push(`房屋押金 ¥${数字(交房)}`);
+        if (交卡 > 0) 段.push(`房卡押金 ¥${数字(交卡)}`);
+      } else {
+        段.push(`押金 ¥${数字(押付)}`);
+      }
+    }
+    const 说明 = 段.join(' + ') || `已付 ¥${数字(早补本金)}`;
+    已付行 = { 名称: '本期已付', 说明, 说明HTML: 转义(说明), 金额文: `-¥${数字(早补本金)}`, 色: '绿' };
+  }
+  return { 押金行, 已付行 };
+}
 function 欠款提示(b) {
   const 欠 = b.状态 === '欠款' ? Math.round(Math.max(0, Number(b.欠款) || 0)) : 0;
   const 转 = Math.round(Math.max(0, Number(b.转下月) || 0));
@@ -153,12 +202,28 @@ async function 加载租客账单列表() {
           <span class="明细用量">${水电可用 ? `${精金额(b.用电量)} 度` : ''}</span>
           <span class="明细金额"><b class="钱数">${水电可用 ? '¥' + 精金额(b.电费) : '—'}</b></span>
         </div>
-        ${Number(b.押金未付) > 0 ? `<div class="明细行">
-          <span class="明细标签"><span class="标签名" style="color:var(--红,#DC2626)">押金未结清</span></span>
-          <span class="明细底度">${转义(b.押金未付说明 || [Number(b.待补押金) > 0 ? `房屋押金 ¥${数字(b.待补押金)}` : '', Number(b.待补房卡押金) > 0 ? `房卡押金 ¥${数字(b.待补房卡押金)}` : ''].filter(Boolean).join(' + '))}</span>
-          <span class="明细用量"></span>
-          <span class="明细金额"><b class="钱数" style="color:var(--红,#DC2626)">¥${数字(b.押金未付)}</b></span>
-        </div>` : ''}
+        ${(() => {
+          const { 押金行, 已付行 } = 取押金与已付明细(b);
+          let html = '';
+          if (押金行) {
+            const 色样式 = 押金行.色 === '红' ? ' style="color:var(--红,#DC2626)"' : '';
+            html += `<div class="明细行">
+              <span class="明细标签"><span class="标签名"${色样式}>${转义(押金行.名称)}</span></span>
+              <span class="明细底度">${押金行.说明HTML}</span>
+              <span class="明细用量"></span>
+              <span class="明细金额"><b class="钱数"${色样式}>${押金行.金额文}</b></span>
+            </div>`;
+          }
+          if (已付行) {
+            html += `<div class="明细行">
+              <span class="明细标签"><span class="标签名" style="color:var(--绿,#2F6845)">${转义(已付行.名称)}</span></span>
+              <span class="明细底度">${已付行.说明HTML}</span>
+              <span class="明细用量"></span>
+              <span class="明细金额"><b class="钱数" style="color:var(--绿,#2F6845)">${已付行.金额文}</b></span>
+            </div>`;
+          }
+          return html;
+        })()}
         ${(() => {
           const 预 = 预缴展示拆分(b);
           if (!(预.预缴款 > 0)) return '';
@@ -258,14 +323,14 @@ function 生成账单图片Blob(原始) {
   const 结转剩余 = 结转 - 已追缴结转;
   const 应付文 = 应付文值(b);
   const 有其它 = Number(b.房间损耗) > 0 || !!(b.损耗说明 && String(b.损耗说明).trim());
-  const 有押金未付 = Number(b.押金未付) > 0;
+  const 明细拆 = 取押金与已付明细(b);
   const 预拆 = 预缴展示拆分(b);
   const 有预缴行 = 预拆.预缴款 > 0;
 
   const W = 980;
   const padX = 32;
   const rowH = 54;
-  const 行数 = 2 + (有其它 ? 1 : 0) + (有押金未付 ? 1 : 0) + (有预缴行 ? 1 : 0);
+  const 行数 = 2 + (有其它 ? 1 : 0) + (明细拆.押金行 ? 1 : 0) + (明细拆.已付行 ? 1 : 0) + (有预缴行 ? 1 : 0);
   const headerH = 68;
   const summaryH = 64;
   const H = headerH + 行数 * rowH + 22 + summaryH + 28;
@@ -303,7 +368,7 @@ function 生成账单图片Blob(原始) {
   ctx.textAlign = 'left';
 
   // 明细行绘制
-  const 画明细行 = (y, 名称, 单价, 底度, 用量, 金额) => {
+  const 画明细行 = (y, 名称, 单价, 底度, 用量, 金额, 主色 = '#1F2329') => {
     const cy = y + rowH / 2;
     ctx.strokeStyle = '#EEECE6';
     ctx.lineWidth = 1;
@@ -312,7 +377,7 @@ function 生成账单图片Blob(原始) {
     ctx.lineTo(W - padX, y + rowH);
     ctx.stroke();
 
-    ctx.fillStyle = '#1F2329';
+    ctx.fillStyle = 主色;
     ctx.font = `600 16px ${fontSans}`;
     ctx.fillText(名称, padX, cy);
     if (单价) {
@@ -327,7 +392,7 @@ function 生成账单图片Blob(原始) {
     ctx.fillText(底度, padX + 145, cy);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#1F2329';
+    ctx.fillStyle = 主色;
     ctx.font = `600 15px ${fontSans}`;
     if (用量) ctx.fillText(用量, W - padX - 110, cy);
     ctx.font = `700 16px ${fontSans}`;
@@ -356,14 +421,27 @@ function 生成账单图片Blob(原始) {
   );
   curY += rowH;
 
-  if (有押金未付) {
+  if (明细拆.押金行) {
     画明细行(
       curY,
-      '押金未结清',
+      明细拆.押金行.名称,
       '',
-      b.押金未付说明 || [Number(b.待补押金) > 0 ? `房屋押金 ¥${数字(b.待补押金)}` : '', Number(b.待补房卡押金) > 0 ? `房卡押金 ¥${数字(b.待补房卡押金)}` : ''].filter(Boolean).join(' + '),
+      明细拆.押金行.说明,
       '',
-      `¥${数字(b.押金未付)}`
+      明细拆.押金行.金额文,
+      明细拆.押金行.色 === '红' ? '#DC2626' : '#1F2329'
+    );
+    curY += rowH;
+  }
+  if (明细拆.已付行) {
+    画明细行(
+      curY,
+      明细拆.已付行.名称,
+      '',
+      明细拆.已付行.说明,
+      '',
+      明细拆.已付行.金额文,
+      '#2F6845'
     );
     curY += rowH;
   }
@@ -553,10 +631,11 @@ window.复制租客账单 = async function(idx) {
     水电可用 ? `电费：${b.上月电底 ?? '—'} → ${b.本月电底 ?? '—'}（用 ${精金额(b.用电量)} 度 × ${精金额(b.电费单价)} = ¥${精金额(b.电费)}）` : `电费：${免算 ? '当月新租免算' : '未抄表'}`,
   ];
   if (Number(b.房间损耗) || b.损耗说明) 行们.push(`其它：¥${数字(b.房间损耗)}${b.损耗说明 ? '（' + b.损耗说明 + '）' : ''}`);
-  if (Number(b.押金未付) > 0) 行们.push(`押金未结清：¥${数字(b.押金未付)}`);
-  if (Number(b.新收押金) > 0) 行们.push(`押金：¥${数字(b.新收押金)}`);
+  const { 押金行: 复制押金行, 已付行: 复制已付行 } = 取押金与已付明细(b);
+  if (复制押金行) 行们.push(`${复制押金行.名称}：${复制押金行.金额文}（${复制押金行.说明}）`);
+  if (复制已付行) 行们.push(`${复制已付行.名称}：${复制已付行.金额文}（${复制已付行.说明}）`);
+  if (!复制押金行 && Number(b.新收押金) > 0) 行们.push(`押金：¥${数字(b.新收押金)}`);
   if (结转) 行们.push(`上月结转：¥${数字(结转)}${追缴拆分显示(b).行内文 ? '（' + 追缴拆分显示(b).行内文 + '）' : ''}`);
-  if (Number(b.早补本金) > 0) 行们.push(`已付：¥${数字(b.早补本金)}`);
   行们.push(`合计应付：${应付}`);
   if (Number(原始.结转) > 0 && 追缴拆分显示(原始).下方文) 行们.push(追缴拆分显示(原始).下方文);
   const 文本 = 行们.join('\n');

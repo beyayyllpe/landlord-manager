@@ -1235,6 +1235,10 @@ async function main() {
       const b405 = (await req('GET', '/api/bills?month=2028-03&房号=908B')).json.find(x => x.房号 === '908B');
       assert.strictEqual(b405.新收押金, 500);
       assert.strictEqual(b405.押金未付, 400);
+      assert.strictEqual(b405.合同房屋押金, 850);
+      assert.strictEqual(b405.合同房卡押金, 50);
+      assert.strictEqual(b405.已交房屋押金, 450);
+      assert.strictEqual(b405.已交房卡押金, 50);
       assert.strictEqual(b405.早补本金, 1300, '新租入住已交押金 500 + 发送前追缴 800 应合计已付 1300');
       assert.strictEqual(b405.欠款, 20);
       assert.strictEqual(b405.应付租金 + b405.押金未付 - b405.早补本金, 420, '票面剩余应付应为 420（管理费20 + 待补押金400）');

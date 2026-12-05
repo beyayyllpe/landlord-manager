@@ -1020,34 +1020,50 @@ function 渲染MD(文本) {
   if (列表) html += `</${列表}>`;
   return html;
 }
-// 剥掉所有格式与颜色标记，仅用于判断纯文本长度（决定是否需要展开/收起按钮）
+// 剥掉所有 Markdown 与写板富文本标记（保护普通下划线与非成对符号不被误删），用于长度判断与双击纯文本复制
 function 备忘纯文本(内容) {
-  return String(内容 || '')
-    .replace(/\[(?:color|bg|size|align)=[^\]]+\]([\s\S]*?)\[\/(?:color|bg|size|align)\]/gi, '$1')
-    .replace(/<\/?span[^>]*>/gi, '')
-    .replace(/<\/?(?:u|small)>/gi, '')
+  let s = String(内容 || '').replace(/\r\n/g, '\n');
+  // 去掉代码块围栏行，保留内部代码
+  s = s.replace(/^```[^\n]*\n?/gm, '');
+  // 循环剥除多层嵌套 [color]/[bg]/[size]/[align]
+  for (let i = 0; i < 4; i++) {
+    const prev = s;
+    s = s.replace(/\[(?:color|bg|size|align)=[^\]]+\]([\s\S]*?)\[\/(?:color|bg|size|align)\]/gi, '$1');
+    if (s === prev) break;
+  }
+  s = s
     .replace(/\[\/?(红|绿|蓝)\]/g, '')
-    .replace(/==/g, '')
-    .replace(/^#{1,6}\s+/gm, '').replace(/^[-*+>]\s+/gm, '').replace(/[`*_~]/g, '')
-    .trim();
+    .replace(/<\/?(?:span|u|small|mark|strong|em|del)[^>]*>/gi, '')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|www\.[^)\s]+)\)/gi, (_, 文, 址) => (文.trim() === 址.trim() ? 址 : `${文} ${址}`))
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, '')
+    .replace(/^\s*[-•*+]\s+/gm, '')
+    .replace(/^\s*\d+[.)]\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/==([^=\n]+)==/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\*\*([\s\S]+?)\*\*/g, '$1')
+    .replace(/~~([\s\S]+?)~~/g, '$1')
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1$2');
+  return s.trim();
 }
 function 备忘内容HTML(m) {
   const 内容 = m.内容 || '';
   const 纯文 = 备忘纯文本(内容);
-  const 需要折叠 = 内容.includes('\n') || 纯文.length > 40; // 按纯文本长度判断，格式标签不计入长度
+  const 非空行 = String(内容).split(/\r?\n/).filter(l => l.trim().length > 0);
+  const 需要折叠 = 纯文.length > 120 || 非空行.length > 4; // 仅长文本（>120字或>4行）才显示折叠按钮
   const 展开 = 备忘展开.has(m.id);
   const 折叠钮 = 需要折叠 ? `<button class="备忘折叠钮" onclick="切换备忘展开(${m.id})">${展开 ? '▴ 收起' : '▾ 展开'}</button>` : '';
-  // 收起态也保留第一行的颜色/底色/加粗/字号等完整格式，仅单行省略截断
   if (展开) return `<div class="备忘内容 备忘展开">${渲染MD(内容)}</div>${折叠钮}`;
   if (需要折叠) {
-    const 首行 = String(内容).split(/\r?\n/).find(l => l.trim().length > 0) || '';
-    return `<div class="备忘内容 备忘可折叠">${渲染MD(首行)}</div>${折叠钮}`;
+    const 预览文 = 非空行.slice(0, 3).join('\n');
+    return `<div class="备忘内容 备忘可折叠">${渲染MD(预览文)}</div>${折叠钮}`;
   }
   return `<div class="备忘内容">${渲染MD(内容)}</div>`;
 }
 window.切换备忘展开 = function(id) { 备忘展开.has(id) ? 备忘展开.delete(id) : 备忘展开.add(id); 重绘备忘列表(); };
 function 备忘单项HTML(m) {
-  return `<div class="待办单项${m.完成 ? ' 已完成' : ''}${备忘展开.has(m.id) ? ' 备忘项展开' : ''}" onclick="点击待办行(event,${m.id},${!m.完成})">
+  return `<div class="待办单项${m.完成 ? ' 已完成' : ''}${备忘展开.has(m.id) ? ' 备忘项展开' : ''}" ondblclick="双击复制备忘(event,${m.id})" title="双击复制纯文本">
     <input type="checkbox" class="备忘圆勾" ${m.完成 ? 'checked' : ''} onclick="event.stopPropagation()" onchange="切换备忘完成(${m.id}, this.checked)" title="标记完成">
     <div class="待办项体">
       ${备忘内容HTML(m)}
@@ -1056,10 +1072,34 @@ function 备忘单项HTML(m) {
     <button type="button" class="备忘行删" onclick="event.stopPropagation();删除备忘(${m.id})" title="删除">×</button>
   </div>`;
 }
-window.点击待办行 = function(e, id, 目标完成) {
-  if (e && e.target && e.target.closest('a,button,input')) return;
-  if (window.getSelection && String(window.getSelection().toString() || '').trim()) return;
-  切换备忘完成(id, 目标完成);
+window.双击复制备忘 = async function(e, id) {
+  if (e && e.target && e.target.closest('button,input,a')) return;
+  const m = 备忘缓存.find(x => x.id === id);
+  if (!m) return;
+  const 纯文 = 备忘纯文本(m.内容);
+  if (!纯文) return;
+  if (window.getSelection) {
+    try { window.getSelection().removeAllRanges(); } catch (_) {}
+  }
+  let 成功 = false;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(纯文);
+      成功 = true;
+    } catch (_) {}
+  }
+  if (!成功) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = 纯文;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      成功 = document.execCommand('copy');
+      ta.remove();
+    } catch (_) {}
+  }
+  提示(成功 ? '已复制备忘文字' : '复制失败，请手动选择复制');
 };
 function 备忘录列表HTML(列表) {
   if (!列表.length) return '<div class="空" style="padding:26px 0">暂无待办事项，在下方输入框记一笔</div>';
