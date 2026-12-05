@@ -232,6 +232,8 @@ async function main() {
       assert.ok(!clean.customCss.includes('<script'));
       assert.strictEqual(clean.widgets.clock.style, 'dial');
       assert.strictEqual(clean.widgets.clock.color, '#ffffff');
+      const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+      assert.ok(/\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/.test(css), 'style.css 必须全局声明 [hidden]{display:none!important} 防 flex/grid 覆盖隐藏属性');
     });
 
     await test('BUG-01: 数据.json 损坏隔离后，普通写被拒但 /api/import 可成功恢复', async () => {

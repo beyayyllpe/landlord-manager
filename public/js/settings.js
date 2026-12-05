@@ -1384,15 +1384,27 @@ function 切安全页签(键) {
   const 目标 = 归一化安全页签(键);
   安全设置页签 = 目标;
   写状态('安全设置页签', 目标);
-  document.querySelectorAll('[data-安全面板]').forEach(el => { el.hidden = el.dataset.安全面板 !== 目标; });
+  document.querySelectorAll('[data-安全面板]').forEach(el => {
+    const 隐 = el.dataset.安全面板 !== 目标;
+    el.hidden = 隐;
+    if (typeof el.toggleAttribute === 'function') el.toggleAttribute('hidden', 隐);
+  });
   document.querySelectorAll('[data-安全页签]').forEach(el => el.classList.toggle('激活', el.dataset.安全页签 === 目标));
 }
 
 function 切关于页签(键) {
   关于页签 = 键;
   写状态('关于页签', 键);
-  document.querySelectorAll('[data-关于面板]').forEach(el => { el.hidden = el.dataset.关于面板 !== 键; });
+  document.querySelectorAll('[data-关于面板]').forEach(el => {
+    const 隐 = el.dataset.关于面板 !== 键;
+    el.hidden = 隐;
+    if (typeof el.toggleAttribute === 'function') el.toggleAttribute('hidden', 隐);
+  });
   document.querySelectorAll('[data-关于页签]').forEach(el => el.classList.toggle('激活', el.dataset.关于页签 === 键));
+}
+if (typeof window !== 'undefined') {
+  window.切安全页签 = 切安全页签;
+  window.切关于页签 = 切关于页签;
 }
 
 async function 设置_安全() {
