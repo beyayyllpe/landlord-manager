@@ -1223,6 +1223,25 @@ async function main() {
       assert.strictEqual(bPaid.发送快照.欠款, 20, '发送后核收不得改写发送快照欠款');
       const aud = (await req('POST', '/api/audit-month', { 月份: '2028-03' })).json;
       assert.ok(!(aud.第一条异常 || []).some(x => x.房号 === '907'), `907 应通过核验第 1 条，实际异常: ${JSON.stringify(aud.第一条异常)}`);
+
+      // 405 混合新租场景：月租 800 + 管理费 20 + 入住交押金 500 + 待补押金 400 + 发送前追缴 800
+      await req('POST', '/api/houses', { 房号: '908B', 房型: '月租' });
+      await req('POST', '/api/rooms', {
+        房号: '908B', 租客姓名: '新租405测', 月租金: 800, 管理费: 20,
+        押金: 450, 房卡押金: 50, 待补押金: 400, 待补房卡押金: 0, 押金不计入入住月: true,
+        入住日: '2028-03-04', 水表底度: 17, 电表底度: 9601
+      });
+      await req('POST', '/api/bills/arrears', { 房号: '908B', 月份: '2028-03', 金额: 800, 日期: '2028-03-04' });
+      const b405 = (await req('GET', '/api/bills?month=2028-03&房号=908B')).json.find(x => x.房号 === '908B');
+      assert.strictEqual(b405.新收押金, 500);
+      assert.strictEqual(b405.押金未付, 400);
+      assert.strictEqual(b405.早补本金, 1300, '新租入住已交押金 500 + 发送前追缴 800 应合计已付 1300');
+      assert.strictEqual(b405.欠款, 20);
+      assert.strictEqual(b405.应付租金 + b405.押金未付 - b405.早补本金, 420, '票面剩余应付应为 420（管理费20 + 待补押金400）');
+      await req('POST', '/api/bills/sent', { 房号: '908B', 月份: '2028-03' });
+      await req('POST', '/api/bills/carry', { 房号: '908B', 月份: '2028-03', 金额: 20 });
+      const aud2 = (await req('POST', '/api/audit-month', { 月份: '2028-03' })).json;
+      assert.ok(!(aud2.第一条异常 || []).some(x => x.房号 === '908B'), `908B 应通过核验第 1 条，实际异常: ${JSON.stringify(aud2.第一条异常)}`);
     });
 
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
