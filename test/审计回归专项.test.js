@@ -877,6 +877,101 @@ async function main() {
           await new Promise(resolve => thinkingMock.close(resolve));
         }
       });
+
+      await test('BUG-SWITCH-HIST: 老租客跨月换房（418→718）后解锁历史月不串档、原房不丢账、空置月不变未交（含存量无换房记录兼容）', async () => {
+        await req('POST', '/api/houses', { 房号: '418', 房型: '月租' });
+        await req('POST', '/api/houses', { 房号: '718', 房型: '月租' });
+        await req('POST', '/api/settings', { 当前月份: '2030-08' });
+
+        // 418 为 2028-12 首租的老租客；718 为 2030-07 新入并在 2030-10 退房的前任租客
+        await req('POST', '/api/rooms', {
+          房号: '418', 租客姓名: '老王418', 电话: '13800004180', 月租金: 1300, 管理费: 20, 押金: 1300, 房卡押金: 50,
+          水费单价: 5, 电费单价: 1.3, 入住日: '2028-12-01', 水表底度: 170, 电表底度: 6800,
+        });
+        await req('POST', '/api/rooms', {
+          房号: '718', 租客姓名: '前任718', 电话: '13800007180', 月租金: 1300, 管理费: 20, 押金: 1300, 房卡押金: 50,
+          水费单价: 5, 电费单价: 1.3, 入住日: '2030-07-18', 水表底度: 361, 电表底度: 5207,
+        });
+
+        // 2030-08 抄表与记账
+        await req('POST', '/api/meters', { 房号: '418', 日期: '2030-08-31', 水表: 178, 电表: 6845 });
+        await req('POST', '/api/meters', { 房号: '718', 日期: '2030-08-18', 水表: 367, 电表: 5362 });
+        await req('POST', '/api/bills/collect', { 房号: '418', 月份: '2030-08', 实收: 1418.5, 强制: true });
+        await req('POST', '/api/bills/carry', { 房号: '718', 月份: '2030-08', 金额: 1552 });
+        assert.strictEqual((await req('POST', '/api/settle', { 月份: '2030-08', 忽略未抄表: true })).status, 200);
+
+        // 2030-09 抄表、追缴并结清锁定
+        await req('POST', '/api/settings', { 当前月份: '2030-09' });
+        await req('POST', '/api/meters', { 房号: '418', 日期: '2030-09-01', 水表: 183, 电表: 7159 });
+        await req('POST', '/api/bills/collect', { 房号: '418', 月份: '2030-09', 实收: 1753.2, 强制: true });
+        await req('POST', '/api/meters', { 房号: '718', 日期: '2030-09-18', 水表: 377, 电表: 5684 });
+        assert.strictEqual((await req('POST', '/api/bills/arrears', { 房号: '718', 月份: '2030-09', 金额: 1552 })).status, 200);
+        await req('POST', '/api/bills/collect', { 房号: '718', 月份: '2030-09', 实收: 1789, 强制: true });
+        const s09 = await req('POST', '/api/settle', { 月份: '2030-09', 忽略未抄表: true });
+        assert.strictEqual(s09.status, 200, `settle 2030-09 失败: ${JSON.stringify(s09.json)}`);
+
+        // 2030-10：418 正常收租，718 于 2030-10-15 退房
+        await req('POST', '/api/settings', { 当前月份: '2030-10' });
+        await req('POST', '/api/meters', { 房号: '418', 日期: '2030-10-01', 水表: 189, 电表: 7705 });
+        await req('POST', '/api/bills/collect', { 房号: '418', 月份: '2030-10', 实收: 2060, 强制: true });
+        assert.strictEqual((await req('POST', '/api/checkout', {
+          房号: '718', 日期: '2030-10-15', 上月水底: 377, 上月电底: 5684, 退房水底: 377, 退房电底: 5684,
+          退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: true,
+        })).status, 200);
+        assert.strictEqual((await req('POST', '/api/settle', { 月份: '2030-10', 忽略未抄表: true })).status, 200);
+
+        // 2030-11：418 正常收租，718 整月空置（未出租）
+        await req('POST', '/api/settings', { 当前月份: '2030-11' });
+        await req('POST', '/api/meters', { 房号: '418', 日期: '2030-11-01', 水表: 191, 电表: 7837 });
+        await req('POST', '/api/bills/collect', { 房号: '418', 月份: '2030-11', 实收: 1502, 强制: true });
+        assert.strictEqual((await req('POST', '/api/settle', { 月份: '2030-11', 忽略未抄表: true })).status, 200);
+
+        // 2030-12：将老租客 418 换房至空置 718（新底度 388 / 5957）
+        await req('POST', '/api/settings', { 当前月份: '2030-12' });
+        const swRes = await req('POST', '/api/switch', { 原房号: '418', 新房号: '718', 新水底: 388, 新电底: 5957 });
+        assert.strictEqual(swRes.status, 200);
+        assert.strictEqual(swRes.json.换自房号, '418');
+        assert.ok(String(swRes.json.换入日 || '').startsWith('2030-12'), '换房应写入 2030-12 换入日');
+
+        // 验证 2030-12：718 不重复收押金，抄表从新底度 388/5957 起算（绝不串用前任 377/5684）
+        await req('POST', '/api/meters', { 房号: '718', 日期: '2030-12-25', 水表: 395, 电表: 6057 });
+        const b12 = (await req('GET', `/api/bills?month=2030-12&${encodeURIComponent('房号')}=718`)).json.find(x => x.房号 === '718');
+        assert.strictEqual(b12.新收押金, 0, '老租客换房当月不得重复计收押金');
+        assert.strictEqual(b12.上月水底, 388);
+        assert.strictEqual(b12.上月电底, 5957);
+        assert.strictEqual(b12.水费, 35);
+        assert.strictEqual(b12.电费, 130);
+
+        const 校验历史无误 = async () => {
+          const a08 = (await req('POST', '/api/audit-month', { 月份: '2030-08' })).json;
+          assert.strictEqual(a08.第一条通过, true, '解锁 2030-08 后 718 应走前任快照，第1条必须通过');
+          const diff08 = (a08.房间差异 || []).filter(d => d.房号 === '418' || (d.房号 === '718' && Math.abs(d.差额) > 0.01));
+          assert.deepStrictEqual(diff08, [], `2030-08 中 418 或 718 不应产生金额差异: ${JSON.stringify(diff08)}`);
+          const b08_718 = (await req('GET', `/api/bills?month=2030-08&${encodeURIComponent('房号')}=718`)).json.find(x => x.房号 === '718');
+          assert.strictEqual(b08_718.水费, 30, '2030-08 718 水费应保持 30（不串用换入新底度）');
+          assert.strictEqual(b08_718.电费, 201.5, '2030-08 718 电费应保持 201.5');
+          assert.strictEqual(b08_718.应付租金, 1551.5);
+
+          const a11 = (await req('POST', '/api/audit-month', { 月份: '2030-11' })).json;
+          assert.ok(!(a11.房间差异 || []).some(d => d.房号 === '418' || d.房号 === '718'), '2030-11 中 418 不得变已退房、718 不得变未交');
+          assert.ok(!(a11.未抄表房 || []).some(x => x.房号 === '718'), '2030-11 中 718 仍为空房，不得触发未抄表提醒');
+
+          const b11_418 = (await req('GET', `/api/bills?month=2030-11&${encodeURIComponent('房号')}=418`)).json;
+          assert.ok(b11_418.some(x => x.房号 === '418' && x.状态 === '已核收'), '解锁前/未锁查 2030-11 418 均应保持已核收');
+        };
+
+        assert.strictEqual((await req('POST', '/api/unlock', { 月份: '2030-08' })).status, 200);
+        assert.strictEqual((await req('POST', '/api/unlock', { 月份: '2030-11' })).status, 200);
+        await 校验历史无误();
+
+        // 模拟存量无 换入日 的旧换房数据：清除 718 换入日 后，仍必须靠 推断本房起住月 与 快照兜底通过核验
+        assert.strictEqual((await req('PUT', `/api/rooms/${swRes.json.id}`, { 换入日: '' })).status, 200);
+        await 校验历史无误();
+        const relock11 = await req('POST', '/api/settle', { 月份: '2030-11' });
+        assert.strictEqual(relock11.status, 200, `relock 2030-11: ${JSON.stringify(relock11.json)}`);
+        const relock08 = await req('POST', '/api/settle', { 月份: '2030-08' });
+        assert.strictEqual(relock08.status, 200, `relock 2030-08: ${JSON.stringify(relock08.json)}`);
+      });
     } finally {
       await new Promise(resolve => mockAiServer.close(resolve));
     }

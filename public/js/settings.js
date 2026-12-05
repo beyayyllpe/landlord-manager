@@ -4129,9 +4129,43 @@ window.填充AI渠道下拉 = async function(selectId) {
 };
 
 const AI诊断缓存存储键 = 'ai诊断结果缓存_v1';
+const AI诊断窗几何键 = 'ai诊窗几何_v1';
 window._ai诊缓存列表 = null;
-window._ai诊窗状态 = { visible: false, minimized: false, activeKey: '', providerId: '', left: null, top: null };
+window._ai诊窗状态 = (() => {
+  let saved = {};
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(AI诊断窗几何键);
+      if (raw) saved = JSON.parse(raw) || {};
+    }
+  } catch (e) {}
+  return {
+    visible: false,
+    minimized: false,
+    activeKey: '',
+    providerId: '',
+    left: typeof saved.left === 'number' ? saved.left : null,
+    top: typeof saved.top === 'number' ? saved.top : null,
+    width: typeof saved.width === 'number' ? Math.max(360, saved.width) : 640,
+    height: typeof saved.height === 'number' ? Math.max(260, saved.height) : 560,
+    maximized: false,
+    prevBox: null,
+  };
+})();
 window._ai诊请求池 = new Map();
+
+function 保存AI诊窗几何() {
+  try {
+    if (typeof localStorage === 'undefined' || window._ai诊窗状态.maximized) return;
+    const st = window._ai诊窗状态;
+    localStorage.setItem(AI诊断窗几何键, JSON.stringify({
+      left: st.left,
+      top: st.top,
+      width: st.width,
+      height: st.height,
+    }));
+  } catch (e) {}
+}
 
 function 构造AI诊断Key(月份, 房号) {
   const m = String(月份 || '').trim().slice(0, 7);
@@ -4185,44 +4219,109 @@ function 同步页面AI诊断按钮文案(key) {
 function 绑定AI诊断窗拖拽(winEl) {
   if (!winEl || winEl.dataset.dragBound === '1') return;
   winEl.dataset.dragBound = '1';
-  let dragging = false;
-  let startX = 0, startY = 0, startLeft = 0, startTop = 0;
+  let mode = ''; // 'move' | 'resize'
+  let dir = '';
+  let startX = 0, startY = 0, startLeft = 0, startTop = 0, startW = 640, startH = 560;
 
   winEl.addEventListener('mousedown', e => {
-    const head = e.target && e.target.closest ? e.target.closest('.ai诊头') : null;
-    if (!head) return;
-    if (e.target.closest('button, select, input, option')) return;
     if (typeof window !== 'undefined' && window.innerWidth <= 640) return;
-    dragging = true;
+    const handle = e.target && e.target.closest ? e.target.closest('.ai缩柄') : null;
+    const head = !handle && e.target && e.target.closest ? e.target.closest('.ai诊头') : null;
+    if (!handle && !head) return;
+    if (head && e.target.closest('button, select, input, option')) return;
     const rect = winEl.getBoundingClientRect();
     startX = e.clientX;
     startY = e.clientY;
     startLeft = rect.left;
     startTop = rect.top;
+    startW = rect.width;
+    startH = rect.height;
     winEl.style.right = 'auto';
     winEl.style.bottom = 'auto';
     winEl.style.left = startLeft + 'px';
     winEl.style.top = startTop + 'px';
+    winEl.style.width = startW + 'px';
+    winEl.style.height = startH + 'px';
+    window._ai诊窗状态.maximized = false;
+    window._ai诊窗状态.left = Math.round(startLeft);
+    window._ai诊窗状态.top = Math.round(startTop);
+    window._ai诊窗状态.width = Math.round(startW);
+    window._ai诊窗状态.height = Math.round(startH);
+    if (handle) {
+      mode = 'resize';
+      dir = handle.dataset.dir || '';
+    } else {
+      mode = 'move';
+      dir = '';
+    }
+    winEl.classList.add('调整中');
     e.preventDefault();
   });
 
   window.addEventListener('mousemove', e => {
-    if (!dragging) return;
+    if (!mode) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
-    const w = winEl.offsetWidth || 460;
-    const h = winEl.offsetHeight || 200;
-    const maxL = Math.max(8, window.innerWidth - Math.min(w, window.innerWidth - 16) - 8);
-    const maxT = Math.max(8, window.innerHeight - Math.min(h, window.innerHeight - 16) - 8);
-    const left = Math.max(8, Math.min(maxL, Math.round(startLeft + dx)));
-    const top = Math.max(8, Math.min(maxT, Math.round(startTop + dy)));
-    window._ai诊窗状态.left = left;
-    window._ai诊窗状态.top = top;
-    winEl.style.left = left + 'px';
-    winEl.style.top = top + 'px';
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const minW = 360;
+    const minH = 260;
+
+    if (mode === 'move') {
+      const maxL = Math.max(8, vw - Math.min(startW, vw - 16) - 8);
+      const maxT = Math.max(8, vh - Math.min(startH, vh - 16) - 8);
+      const left = Math.max(8, Math.min(maxL, Math.round(startLeft + dx)));
+      const top = Math.max(8, Math.min(maxT, Math.round(startTop + dy)));
+      window._ai诊窗状态.left = left;
+      window._ai诊窗状态.top = top;
+      winEl.style.left = left + 'px';
+      winEl.style.top = top + 'px';
+      return;
+    }
+
+    let left = startLeft;
+    let top = startTop;
+    let width = startW;
+    let height = startH;
+
+    if (dir.includes('e')) {
+      width = Math.max(minW, Math.min(vw - startLeft - 8, startW + dx));
+    }
+    if (dir.includes('s')) {
+      height = Math.max(minH, Math.min(vh - startTop - 8, startH + dy));
+    }
+    if (dir.includes('w')) {
+      const maxDelta = startW - minW;
+      const minDelta = -(startLeft - 8);
+      const clampedDx = Math.max(minDelta, Math.min(maxDelta, dx));
+      left = startLeft + clampedDx;
+      width = startW - clampedDx;
+    }
+    if (dir.includes('n')) {
+      const maxDelta = startH - minH;
+      const minDelta = -(startTop - 8);
+      const clampedDy = Math.max(minDelta, Math.min(maxDelta, dy));
+      top = startTop + clampedDy;
+      height = startH - clampedDy;
+    }
+
+    window._ai诊窗状态.left = Math.round(left);
+    window._ai诊窗状态.top = Math.round(top);
+    window._ai诊窗状态.width = Math.round(width);
+    window._ai诊窗状态.height = Math.round(height);
+    winEl.style.left = window._ai诊窗状态.left + 'px';
+    winEl.style.top = window._ai诊窗状态.top + 'px';
+    winEl.style.width = window._ai诊窗状态.width + 'px';
+    winEl.style.height = window._ai诊窗状态.height + 'px';
   });
 
-  window.addEventListener('mouseup', () => { dragging = false; });
+  window.addEventListener('mouseup', () => {
+    if (!mode) return;
+    mode = '';
+    dir = '';
+    winEl.classList.remove('调整中');
+    保存AI诊窗几何();
+  });
 }
 
 function 渲染AI诊断悬浮窗() {
@@ -4231,16 +4330,29 @@ function 渲染AI诊断悬浮窗() {
   if (!root) {
     root = document.createElement('div');
     root.id = 'ai诊断悬浮根';
-    root.innerHTML = `<div class="ai诊窗 隐" id="ai诊窗"></div><button type="button" class="ai诊胶囊 隐" id="ai诊胶囊" onclick="展开AI诊断窗()"></button>`;
+    root.innerHTML = `
+      <div class="ai诊窗 隐" id="ai诊窗">
+        <div class="ai缩柄 ai缩-n" data-dir="n"></div>
+        <div class="ai缩柄 ai缩-s" data-dir="s"></div>
+        <div class="ai缩柄 ai缩-w" data-dir="w"></div>
+        <div class="ai缩柄 ai缩-e" data-dir="e"></div>
+        <div class="ai缩柄 ai缩-nw" data-dir="nw"></div>
+        <div class="ai缩柄 ai缩-ne" data-dir="ne"></div>
+        <div class="ai缩柄 ai缩-sw" data-dir="sw"></div>
+        <div class="ai缩柄 ai缩-se" data-dir="se" title="拖拽右下角调整大小"></div>
+        <div class="ai诊内壳" id="ai诊内壳"></div>
+      </div>
+      <button type="button" class="ai诊胶囊 隐" id="ai诊胶囊" onclick="展开AI诊断窗()"></button>`;
     document.body.appendChild(root);
     绑定AI诊断窗拖拽(document.getElementById('ai诊窗'));
   }
 
   const win = document.getElementById('ai诊窗');
+  const shell = document.getElementById('ai诊内壳');
   const pill = document.getElementById('ai诊胶囊');
   const list = 取AI诊断缓存列表();
   const st = window._ai诊窗状态;
-  if (!list.length || !st.visible) {
+  if (!list.length || !st.visible || !shell) {
     win.classList.add('隐');
     pill.classList.add('隐');
     return;
@@ -4261,13 +4373,22 @@ function 渲染AI诊断悬浮窗() {
 
   pill.classList.add('隐');
   win.classList.remove('隐');
-  if (typeof window !== 'undefined' && window.innerWidth > 640 && st.left != null && st.top != null) {
-    const w = win.offsetWidth || 460;
-    const clampedL = Math.max(8, Math.min(Math.max(8, window.innerWidth - w - 8), st.left));
-    const clampedT = Math.max(8, Math.min(Math.max(8, window.innerHeight - 120), st.top));
-    win.style.right = 'auto';
-    win.style.left = clampedL + 'px';
-    win.style.top = clampedT + 'px';
+  if (typeof window !== 'undefined' && window.innerWidth > 640) {
+    const w = Math.max(360, Math.min(window.innerWidth - 24, st.width || 640));
+    const h = Math.max(260, Math.min(window.innerHeight - 24, st.height || 560));
+    win.style.width = w + 'px';
+    win.style.height = h + 'px';
+    if (st.left != null && st.top != null) {
+      const clampedL = Math.max(8, Math.min(Math.max(8, window.innerWidth - w - 8), st.left));
+      const clampedT = Math.max(8, Math.min(Math.max(8, window.innerHeight - h - 8), st.top));
+      win.style.right = 'auto';
+      win.style.left = clampedL + 'px';
+      win.style.top = clampedT + 'px';
+    } else {
+      win.style.left = '';
+      win.style.right = '28px';
+      win.style.top = '72px';
+    }
   }
 
   const 可用渠道 = ((window._ai设置缓存 && window._ai设置缓存.providers) || []).filter(p => p.enabled && p.hasKey && p.model);
@@ -4306,8 +4427,8 @@ function 渲染AI诊断悬浮窗() {
     <div class="ai诊断正文">${渲染AI文本HTML(cur.分析 || '')}</div>`;
   }
 
-  win.innerHTML = `
-    <div class="ai诊头" title="按住可拖动窗口位置">
+  shell.innerHTML = `
+    <div class="ai诊头" title="按住标题栏拖动位置，拖拽四边或右下角可缩放大小">
       <div class="ai诊头左">
         <span class="ai诊拽点">⋮⋮</span>
         <b>✨ ${转义(cur.标题)}</b>
@@ -4316,6 +4437,7 @@ function 渲染AI诊断悬浮窗() {
         ${渠道选HTML}
         <button type="button" class="ai诊头钮" ${cur.status === 'loading' ? 'disabled' : ''} onclick="重跑AI当前诊断()" title="重新调用大模型分析（如刚改完账单）">重测</button>
         ${cur.status === 'ok' ? `<button type="button" class="ai诊头钮" onclick="复制当前AI诊断()">复制</button>` : ''}
+        <button type="button" class="ai诊头钮" onclick="切换AI诊断窗最大化()" title="${st.maximized ? '还原上次大小' : '放大到舒适对照视图'}">${st.maximized ? '还原' : '放大'}</button>
         <button type="button" class="ai诊头钮" onclick="最小化AI诊断窗()" title="最小化到右下角">最小化</button>
         <button type="button" class="ai诊头钮" onclick="关闭AI诊断窗()" title="隐藏窗口（结果仍保留，再点直接查看）">✕</button>
       </div>
@@ -4438,6 +4560,27 @@ window.移除AI诊断标签 = function(idx) {
     window._ai诊窗状态.activeKey = '';
   } else if (window._ai诊窗状态.activeKey === removed.key) {
     window._ai诊窗状态.activeKey = next[0].key;
+  }
+  渲染AI诊断悬浮窗();
+};
+
+window.切换AI诊断窗最大化 = function() {
+  const st = window._ai诊窗状态;
+  if (typeof window === 'undefined') return;
+  if (!st.maximized) {
+    st.prevBox = { left: st.left, top: st.top, width: st.width, height: st.height };
+    st.width = Math.min(920, window.innerWidth - 36);
+    st.height = Math.min(760, window.innerHeight - 48);
+    st.left = Math.max(16, Math.round((window.innerWidth - st.width) / 2));
+    st.top = Math.max(16, Math.round((window.innerHeight - st.height) / 2));
+    st.maximized = true;
+  } else {
+    const p = st.prevBox || { left: null, top: null, width: 640, height: 560 };
+    st.left = p.left;
+    st.top = p.top;
+    st.width = p.width || 640;
+    st.height = p.height || 560;
+    st.maximized = false;
   }
   渲染AI诊断悬浮窗();
 };

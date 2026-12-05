@@ -861,6 +861,11 @@ function 渲染AI文本HTML(raw) {
       out.push('<div class="ai空行"></div>');
       continue;
     }
+    if (/^[-*_]{3,}$/.test(trimmed)) {
+      flushList();
+      out.push('<hr class="ai分割线">');
+      continue;
+    }
     const hm = trimmed.match(/^(#{1,4})\s+(.*)$/);
     if (hm) {
       flushList();
@@ -877,7 +882,7 @@ function 渲染AI文本HTML(raw) {
     const olm = trimmed.match(/^(\d+)[.)、]\s+(.*)$/);
     if (olm) {
       if (listType !== 'ol') { flushList(); listType = 'ol'; out.push('<ol class="ai列表">'); }
-      out.push(`<li>${行内(olm[2])}</li>`);
+      out.push(`<li value="${Number(olm[1]) || 1}">${行内(olm[2])}</li>`);
       continue;
     }
     flushList();
