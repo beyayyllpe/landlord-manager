@@ -2342,7 +2342,6 @@ window.切下月 = async function(选项 = {}) {
   打开模态(`
     <h2>切月自动化核验：${转义(当前月)} → ${转义(下月)}</h2>
     <div id="切月终端" class="核验终端"></div>
-    <div id="ai切月诊断区"></div>
     <div id="切月终端底栏" class="核算底栏"><button type="button" class="btn 次" onclick="关闭模态()">关闭</button></div>`);
   const 终端 = document.getElementById('切月终端');
   const 底栏 = document.getElementById('切月终端底栏');
@@ -2364,7 +2363,7 @@ window.切下月 = async function(选项 = {}) {
   await 停顿(120);
   if (核.欠款房 && 核.欠款房.length) {
     打行('err', `✕ 未通过：仍有 ${核.欠款房.length} 间房欠款未处理（${核.欠款房.map(x => `${转义(x.房号)} 欠¥${x.欠}`).join('，')}）`);
-    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" onclick="触发AI核算诊断('${转义(当前月)}','','ai切月诊断区')">✨ 智能归因</button><button type="button" class="btn" onclick="关闭模态();前往修改月份('月租','${转义(当前月)}')">去处理欠款</button>`;
+    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" data-ai诊键="${转义(构造AI诊断Key(当前月, ''))}" onclick="触发AI核算诊断('${转义(当前月)}','')">${有AI诊断缓存(当前月, '') ? '✨ 查看诊断' : '✨ 智能归因'}</button><button type="button" class="btn" onclick="关闭模态();前往修改月份('月租','${转义(当前月)}')">去处理欠款</button>`;
     return;
   }
   打行('ok', `✓ [1/6] 全部房间已结清或已欠费滚存`);
@@ -2388,7 +2387,7 @@ window.切下月 = async function(选项 = {}) {
   if (!核.第一条通过) {
     打行('err', `✕ 第1条未通过：发现 ${核.第一条异常.length} 间房实收与应付不符：`);
     for (const f of 核.第一条异常) 打行('err', `  · ${转义(f.房号)}：${转义(f.问题)}`);
-    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" onclick="触发AI核算诊断('${转义(当前月)}','','ai切月诊断区')">✨ 智能归因</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">打开问题房间修正</button>`;
+    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" data-ai诊键="${转义(构造AI诊断Key(当前月, ''))}" onclick="触发AI核算诊断('${转义(当前月)}','')">${有AI诊断缓存(当前月, '') ? '✨ 查看诊断' : '✨ 智能归因'}</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">打开问题房间修正</button>`;
     return;
   }
   打行('ok', `✓ [3/6] 第1条核验通过（逐房应付与实收/欠款完全一致）`);
@@ -2421,7 +2420,7 @@ window.切下月 = async function(选项 = {}) {
   }
   if (!影.ok) {
     打行('err', `✕ [5/6] 独立影子审计发现 ${(影.异常 || []).length} 项异常，已拦截切月！`);
-    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" onclick="触发AI核算诊断('${转义(当前月)}','','ai切月诊断区')">✨ 智能归因</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
+    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" data-ai诊键="${转义(构造AI诊断Key(当前月, ''))}" onclick="触发AI核算诊断('${转义(当前月)}','')">${有AI诊断缓存(当前月, '') ? '✨ 查看诊断' : '✨ 智能归因'}</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
     return;
   }
   打行('ok', `✓ [5/6] 独立影子审计 ${影.通过数 || 5} 项全部通过`);
@@ -2584,7 +2583,7 @@ function 核算月租区(月份, 逐房行, 差异map, 第一条异常Map, 只�
         <span class="核算小">${转义(b.状态 || '')}</span>
         ${错 ? `<span class="核算错标">实收与应付不符</span>` : ''}
         <span class="核算应付">应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)}</span>
-        ${需诊断 ? `<button type="button" class="核算详情钮 ai轻钮" onclick="触发AI核算诊断('${月}','${房号}','ai房卡诊断_${idx}')">✨ 智能诊断</button>` : ''}
+        ${需诊断 ? `<button type="button" class="核算详情钮 ai轻钮" data-ai诊键="${转义(构造AI诊断Key(月份, b.房号))}" onclick="触发AI核算诊断('${月}','${房号}')">${有AI诊断缓存(月份, b.房号) ? '✨ 查看诊断' : '✨ 智能诊断'}</button>` : ''}
         <button type="button" class="核算详情钮" onclick="核算房详情('${房号}','${月}')">详情 / 修改</button>
       </div>
       <div class="核算明细条">
@@ -2599,7 +2598,6 @@ function 核算月租区(月份, 逐房行, 差异map, 第一条异常Map, 只�
       </div>
       ${错 ? `<div class="核算错条"><div class="核算段落">✕ <b>第1条核验未通过：</b>${转义(错.问题)}</div>${错.解析 ? `<div class="核算解析"><div class="核算段落"><b>💡 原因解析</b></div>${转义(错.解析).split('\n').filter(x => x.trim()).map(x => `<div class="核算段落">${x}</div>`).join('')}</div>` : ''}</div>` : ''}
       ${!错 && 原因 ? `<div class="核算月差"><div class="核算原因">变动：${原因.文}</div><div class="核算建议">建议：${原因.办}</div></div>` : ''}
-      ${需诊断 ? `<div id="ai房卡诊断_${idx}"></div>` : ''}
     </div>`;
   }).join('');
   return `<div class="核算房卡列">${体}</div>`;
@@ -2787,15 +2785,13 @@ window.核算房详情 = async function(房号, 月份) {
 
   const 核验 = 错
     ? `<div class="房详核条 错">
-         <div class="房详核头"><b>✕ 未通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span><button type="button" class="btn 次 小" style="margin-left:auto" onclick="触发AI核算诊断('${月}','${房}','ai房详诊断区')">✨ 智能归因诊断</button></div>
+         <div class="房详核头"><b>✕ 未通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span><button type="button" class="btn 次 小" style="margin-left:auto" data-ai诊键="${转义(构造AI诊断Key(月份, 房号))}" onclick="触发AI核算诊断('${月}','${房}')">${有AI诊断缓存(月份, 房号) ? '✨ 查看诊断' : '✨ 智能归因诊断'}</button></div>
          <div class="房详核文">${转义(错.问题)}</div>
          ${错.解析 ? `<div class="房详核解">${转义(错.解析)}</div>` : ''}
-       </div>
-       <div id="ai房详诊断区"></div>`
+       </div>`
     : `<div class="房详核条 对">
-         <div class="房详核头"><b>✓ 第 1 条核验通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span>${解锁前 ? `<button type="button" class="btn 次 小" style="margin-left:auto" onclick="触发AI核算诊断('${月}','${房}','ai房详诊断区')">✨ 智能解读改动</button>` : ''}</div>
-       </div>
-       ${解锁前 ? '<div id="ai房详诊断区"></div>' : ''}`;
+         <div class="房详核头"><b>✓ 第 1 条核验通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span>${解锁前 ? `<button type="button" class="btn 次 小" style="margin-left:auto" data-ai诊键="${转义(构造AI诊断Key(月份, 房号))}" onclick="触发AI核算诊断('${月}','${房}')">${有AI诊断缓存(月份, 房号) ? '✨ 查看解读' : '✨ 智能解读改动'}</button>` : ''}</div>
+       </div>`;
 
   打开模态(`
     <div class="房详新壳">
@@ -3067,7 +3063,6 @@ window.核算终端核验 = async function(月份) {
   打开模态(`
     <h2>${转义(月份)} 核验终端</h2>
     <div id="核终端" class="核验终端"></div>
-    <div id="ai终端诊断区"></div>
     <div id="核终端底栏" class="核算底栏"><button type="button" class="btn 次" onclick="关闭模态()">关闭</button></div>`);
   const 终端 = document.getElementById('核终端');
   const 底栏 = document.getElementById('核终端底栏');
@@ -3121,7 +3116,7 @@ window.核算终端核验 = async function(月份) {
   底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button>
     ${可同步 ? `<button type="button" class="btn 次" onclick="核算同步结转('${转义(月份)}')">同步 ${可同步} 户结转</button>` : ''}
     ${退差.length ? `<button type="button" class="btn 次" onclick="核算更新结算单('${转义(月份)}')">更新 ${退差.length} 张退租单</button>` : ''}
-    ${!全部通过 || 退差.length || (核.汇总差异 && 核.汇总差异.length) ? `<button type="button" class="btn 次" onclick="触发AI核算诊断('${转义(月份)}','','ai终端诊断区')">✨ 智能归因</button>` : ''}
+    ${!全部通过 || 退差.length || (核.汇总差异 && 核.汇总差异.length) ? `<button type="button" class="btn 次" data-ai诊键="${转义(构造AI诊断Key(月份, ''))}" onclick="触发AI核算诊断('${转义(月份)}','')">${有AI诊断缓存(月份, '') ? '✨ 查看诊断' : '✨ 智能归因'}</button>` : ''}
     ${全部通过
       ? `<button type="button" class="btn" onclick="应用核算结果('${转义(月份)}',false,true)">同步并锁定该月</button>`
       : `<button type="button" class="btn" onclick="核算月('${转义(月份)}')">← 返回修改</button>`}`;
@@ -3278,10 +3273,9 @@ window.核算月 = async function(月份, 预设结果) {
     <span class="ai核算导字">存在账目核验差异，可调用智能引擎推演差异成因与修正路径</span>
     <div class="ai核算导控">
       <select id="ai核算渠道选" class="ai渠道小选" title="选择使用的 API 节点"></select>
-      <button type="button" class="btn 次 小" onclick="触发AI核算诊断('${月}','','ai核算主诊断区','ai核算渠道选')">✨ 智能归因诊断</button>
+      <button type="button" class="btn 次 小" data-ai诊键="${转义(构造AI诊断Key(月份, ''))}" onclick="触发AI核算诊断('${月}','','','ai核算渠道选')">${有AI诊断缓存(月份, '') ? '✨ 查看诊断' : '✨ 智能归因诊断'}</button>
     </div>
-  </div>
-  <div id="ai核算主诊断区"></div>` : '';
+  </div>` : '';
 
   打开模态(`
     <h2>${月} 自动化核算</h2>
@@ -4134,53 +4128,344 @@ window.填充AI渠道下拉 = async function(selectId) {
     可用.map(p => `<option value="${转义(p.id)}">${转义(p.name)}${p.isPrimary ? ' [主用]' : ''} · ${转义(p.model)}</option>`).join('');
 };
 
-window.触发AI核算诊断 = async function(月份, 房号, 容器id, 渠道下拉id) {
-  const box = document.getElementById(容器id);
-  if (!box) return;
-  const providerId = 渠道下拉id ? (document.getElementById(渠道下拉id)?.value || '') : '';
-  box.innerHTML = `<div class="ai诊断面板 加载"><span>⏳ 正在打包脱敏账务证据并请大模型诊断原因，请稍候…</span></div>`;
+const AI诊断缓存存储键 = 'ai诊断结果缓存_v1';
+window._ai诊缓存列表 = null;
+window._ai诊窗状态 = { visible: false, minimized: false, activeKey: '', providerId: '', left: null, top: null };
+window._ai诊请求池 = new Map();
+
+function 构造AI诊断Key(月份, 房号) {
+  const m = String(月份 || '').trim().slice(0, 7);
+  const r = String(房号 || '').trim();
+  return `${m}|${r || 'ALL'}`;
+}
+
+function 取AI诊断缓存列表() {
+  if (Array.isArray(window._ai诊缓存列表)) return window._ai诊缓存列表;
+  let arr = [];
   try {
-    const r = await api('/api/ai/diagnose-audit', {
-      method: 'POST',
-      body: { 月份, 房号: 房号 || '', providerId },
-    });
-    if (!r || !r.ok) {
-      const 缺配 = String((r && r.错误) || '').includes('尚未配置');
-      box.innerHTML = `<div class="ai诊断面板 错">
-        <div class="ai诊断头"><b>✕ 智能归因失败</b><button type="button" class="ai关钮" onclick="关闭AI诊断面板('${转义(容器id)}')">收起</button></div>
-        <div class="ai诊断文">${转义((r && r.错误) || '未知错误')}</div>
-        ${缺配 ? `<div style="margin-top:8px"><button type="button" class="btn 次 小" onclick="关闭模态();跳转AI接口设置()">前往配置 API 设置</button></div>` : ''}
-      </div>`;
-      return;
+    if (typeof sessionStorage !== 'undefined') {
+      const raw = sessionStorage.getItem(AI诊断缓存存储键);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) arr = parsed.filter(x => x && x.key && x.status !== 'loading');
+      }
     }
-    const 切标 = r.switchedFrom ? `（主用 ${转义(r.switchedFrom)} 异常，已自动切换）` : '';
-    window._ai最近诊断文 = window._ai最近诊断文 || {};
-    window._ai最近诊断文[容器id] = r.分析 || '';
-    box.innerHTML = `<div class="ai诊断面板">
-      <div class="ai诊断头">
-        <div class="ai诊断标"><b>✨ 智能归因推演</b><span class="ai来源标">${转义(r.providerName)} · ${转义(r.model)} · ${r.latencyMs || 0}ms${切标}</span></div>
-        <div style="display:flex;gap:6px;align-items:center">
-          <button type="button" class="ai微钮" onclick="复制AI诊断文本('${转义(容器id)}')">复制</button>
-          <button type="button" class="ai关钮" onclick="关闭AI诊断面板('${转义(容器id)}')">收起</button>
-        </div>
-      </div>
-      <div class="ai诊断正文">${渲染AI文本HTML(r.分析 || '')}</div>
-    </div>`;
-  } catch (e) {
-    box.innerHTML = `<div class="ai诊断面板 错">
-      <div class="ai诊断头"><b>✕ AI 诊断请求异常</b><button type="button" class="ai关钮" onclick="关闭AI诊断面板('${转义(容器id)}')">收起</button></div>
-      <div class="ai诊断文">${转义(e.message)}</div>
-    </div>`;
+  } catch (e) {}
+  window._ai诊缓存列表 = arr.slice(0, 20);
+  return window._ai诊缓存列表;
+}
+
+function 写AI诊断缓存列表(arr) {
+  const list = Array.isArray(arr) ? arr.slice(0, 20) : [];
+  window._ai诊缓存列表 = list;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const persist = list.filter(x => x && x.status === 'ok').slice(0, 20);
+      sessionStorage.setItem(AI诊断缓存存储键, JSON.stringify(persist));
+    }
+  } catch (e) {}
+}
+
+function 有AI诊断缓存(月份, 房号) {
+  const key = 构造AI诊断Key(月份, 房号);
+  return 取AI诊断缓存列表().some(x => x.key === key && x.status === 'ok');
+}
+
+function 同步页面AI诊断按钮文案(key) {
+  if (typeof document === 'undefined') return;
+  const cached = 取AI诊断缓存列表().some(x => x.key === key && x.status === 'ok');
+  document.querySelectorAll('[data-ai诊键]').forEach(btn => {
+    if (btn.getAttribute('data-ai诊键') !== key) return;
+    if (cached) {
+      btn.textContent = btn.textContent.includes('解读') ? '✨ 查看解读' : '✨ 查看诊断';
+    }
+  });
+}
+
+function 绑定AI诊断窗拖拽(winEl) {
+  if (!winEl || winEl.dataset.dragBound === '1') return;
+  winEl.dataset.dragBound = '1';
+  let dragging = false;
+  let startX = 0, startY = 0, startLeft = 0, startTop = 0;
+
+  winEl.addEventListener('mousedown', e => {
+    const head = e.target && e.target.closest ? e.target.closest('.ai诊头') : null;
+    if (!head) return;
+    if (e.target.closest('button, select, input, option')) return;
+    if (typeof window !== 'undefined' && window.innerWidth <= 640) return;
+    dragging = true;
+    const rect = winEl.getBoundingClientRect();
+    startX = e.clientX;
+    startY = e.clientY;
+    startLeft = rect.left;
+    startTop = rect.top;
+    winEl.style.right = 'auto';
+    winEl.style.bottom = 'auto';
+    winEl.style.left = startLeft + 'px';
+    winEl.style.top = startTop + 'px';
+    e.preventDefault();
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    const w = winEl.offsetWidth || 460;
+    const h = winEl.offsetHeight || 200;
+    const maxL = Math.max(8, window.innerWidth - Math.min(w, window.innerWidth - 16) - 8);
+    const maxT = Math.max(8, window.innerHeight - Math.min(h, window.innerHeight - 16) - 8);
+    const left = Math.max(8, Math.min(maxL, Math.round(startLeft + dx)));
+    const top = Math.max(8, Math.min(maxT, Math.round(startTop + dy)));
+    window._ai诊窗状态.left = left;
+    window._ai诊窗状态.top = top;
+    winEl.style.left = left + 'px';
+    winEl.style.top = top + 'px';
+  });
+
+  window.addEventListener('mouseup', () => { dragging = false; });
+}
+
+function 渲染AI诊断悬浮窗() {
+  if (typeof document === 'undefined' || !document.body) return;
+  let root = document.getElementById('ai诊断悬浮根');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'ai诊断悬浮根';
+    root.innerHTML = `<div class="ai诊窗 隐" id="ai诊窗"></div><button type="button" class="ai诊胶囊 隐" id="ai诊胶囊" onclick="展开AI诊断窗()"></button>`;
+    document.body.appendChild(root);
+    绑定AI诊断窗拖拽(document.getElementById('ai诊窗'));
   }
+
+  const win = document.getElementById('ai诊窗');
+  const pill = document.getElementById('ai诊胶囊');
+  const list = 取AI诊断缓存列表();
+  const st = window._ai诊窗状态;
+  if (!list.length || !st.visible) {
+    win.classList.add('隐');
+    pill.classList.add('隐');
+    return;
+  }
+
+  let cur = list.find(x => x.key === st.activeKey) || list[0];
+  st.activeKey = cur.key;
+
+  const 点类 = cur.status === 'loading' ? '忙' : (cur.status === 'err' ? '错' : '');
+  const 胶囊标 = cur.status === 'loading' ? `诊断中 · ${cur.标题}…` : `智能诊断 · ${cur.标题}`;
+  pill.innerHTML = `<span class="ai诊态点 ${点类}"></span><span>${转义(胶囊标)}</span>`;
+
+  if (st.minimized) {
+    win.classList.add('隐');
+    pill.classList.remove('隐');
+    return;
+  }
+
+  pill.classList.add('隐');
+  win.classList.remove('隐');
+  if (typeof window !== 'undefined' && window.innerWidth > 640 && st.left != null && st.top != null) {
+    const w = win.offsetWidth || 460;
+    const clampedL = Math.max(8, Math.min(Math.max(8, window.innerWidth - w - 8), st.left));
+    const clampedT = Math.max(8, Math.min(Math.max(8, window.innerHeight - 120), st.top));
+    win.style.right = 'auto';
+    win.style.left = clampedL + 'px';
+    win.style.top = clampedT + 'px';
+  }
+
+  const 可用渠道 = ((window._ai设置缓存 && window._ai设置缓存.providers) || []).filter(p => p.enabled && p.hasKey && p.model);
+  const 渠道选HTML = 可用渠道.length > 1
+    ? `<select class="ai诊渠选" title="切换使用的 API 节点" onchange="选择AI诊断窗渠道(this.value)">
+        <option value="" ${!st.providerId ? 'selected' : ''}>自动容灾</option>
+        ${可用渠道.map(p => `<option value="${转义(p.id)}" ${st.providerId === p.id ? 'selected' : ''}>${转义(p.name)}</option>`).join('')}
+      </select>`
+    : '';
+
+  const 标签栏HTML = list.length > 1
+    ? `<div class="ai诊签栏">${list.map((it, idx) => `
+        <div class="ai诊签项${it.key === cur.key ? ' 激活' : ''}">
+          <button type="button" class="ai诊签切" onclick="切换AI诊断标签(${idx})">${it.status === 'loading' ? '⏳ ' : (it.status === 'err' ? '✕ ' : '')}${转义(it.标题)}</button>
+          <button type="button" class="ai诊签删" title="关闭此条缓存" onclick="移除AI诊断标签(${idx})">×</button>
+        </div>`).join('')}
+      </div>`
+    : '';
+
+  let 正文HTML = '';
+  if (cur.status === 'loading') {
+    正文HTML = `<div class="ai诊加载">⏳ 正在为 <b>${转义(cur.标题)}</b> 打包脱敏账务证据并推理中…<br><span style="font-size:12px;color:var(--次文字)">可点右上角「—」最小化或直接点进详情页，结果自动保留不丢失</span></div>`;
+  } else if (cur.status === 'err') {
+    const 缺配 = String(cur.错误 || '').includes('尚未配置');
+    正文HTML = `<div class="ai诊错框">
+      <div><b>✕ 智能归因失败</b></div>
+      <div style="margin-top:6px">${转义(cur.错误 || '未知错误')}</div>
+      ${缺配 ? `<div style="margin-top:10px"><button type="button" class="btn 次 小" onclick="关闭AI诊断窗();关闭模态();跳转AI接口设置()">前往配置 API 设置</button></div>` : ''}
+    </div>`;
+  } else {
+    const 切标 = cur.switchedFrom ? `（主用 ${转义(cur.switchedFrom)} 异常，已自动切换）` : '';
+    正文HTML = `<div class="ai诊元条">
+      <span>${转义(cur.providerName || '')} · <code>${转义(cur.model || '')}</code> · ${cur.latencyMs || 0}ms${切标}</span>
+      <span>${cur.time ? '缓存于 ' + 转义(cur.time) : '已缓存（重进不重复扣费）'}</span>
+    </div>
+    <div class="ai诊断正文">${渲染AI文本HTML(cur.分析 || '')}</div>`;
+  }
+
+  win.innerHTML = `
+    <div class="ai诊头" title="按住可拖动窗口位置">
+      <div class="ai诊头左">
+        <span class="ai诊拽点">⋮⋮</span>
+        <b>✨ ${转义(cur.标题)}</b>
+      </div>
+      <div class="ai诊头右">
+        ${渠道选HTML}
+        <button type="button" class="ai诊头钮" ${cur.status === 'loading' ? 'disabled' : ''} onclick="重跑AI当前诊断()" title="重新调用大模型分析（如刚改完账单）">重测</button>
+        ${cur.status === 'ok' ? `<button type="button" class="ai诊头钮" onclick="复制当前AI诊断()">复制</button>` : ''}
+        <button type="button" class="ai诊头钮" onclick="最小化AI诊断窗()" title="最小化到右下角">最小化</button>
+        <button type="button" class="ai诊头钮" onclick="关闭AI诊断窗()" title="隐藏窗口（结果仍保留，再点直接查看）">✕</button>
+      </div>
+    </div>
+    ${标签栏HTML}
+    <div class="ai诊体">${正文HTML}</div>`;
+}
+
+async function 执行AI诊断请求(月份, 房号) {
+  const key = 构造AI诊断Key(月份, 房号);
+  const 标题 = 房号 ? `${房号} (${月份})` : `${月份} 整月`;
+  const providerId = window._ai诊窗状态.providerId || '';
+
+  const curList = 取AI诊断缓存列表().filter(x => x.key !== key);
+  curList.unshift({ key, 月份, 房号: 房号 || '', 标题, status: 'loading', 分析: '', 错误: '', providerName: '', model: '', latencyMs: 0, switchedFrom: '', time: '' });
+  写AI诊断缓存列表(curList);
+  window._ai诊窗状态.activeKey = key;
+  window._ai诊窗状态.visible = true;
+  渲染AI诊断悬浮窗();
+
+  const p = (async () => {
+    try {
+      const r = await api('/api/ai/diagnose-audit', {
+        method: 'POST',
+        body: { 月份, 房号: 房号 || '', providerId },
+      });
+      const nowT = new Date().toTimeString().slice(0, 5);
+      const listNow = 取AI诊断缓存列表();
+      const idx = listNow.findIndex(x => x.key === key);
+      if (idx >= 0) {
+        if (r && r.ok) {
+          listNow[idx] = {
+            key, 月份, 房号: 房号 || '', 标题, status: 'ok',
+            分析: r.分析 || '', 错误: '',
+            providerName: r.providerName || '', model: r.model || '',
+            latencyMs: r.latencyMs || 0, switchedFrom: r.switchedFrom || '', time: nowT,
+          };
+        } else {
+          listNow[idx] = {
+            key, 月份, 房号: 房号 || '', 标题, status: 'err',
+            分析: '', 错误: (r && r.错误) || '未知错误',
+            providerName: '', model: '', latencyMs: 0, switchedFrom: '', time: nowT,
+          };
+        }
+        写AI诊断缓存列表(listNow);
+      }
+      同步页面AI诊断按钮文案(key);
+    } catch (e) {
+      const listNow = 取AI诊断缓存列表();
+      const idx = listNow.findIndex(x => x.key === key);
+      if (idx >= 0) {
+        listNow[idx] = {
+          key, 月份, 房号: 房号 || '', 标题, status: 'err',
+          分析: '', 错误: e && e.message ? e.message : '网络异常',
+          providerName: '', model: '', latencyMs: 0, switchedFrom: '', time: '',
+        };
+        写AI诊断缓存列表(listNow);
+      }
+    } finally {
+      window._ai诊请求池.delete(key);
+      渲染AI诊断悬浮窗();
+    }
+  })();
+
+  window._ai诊请求池.set(key, p);
+  return p;
+}
+
+window.触发AI核算诊断 = async function(月份, 房号, _容器id, 渠道下拉id) {
+  const key = 构造AI诊断Key(月份, 房号);
+  if (渠道下拉id) {
+    const extSel = document.getElementById(渠道下拉id);
+    if (extSel) window._ai诊窗状态.providerId = extSel.value || '';
+  }
+  window._ai诊窗状态.activeKey = key;
+  window._ai诊窗状态.visible = true;
+  window._ai诊窗状态.minimized = false;
+
+  if (!window._ai设置缓存 && typeof api === 'function') {
+    api('/api/ai/providers').then(cfg => {
+      if (cfg && cfg.providers) {
+        window._ai设置缓存 = cfg;
+        if (window._ai诊窗状态.visible) 渲染AI诊断悬浮窗();
+      }
+    }).catch(() => {});
+  }
+
+  // 已有缓存结果或正在请求中：直接秒开悬浮窗展示，绝不重复扣 Token
+  const hit = 取AI诊断缓存列表().find(x => x.key === key);
+  if ((hit && hit.status === 'ok') || window._ai诊请求池.has(key)) {
+    渲染AI诊断悬浮窗();
+    return;
+  }
+  await 执行AI诊断请求(月份, 房号);
 };
 
-window.关闭AI诊断面板 = function(容器id) {
-  const el = document.getElementById(容器id);
-  if (el) el.innerHTML = '';
+window.重跑AI当前诊断 = function() {
+  const cur = 取AI诊断缓存列表().find(x => x.key === window._ai诊窗状态.activeKey);
+  if (!cur || window._ai诊请求池.has(cur.key)) return;
+  执行AI诊断请求(cur.月份, cur.房号);
 };
 
-window.复制AI诊断文本 = async function(key) {
-  const txt = (window._ai最近诊断文 && window._ai最近诊断文[key]) || '';
+window.切换AI诊断标签 = function(idx) {
+  const list = 取AI诊断缓存列表();
+  const it = list[idx];
+  if (!it) return;
+  window._ai诊窗状态.activeKey = it.key;
+  window._ai诊窗状态.minimized = false;
+  渲染AI诊断悬浮窗();
+};
+
+window.移除AI诊断标签 = function(idx) {
+  const list = 取AI诊断缓存列表();
+  const removed = list[idx];
+  if (!removed) return;
+  const next = list.filter((_, i) => i !== idx);
+  写AI诊断缓存列表(next);
+  if (!next.length) {
+    window._ai诊窗状态.visible = false;
+    window._ai诊窗状态.activeKey = '';
+  } else if (window._ai诊窗状态.activeKey === removed.key) {
+    window._ai诊窗状态.activeKey = next[0].key;
+  }
+  渲染AI诊断悬浮窗();
+};
+
+window.最小化AI诊断窗 = function() {
+  window._ai诊窗状态.minimized = true;
+  渲染AI诊断悬浮窗();
+};
+
+window.展开AI诊断窗 = function() {
+  window._ai诊窗状态.visible = true;
+  window._ai诊窗状态.minimized = false;
+  渲染AI诊断悬浮窗();
+};
+
+window.关闭AI诊断窗 = function() {
+  window._ai诊窗状态.visible = false;
+  window._ai诊窗状态.minimized = false;
+  渲染AI诊断悬浮窗();
+};
+
+window.选择AI诊断窗渠道 = function(val) {
+  window._ai诊窗状态.providerId = String(val || '');
+};
+
+window.复制当前AI诊断 = async function() {
+  const cur = 取AI诊断缓存列表().find(x => x.key === window._ai诊窗状态.activeKey);
+  const txt = cur && cur.分析 ? cur.分析 : '';
   if (!txt) return;
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -4200,6 +4485,10 @@ window.复制AI诊断文本 = async function(key) {
     提示('复制失败，请手动选中复制');
   }
 };
+
+window.关闭AI诊断面板 = function() { window.关闭AI诊断窗(); };
+
+window.复制AI诊断文本 = async function() { return window.复制当前AI诊断(); };
 
 window.跳转AI接口设置 = async function() {
   安全设置页签 = 'ai';
