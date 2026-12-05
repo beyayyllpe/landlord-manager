@@ -123,6 +123,9 @@ async function 渲染() {
   await 页面渲染[当前页](容器);
   if (同页重绘 && 原滚动 > 0) window.scrollTo(0, 原滚动);
   if (容器) 容器.style.minHeight = '';
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
+    window.dispatchEvent(new Event('scroll'));
+  }
 }
 
 
@@ -193,7 +196,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof w
   };
   const 刷新顶钮 = () => {
     const b = 确保顶钮();
-    if (b) b.classList.toggle('显', (window.scrollY || document.documentElement.scrollTop || 0) > 240);
+    const y = window.scrollY || document.documentElement.scrollTop || 0;
+    const 允许显示 = (typeof 当前页 === 'undefined' || 当前页 !== '设置') && !document.querySelector('.模态遮罩');
+    if (b) b.classList.toggle('显', 允许显示 && y > 360);
     if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
   };
   window.addEventListener('scroll', 刷新顶钮, { passive: true });

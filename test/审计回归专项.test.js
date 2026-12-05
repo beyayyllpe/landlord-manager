@@ -293,7 +293,14 @@ async function main() {
           if (url === '/gemini/v1beta/models') {
             assert.strictEqual(mreq.headers['x-goog-api-key'], 'gem-secret-9999');
             mres.writeHead(200, { 'Content-Type': 'application/json' });
-            mres.end(JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] }));
+            mres.end(JSON.stringify({
+              models: [
+                { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
+                { name: 'models/gemini-3.8-flash-tts', supportedGenerationMethods: ['generateContent'] },
+                { name: 'models/gemini-3-pro-image', supportedGenerationMethods: ['generateContent'] },
+                { name: 'models/text-embedding-004', supportedGenerationMethods: ['generateContent'] },
+              ],
+            }));
             return;
           }
           if (url.includes(':generateContent')) {

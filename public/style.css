@@ -4397,11 +4397,11 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
 
 .回顶悬浮钮 {
   position: fixed;
-  right: 196px;
-  bottom: 116px;
+  right: 26px;
+  bottom: 28px;
   z-index: var(--z-sticky);
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -5477,12 +5477,21 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 }
 
 /* ============ AI 大模型接口配置、报错诊断与经营分析 ============ */
-.ai面板头 { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
-.ai面板顶操 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.ai小开关 { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); cursor: pointer; user-select: none; }
+.ai面板头 { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+.ai面板顶操 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ai小开关, .ai容灾胶囊 { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); cursor: pointer; user-select: none; position: relative; }
+.ai容灾胶囊 { height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-muted); color: var(--ink); font-weight: 500; transition: border-color .15s, background .15s; }
+.ai容灾胶囊:hover { border-color: var(--ink-3); background: var(--surface); }
+.ai小开关 input[type="checkbox"], .ai容灾胶囊 input[type="checkbox"] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+.ai拨杆轨 { position: relative; width: 34px; height: 19px; border-radius: 999px; background: color-mix(in srgb, var(--ink-3) 35%, transparent); flex-shrink: 0; transition: background .18s ease; }
+.ai拨杆轨::after { content: ''; position: absolute; left: 2px; top: 2px; width: 15px; height: 15px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,.22); transition: transform .18s ease; }
+.ai小开关 input:checked + .ai拨杆轨, .ai容灾胶囊 input:checked + .ai拨杆轨 { background: var(--accent); }
+.ai小开关 input:checked + .ai拨杆轨::after, .ai容灾胶囊 input:checked + .ai拨杆轨::after { transform: translateX(15px); }
+.ai小开关 input:focus-visible + .ai拨杆轨, .ai容灾胶囊 input:focus-visible + .ai拨杆轨 { box-shadow: var(--focus-ring); }
+
 .ai渠道列 { display: flex; flex-direction: column; gap: 10px; }
-.ai渠道卡 { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-.ai渠道卡.主用 { border-color: color-mix(in srgb, var(--ok-text) 45%, var(--border)); background: color-mix(in srgb, var(--ok-bg) 22%, var(--surface)); }
+.ai渠道卡 { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); transition: border-color .15s; }
+.ai渠道卡.主用 { border-color: color-mix(in srgb, var(--accent) 38%, var(--border)); box-shadow: inset 3px 0 0 var(--accent); }
 .ai渠道卡.停用 { opacity: 0.68; }
 .ai渠道卡左 { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 6px; }
 .ai渠道顶 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -5493,7 +5502,14 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 .ai测标.空 { background: var(--surface-muted); color: var(--ink-3); }
 .ai渠道元 { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--ink-2); }
 .ai渠道元 code { font-size: 12px; word-break: break-all; }
-.ai渠道操 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ai渠道操 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai操隔 { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+.ai轻操钮 { height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-muted); color: var(--ink); font-family: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background .15s, border-color .15s, color .15s; }
+.ai轻操钮:hover:not(:disabled) { background: var(--surface); border-color: var(--ink-3); }
+.ai轻操钮:disabled { opacity: 0.55; cursor: not-allowed; }
+.ai轻操钮.危 { color: var(--ink-2); }
+.ai轻操钮.危:hover:not(:disabled) { background: var(--danger-bg); color: var(--danger-text); border-color: color-mix(in srgb, var(--danger-text) 35%, transparent); }
+
 .ai空引导 { padding: 16px; border-radius: 10px; border: 1px dashed var(--border); background: var(--surface-muted); color: var(--ink-2); font-size: 13px; line-height: 1.7; }
 .ai编辑盒 { margin-top: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-muted); }
 .ai编辑头 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
@@ -5501,13 +5517,29 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 .ai预设条 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ai预设钮 { border: 1px solid var(--border); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
 .ai预设钮:hover { border-color: var(--ink-2); }
-.ai模型挑区 { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
-.ai模型挑头 { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.ai模型筛输 { width: 190px; padding: 4px 10px; font-size: 12.5px; }
-.ai模型胶囊群 { display: flex; flex-wrap: wrap; gap: 6px; max-height: 160px; overflow-y: auto; }
-.ai模型胶囊 { border: 1px solid var(--border); background: var(--surface-muted); color: var(--ink); border-radius: 8px; padding: 4px 9px; font-size: 12px; cursor: pointer; font-family: ui-monospace, monospace; }
-.ai模型胶囊:hover { border-color: var(--ink-2); }
-.ai模型胶囊.选中 { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+
+.ai代理态条 { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; padding: 6px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12.5px; color: var(--ink-2); }
+.ai代理态条.待清 { background: var(--warn-bg); color: var(--warn-text); border-color: color-mix(in srgb, var(--warn-text) 30%, transparent); }
+.ai代理态条 code { font-size: 12px; color: var(--ink); }
+.ai微链钮 { border: 1px solid var(--border); background: var(--surface-muted); color: var(--ink); border-radius: 6px; padding: 3px 9px; font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; }
+.ai微链钮:hover { border-color: var(--ink-3); background: var(--surface); }
+
+.ai模型挑区 { margin-top: 8px; padding: 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+.ai模型挑头 { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.ai模型挑右 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai模型全显钮 { border: 1px solid var(--border); background: var(--surface-muted); color: var(--ink-2); border-radius: 7px; padding: 4px 10px; font-size: 12px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.ai模型全显钮:hover { color: var(--ink); border-color: var(--ink-3); }
+.ai模型筛输 { width: 185px; padding: 4px 10px; font-size: 12.5px; }
+.ai模型网格 { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; max-height: 216px; overflow-y: auto; padding-right: 2px; }
+.ai模型项 { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-muted); color: var(--ink); font-size: 12px; cursor: pointer; text-align: left; font-family: ui-monospace, monospace; transition: border-color .14s, background .14s; min-width: 0; }
+.ai模型项:hover { border-color: var(--ink-3); background: var(--surface); }
+.ai模型项.选中 { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.ai模型点 { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); opacity: 0.45; flex-shrink: 0; }
+.ai模型项.选中 .ai模型点 { background: var(--accent-fg); opacity: 1; }
+.ai模型名 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai荐标 { font-style: normal; font-family: inherit; font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--ok-bg); color: var(--ok-text); flex-shrink: 0; }
+.ai模型项.选中 .ai荐标 { background: rgba(255,255,255,.22); color: var(--accent-fg); }
+
 .ai测果 { padding: 8px 12px; border-radius: 8px; font-size: 13px; line-height: 1.6; }
 .ai测果.对 { background: var(--ok-bg); color: var(--ok-text); }
 .ai测果.错 { background: var(--danger-bg); color: var(--danger-text); }

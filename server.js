@@ -5001,11 +5001,12 @@ app.post('/api/ai/test', async (req, res) => {
       timeoutMs: 35000,
       isProbe: true,
     }, 服务端口);
+    const cleanReply = String(r.text || '').replace(/^[\s:："'“”‘’`]+|[\s"'“”‘’`]+$/g, '').slice(0, 80) || '连接正常';
     if (已有) {
       已有.lastTest = { ok: true, latencyMs: r.latencyMs, time: nowStr, message: '连接正常' };
       AI客户端.写AI配置原始(数据目录, cfg);
     }
-    res.json({ ok: true, latencyMs: r.latencyMs, model: r.model, reply: r.text.slice(0, 120) });
+    res.json({ ok: true, latencyMs: r.latencyMs, model: r.model, reply: cleanReply });
   } catch (e) {
     const msg = e && e.message ? e.message : '测试失败';
     if (已有) {
