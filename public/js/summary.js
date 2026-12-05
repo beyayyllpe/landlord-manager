@@ -107,7 +107,7 @@ async function 渲染账单(容器) {
       <div class="总账单右">
         <div class="总账单右顶">
           <button type="button" class="淡操作链" onclick="汇总月份=全局.settings.当前月份;渲染()">本月</button>
-          <button type="button" class="淡操作链" onclick="打开AI数据分析('${月}')">✨ AI 分析</button>
+          <button type="button" class="淡操作链" onclick="打开AI数据分析('${月}')">✨ 智能分析</button>
           <button type="button" class="淡操作链" onclick="打开分享账单弹窗('${月}')">分享账单</button>
           <button type="button" class="黑胶囊钮" onclick="显示全部账单()">全部账单</button>
         </div>
@@ -599,9 +599,9 @@ function 渲染AI数据分析内容() {
   const 渠道选HTML = 可用.length
     ? `<select id="ai分析渠道选" class="ai渠道小选" onchange="切换AI分析渠道(this.value)">
         <option value="" ${!st.选渠道 ? 'selected' : ''}>${可用.length > 1 ? '自动（主用优先容灾）' : 转义(可用[0].name)}</option>
-        ${可用.length > 1 ? 可用.map(p => `<option value="${转义(p.id)}" ${st.选渠道 === p.id ? 'selected' : ''}>${转义(p.name)}${p.isPrimary ? ' [主用]' : ''} · ${转义(p.model)}</option>`).join('') : ''}
+        ${可用.length > 1 ? 可用.map(p => `<option value="${转义(p.id)}" ${st.选渠道 === p.id ? 'selected' : ''}>${转义(p.name)}${p.isPrimary ? ' [首选]' : ''} · ${转义(p.model)}</option>`).join('') : ''}
       </select>`
-    : `<button type="button" class="btn 次 小" onclick="关闭AI数据分析();跳转AI接口设置()">去配置 AI 接口</button>`;
+    : `<button type="button" class="btn 次 小" onclick="关闭AI数据分析();跳转AI接口设置()">前往 API 设置</button>`;
 
   const 消息HTML = st.对话.length
     ? st.对话.map((m, idx) => {
@@ -622,11 +622,11 @@ function 渲染AI数据分析内容() {
         <span style="font-size:12px;color:var(--次文字)">所有发往大模型的数据均已自动剔除租客姓名、手机号与身份证号，且 AI 仅做只读分析、不会改账。</span>
       </div>`;
 
-  wrap.innerHTML = `<div class="ai分析抽屉" role="dialog" aria-label="AI 经营数据分析">
+  wrap.innerHTML = `<div class="ai分析抽屉" role="dialog" aria-label="经营数据智能分析">
     <div class="ai分析顶">
       <div>
-        <h2 style="margin:0;font-size:17px">✨ AI 经营数据分析</h2>
-        <div style="font-size:12px;color:var(--次文字);margin-top:2px">基于脱敏账务快照、日租、支出与近 12 个月走势回答</div>
+        <h2 style="margin:0;font-size:17px">✨ 经营数据智能分析</h2>
+        <div style="font-size:12px;color:var(--次文字);margin-top:2px">基于脱敏账务快照、日租、支出与近 12 个月走势推演</div>
       </div>
       <div class="ai分析顶操">
         <input type="month" value="${转义(st.月份)}" onchange="切换AI分析月份(this.value)" style="width:136px;padding:4px 8px;font-size:12.5px">
@@ -643,7 +643,7 @@ function 渲染AI数据分析内容() {
       ${st.加载中 ? '<div class="ai聊泡 助手 加载"><span>⏳ 正在分析账务数据，请稍候…</span></div>' : ''}
     </div>
     <div class="ai分析底">
-      <textarea id="ai分析输入框" rows="2" placeholder="${可用.length ? '输入你想了解的经营数据问题（Enter 发送，Shift+Enter 换行）…' : '请先在「设置 → 安全设置 → AI 接口」中配置至少一个可用的大模型 API'}" ${st.加载中 ? 'disabled' : ''} onkeydown="处理AI分析按键(event)"></textarea>
+      <textarea id="ai分析输入框" rows="2" placeholder="${可用.length ? '输入你想了解的经营数据问题（Enter 发送，Shift+Enter 换行）…' : '请先在「设置 → 安全设置 → API 设置」中配置至少一个可用的模型端点'}" ${st.加载中 ? 'disabled' : ''} onkeydown="处理AI分析按键(event)"></textarea>
       <button type="button" class="btn" ${st.加载中 ? 'disabled' : ''} onclick="提交AI分析问题()">发送</button>
     </div>
   </div>`;
@@ -689,7 +689,7 @@ window.提交AI分析问题 = async function() {
   const 问题 = String((inp && inp.value) || '').trim();
   if (!问题) { 提示('请输入想分析的问题'); return; }
   if (!st.渠道列表 || !st.渠道列表.length) {
-    提示('请先在「设置 → 安全设置 → AI 接口」中添加并启用至少一个 API');
+    提示('请先在「设置 → 安全设置 → API 设置」中新增并启用至少一个服务节点');
     return;
   }
   const 历史对话 = st.对话.filter(m => !m.isErr).slice(-6).map(m => ({ role: m.role, content: m.content }));

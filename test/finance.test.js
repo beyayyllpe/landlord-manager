@@ -1243,6 +1243,27 @@ async function main() {
       assert.strictEqual(b405.欠款, 20);
       assert.strictEqual(b405.应付租金 + b405.押金未付 - b405.早补本金, 420, '票面剩余应付应为 420（管理费20 + 待补押金400）');
       await req('POST', '/api/bills/sent', { 房号: '908B', 月份: '2028-03' });
+      const b405Sent = (await req('GET', '/api/bills?month=2028-03&房号=908B')).json.find(x => x.房号 === '908B');
+      assert.strictEqual(b405Sent.发送快照.合同房屋押金, 850);
+      assert.strictEqual(b405Sent.发送快照.合同房卡押金, 50);
+
+      // 模拟旧版无拆解字段的发送快照：/api/bills 应自动只读补回房屋押金与房卡押金拆解
+      const dataPath405 = path.join(TMP_DIR, '数据.json');
+      const raw405 = JSON.parse(fs.readFileSync(dataPath405, 'utf8'));
+      const rec405 = raw405.bills.find(x => x.房号 === '908B' && x.月份 === '2028-03');
+      delete rec405.发送快照.合同房屋押金;
+      delete rec405.发送快照.合同房卡押金;
+      delete rec405.发送快照.已交房屋押金;
+      delete rec405.发送快照.已交房卡押金;
+      fs.writeFileSync(dataPath405, JSON.stringify(raw405, null, 2), 'utf8');
+      const nowT = new Date(Date.now() + 2000);
+      fs.utimesSync(dataPath405, nowT, nowT);
+      const b405Legacy = (await req('GET', '/api/bills?month=2028-03&房号=908B')).json.find(x => x.房号 === '908B');
+      assert.strictEqual(b405Legacy.发送快照.合同房屋押金, 850, '旧发送快照缺失字段时应只读补回房屋押金');
+      assert.strictEqual(b405Legacy.发送快照.合同房卡押金, 50, '旧发送快照缺失字段时应只读补回房卡押金');
+      assert.strictEqual(b405Legacy.发送快照.已交房屋押金, 450);
+      assert.strictEqual(b405Legacy.发送快照.已交房卡押金, 50);
+
       await req('POST', '/api/bills/carry', { 房号: '908B', 月份: '2028-03', 金额: 20 });
       const aud2 = (await req('POST', '/api/audit-month', { 月份: '2028-03' })).json;
       assert.ok(!(aud2.第一条异常 || []).some(x => x.房号 === '908B'), `908B 应通过核验第 1 条，实际异常: ${JSON.stringify(aud2.第一条异常)}`);

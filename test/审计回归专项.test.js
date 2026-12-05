@@ -403,6 +403,73 @@ async function main() {
         const after = (await req('GET', '/api/ai/providers')).json.providers;
         assert.strictEqual(after.length, 3, '完整备份导入后应还原全部 AI 接口配置');
       });
+
+      await test('AI-06: HTTP 带认证代理转发模型列表与连通测试，且接口列表中脱敏代理密码', async () => {
+        let proxyHitCount = 0;
+        const mockProxy = http.createServer((preq, pres) => {
+          const expectedAuth = 'Basic ' + Buffer.from('proxyuser:proxypass').toString('base64');
+          if (preq.headers['proxy-authorization'] !== expectedAuth) {
+            pres.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="test"' });
+            pres.end('Proxy Auth Required');
+            return;
+          }
+          proxyHitCount++;
+          const target = new URL(preq.url);
+          const fwdHeaders = { ...preq.headers };
+          delete fwdHeaders['proxy-authorization'];
+          const fReq = http.request({
+            hostname: target.hostname,
+            port: target.port,
+            path: target.pathname + target.search,
+            method: preq.method,
+            headers: fwdHeaders,
+          }, fRes => {
+            pres.writeHead(fRes.statusCode, fRes.headers);
+            fRes.pipe(pres);
+          });
+          fReq.on('error', err => {
+            pres.writeHead(502);
+            pres.end(err.message);
+          });
+          preq.pipe(fReq);
+        });
+        await new Promise(resolve => mockProxy.listen(0, '127.0.0.1', resolve));
+        const proxyPort = mockProxy.address().port;
+
+        try {
+          const addProxy = await req('POST', '/api/ai/providers', {
+            name: '经代理节点',
+            protocol: 'openai',
+            baseUrl: `${mockOrigin}/backup/v1`,
+            apiKey: 'sk-via-proxy-8888',
+            proxyUrl: `http://proxyuser:proxypass@127.0.0.1:${proxyPort}`,
+            model: 'backup-chat-1',
+          });
+          assert.strictEqual(addProxy.status, 200);
+          const rawJson = JSON.stringify(addProxy.json);
+          assert.ok(!rawJson.includes('proxypass'), '返回列表中严禁包含代理明文密码');
+          const item = addProxy.json.providers.find(x => x.name === '经代理节点');
+          assert.strictEqual(item.hasProxy, true);
+          assert.ok(item.proxyUrlMasked.includes('127.0.0.1'));
+
+          const m = await req('POST', '/api/ai/models', { id: item.id });
+          assert.strictEqual(m.status, 200);
+          assert.deepStrictEqual(m.json.models, ['backup-chat-1', 'backup-reasoner']);
+
+          const t = await req('POST', '/api/ai/test', { id: item.id });
+          assert.strictEqual(t.status, 200);
+          assert.strictEqual(t.json.ok, true);
+          assert.strictEqual(proxyHitCount, 2, '拉取模型与连通测试均应真实经过代理服务器');
+
+          const clr = await req('POST', '/api/ai/providers', {
+            id: item.id, name: '经代理节点', protocol: 'openai', baseUrl: `${mockOrigin}/backup/v1`, model: 'backup-chat-1', clearProxy: true
+          });
+          assert.strictEqual(clr.status, 200);
+          assert.strictEqual(clr.json.providers.find(x => x.id === item.id).hasProxy, false, 'clearProxy=true 应清空代理');
+        } finally {
+          await new Promise(resolve => mockProxy.close(resolve));
+        }
+      });
     } finally {
       await new Promise(resolve => mockAiServer.close(resolve));
     }

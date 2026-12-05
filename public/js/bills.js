@@ -29,6 +29,31 @@ function 预缴展示拆分(b) {
   const 预缴说明 = [预房余 > 0 ? `房租 ¥${数字(预房余)}` : '', 预管余 > 0 ? `管理费 ¥${数字(预管余)}` : ''].filter(Boolean).join(' + ');
   return { 有预缴: true, 房租显, 管理显, 预缴款, 预缴说明, 预缴总 };
 }
+function 合成展示账单(原始) {
+  if (!原始 || typeof 原始 !== 'object') return 原始;
+  const 锁定发送 = 原始.已发送 && 原始.发送快照;
+  if (!锁定发送) return 原始;
+  const b = {
+    ...原始.发送快照,
+    已发送: 原始.已发送,
+    待发送: 原始.待发送,
+    房间备注: 原始.房间备注,
+    月份: 原始.月份 || 原始.发送快照.月份,
+    房号: 原始.房号 || 原始.发送快照.房号,
+  };
+  // 兜底回填旧发送快照中缺少的房屋/房卡押金拆解字段（只读展示，不改发送快照总金额）
+  if (b.当月新租 && b.合同房屋押金 == null && b.合同房卡押金 == null && (原始.合同房屋押金 != null || 原始.合同房卡押金 != null)) {
+    const 账押 = Math.round((Math.max(0, (Number(b.新收押金) || 0) - Math.max(0, Number(b.早补押金) || 0)) + Math.max(0, Number(b.押金未付) || 0)) * 100) / 100;
+    const 合总 = Math.round(((Number(原始.合同房屋押金) || 0) + (Number(原始.合同房卡押金) || 0)) * 100) / 100;
+    if (Math.abs(账押 - 合总) < 0.01) {
+      b.合同房屋押金 = Number(原始.合同房屋押金) || 0;
+      b.合同房卡押金 = Number(原始.合同房卡押金) || 0;
+      b.已交房屋押金 = Number(原始.已交房屋押金) || 0;
+      b.已交房卡押金 = Number(原始.已交房卡押金) || 0;
+    }
+  }
+  return b;
+}
 function 取押金与已付明细(b) {
   const 早押 = Math.max(0, Number(b.早补押金) || 0);
   const 押未付 = Math.max(0, Number(b.押金未付) || 0);
@@ -40,7 +65,7 @@ function 取押金与已付明细(b) {
       ? [合房 > 0 ? `房屋押金 ¥${数字(合房)}` : '', 合卡 > 0 ? `房卡押金 ¥${数字(合卡)}` : ''].filter(Boolean).join(' + ')
       : `押金合计 ¥${数字(账单押金)}`;
     押金行 = {
-      名称: '押金明细',
+      名称: '押金',
       说明: 构成 + (押未付 > 0 ? `（未结清 ¥${数字(押未付)}）` : ''),
       说明HTML: `${转义(构成)}${押未付 > 0 ? `<span style="color:var(--红,#DC2626)">（未结清 ¥${数字(押未付)}）</span>` : ''}`,
       金额文: `¥${数字(账单押金)}`,
@@ -173,7 +198,7 @@ async function 加载租客账单列表() {
   el.innerHTML = 账单.map((原始, idx) => {
     // 已发送且定格：票面内容读发送快照（应付/结转/明细/损耗/早补定格），卡片边框色与下方状态栏读实时数据
     const 锁定发送 = 原始.已发送 && 原始.发送快照;
-    const b = 锁定发送 ? { ...原始.发送快照, 已发送: 原始.已发送, 待发送: 原始.待发送, 房间备注: 原始.房间备注, 月份: 原始.月份 || 原始.发送快照.月份, 房号: 原始.房号 || 原始.发送快照.房号 } : 原始;
+    const b = 合成展示账单(原始);
     const 未抄 = 原始.状态 === '未交' && !原始.可计算;
     const 免算 = b.当月新租 && b.本月水底 == null; // 当月新租且无本月抄表：水电免算
     const 水电可用 = !未抄 && !免算; // 有抄表读数才显示水电底度明细
@@ -203,6 +228,33 @@ async function 加载租客账单列表() {
           <span class="明细金额"><b class="钱数">${水电可用 ? '¥' + 精金额(b.电费) : '—'}</b></span>
         </div>
         ${(() => {
+          const 不可改其它 = 月份锁定(b.月份) || (b.可计算 && b.已发送);
+          if (不可改其它) {
+            return `<div class="明细行">
+              <span class="明细标签"><span class="标签名">其它</span></span>
+              <span class="明细底度">${转义((b.损耗说明 && String(b.损耗说明).trim()) ? b.损耗说明 : '—')}</span>
+              <span class="明细用量"></span>
+              <span class="明细金额"><b class="钱数">¥${数字(b.房间损耗)}</b></span>
+            </div>`;
+          }
+          return `<div class="明细行">
+            <span class="明细标签"><span class="标签名">其它</span></span>
+            <span class="明细底度"><input id="损${转义(b.房号)}说明" class="其它无框输" value="${转义(b.损耗说明||'')}" placeholder="点击添加备注说明…" onchange="改损耗说明('${转义(b.房号)}','${b.月份}',this.value,${锁定发送 ? 'true' : 'false'})"></span>
+            <span class="明细用量"></span>
+            <span class="明细金额"><input id="损${转义(b.房号)}金额" type="number" class="其它无框输 钱数" value="${b.房间损耗 || ''}" placeholder="¥0" onchange="改损耗('${转义(b.房号)}','${b.月份}',this.value,${锁定发送 ? 'true' : 'false'})"></span>
+          </div>`;
+        })()}
+        ${(() => {
+          const 预 = 预缴展示拆分(b);
+          if (!(预.预缴款 > 0)) return '';
+          return `<div class="明细行">
+            <span class="明细标签"><span class="标签名">预缴款</span></span>
+            <span class="明细底度">${转义(预.预缴说明 ? `${预.预缴说明}（预付后续月份）` : '预付后续月份')}</span>
+            <span class="明细用量"></span>
+            <span class="明细金额"><b class="钱数">¥${数字(预.预缴款)}</b></span>
+          </div>`;
+        })()}
+        ${(() => {
           const { 押金行, 已付行 } = 取押金与已付明细(b);
           let html = '';
           if (押金行) {
@@ -223,35 +275,6 @@ async function 加载租客账单列表() {
             </div>`;
           }
           return html;
-        })()}
-        ${(() => {
-          const 预 = 预缴展示拆分(b);
-          if (!(预.预缴款 > 0)) return '';
-          return `<div class="明细行">
-            <span class="明细标签"><span class="标签名">预缴款</span></span>
-            <span class="明细底度">${转义(预.预缴说明 ? `${预.预缴说明}（预付后续月份）` : '预付后续月份')}</span>
-            <span class="明细用量"></span>
-            <span class="明细金额"><b class="钱数">¥${数字(预.预缴款)}</b></span>
-          </div>`;
-        })()}
-        ${(() => {
-          const 不可改其它 = 月份锁定(b.月份) || (b.可计算 && b.已发送);
-          const 有其它 = Number(b.房间损耗) > 0 || !!(b.损耗说明 && String(b.损耗说明).trim());
-          if (不可改其它) {
-            if (!有其它) return '';
-            return `<div class="明细行">
-              <span class="明细标签"><span class="标签名">其它</span></span>
-              <span class="明细底度">${转义(b.损耗说明 || '其它费用')}</span>
-              <span class="明细用量"></span>
-              <span class="明细金额"><b class="钱数">¥${数字(b.房间损耗)}</b></span>
-            </div>`;
-          }
-          return `<div class="明细行">
-            <span class="明细标签"><span class="标签名">其它</span></span>
-            <span class="明细底度"><input id="损${转义(b.房号)}说明" class="其它无框输" value="${转义(b.损耗说明||'')}" placeholder="点击添加备注说明…" onchange="改损耗说明('${转义(b.房号)}','${b.月份}',this.value,${锁定发送 ? 'true' : 'false'})"></span>
-            <span class="明细用量"></span>
-            <span class="明细金额"><input id="损${转义(b.房号)}金额" type="number" class="其它无框输 钱数" value="${b.房间损耗 || ''}" placeholder="¥0" onchange="改损耗('${转义(b.房号)}','${b.月份}',this.value,${锁定发送 ? 'true' : 'false'})"></span>
-          </div>`;
         })()}
       </div>
 
@@ -312,8 +335,7 @@ function 画圆角矩形(ctx, x, y, w, h, r) {
 }
 
 function 生成账单图片Blob(原始) {
-  const 锁定发送 = 原始.已发送 && 原始.发送快照;
-  const b = 锁定发送 ? { ...原始.发送快照 } : 原始;
+  const b = 合成展示账单(原始);
   const 未抄 = b.状态 === '未交' && !b.可计算;
   const 免算 = b.当月新租 && b.本月水底 == null;
   const 水电可用 = !未抄 && !免算;
@@ -322,7 +344,6 @@ function 生成账单图片Blob(原始) {
   const 已追缴结转 = Math.min(结转, 补缴);
   const 结转剩余 = 结转 - 已追缴结转;
   const 应付文 = 应付文值(b);
-  const 有其它 = Number(b.房间损耗) > 0 || !!(b.损耗说明 && String(b.损耗说明).trim());
   const 明细拆 = 取押金与已付明细(b);
   const 预拆 = 预缴展示拆分(b);
   const 有预缴行 = 预拆.预缴款 > 0;
@@ -330,7 +351,7 @@ function 生成账单图片Blob(原始) {
   const W = 980;
   const padX = 32;
   const rowH = 54;
-  const 行数 = 2 + (有其它 ? 1 : 0) + (明细拆.押金行 ? 1 : 0) + (明细拆.已付行 ? 1 : 0) + (有预缴行 ? 1 : 0);
+  const 行数 = 3 + (有预缴行 ? 1 : 0) + (明细拆.押金行 ? 1 : 0) + (明细拆.已付行 ? 1 : 0);
   const headerH = 68;
   const summaryH = 64;
   const H = headerH + 行数 * rowH + 22 + summaryH + 28;
@@ -421,6 +442,27 @@ function 生成账单图片Blob(原始) {
   );
   curY += rowH;
 
+  画明细行(
+    curY,
+    '其它',
+    '',
+    String(b.损耗说明 || '').trim() || '—',
+    '',
+    `¥${数字(b.房间损耗)}`
+  );
+  curY += rowH;
+
+  if (有预缴行) {
+    画明细行(
+      curY,
+      '预缴款',
+      '',
+      预拆.预缴说明 ? `${预拆.预缴说明}（预付后续月份）` : '预付后续月份',
+      '',
+      `¥${数字(预拆.预缴款)}`
+    );
+    curY += rowH;
+  }
   if (明细拆.押金行) {
     画明细行(
       curY,
@@ -442,28 +484,6 @@ function 生成账单图片Blob(原始) {
       '',
       明细拆.已付行.金额文,
       '#2F6845'
-    );
-    curY += rowH;
-  }
-  if (有预缴行) {
-    画明细行(
-      curY,
-      '预缴款',
-      '',
-      预拆.预缴说明 ? `${预拆.预缴说明}（预付后续月份）` : '预付后续月份',
-      '',
-      `¥${数字(预拆.预缴款)}`
-    );
-    curY += rowH;
-  }
-  if (有其它) {
-    画明细行(
-      curY,
-      '其它',
-      '',
-      String(b.损耗说明 || '其它费用').trim(),
-      '',
-      `¥${数字(b.房间损耗)}`
     );
     curY += rowH;
   }
@@ -615,8 +635,7 @@ window.分享账单图片 = async function(idx, 选项 = {}) {
 window.复制租客账单 = async function(idx) {
   const 原始 = (window._当前账单列表 || [])[idx];
   if (!原始) return;
-  const 锁定发送 = 原始.已发送 && 原始.发送快照;
-  const b = 锁定发送 ? { ...原始.发送快照 } : 原始;
+  const b = 合成展示账单(原始);
   const 未抄 = b.状态 === '未交' && !b.可计算;
   const 免算 = b.当月新租 && b.本月水底 == null;
   const 水电可用 = !未抄 && !免算;
@@ -630,7 +649,7 @@ window.复制租客账单 = async function(idx) {
     水电可用 ? `水费：${b.上月水底 ?? '—'} → ${b.本月水底 ?? '—'}（用 ${精金额(b.用水量)} 方 × ${精金额(b.水费单价)} = ¥${精金额(b.水费)}）` : `水费：${免算 ? '当月新租免算' : '未抄表'}`,
     水电可用 ? `电费：${b.上月电底 ?? '—'} → ${b.本月电底 ?? '—'}（用 ${精金额(b.用电量)} 度 × ${精金额(b.电费单价)} = ¥${精金额(b.电费)}）` : `电费：${免算 ? '当月新租免算' : '未抄表'}`,
   ];
-  if (Number(b.房间损耗) || b.损耗说明) 行们.push(`其它：¥${数字(b.房间损耗)}${b.损耗说明 ? '（' + b.损耗说明 + '）' : ''}`);
+  行们.push(`其它：¥${数字(b.房间损耗)}${b.损耗说明 ? '（' + b.损耗说明 + '）' : ''}`);
   const { 押金行: 复制押金行, 已付行: 复制已付行 } = 取押金与已付明细(b);
   if (复制押金行) 行们.push(`${复制押金行.名称}：${复制押金行.金额文}（${复制押金行.说明}）`);
   if (复制已付行) 行们.push(`${复制已付行.名称}：${复制已付行.金额文}（${复制已付行.说明}）`);

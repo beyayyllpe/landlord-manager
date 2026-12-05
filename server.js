@@ -1541,6 +1541,37 @@ function 取月度账单行(data, 房, 月) {
   }
   return 生成账单(data, 房, 月);
 }
+// 纯只读补齐：为历史「已发送快照 / 月度锁定快照」补回房屋押金与房卡押金拆解展示字段（不写盘、不动财务数额）
+function 补齐快照押金展示字段(data, 快照行, 目标月) {
+  if (!快照行 || typeof 快照行 !== 'object' || 快照行.状态 === '未出租') return 快照行;
+  let 副本 = 快照行;
+  const 月 = String(副本.月份 || 目标月 || '').slice(0, 7);
+  if (副本.发送快照 && typeof 副本.发送快照 === 'object') {
+    const 补快照 = 补齐快照押金展示字段(data, 副本.发送快照, 月);
+    if (补快照 !== 副本.发送快照) 副本 = { ...副本, 发送快照: 补快照 };
+  }
+  if (!副本.当月新租 || (副本.合同房屋押金 != null || 副本.合同房卡押金 != null)) return 副本;
+  const 房号 = 副本.房号;
+  if (!房号 || !月) return 副本;
+  const 在租 = (data.rooms || []).find(r => r.房号 === 房号 && String(r.入住日 || '').slice(0, 7) === 月);
+  const 源 = 在租 || 找退房快照(data, 房号, 月);
+  if (!源) return 副本;
+  const 合房 = 舍入((Number(源.押金) || 0) + Math.max(0, Number(源.待补押金) || 0));
+  const 合卡 = 舍入((Number(源.房卡押金) || 0) + Math.max(0, Number(源.待补房卡押金) || 0));
+  const 账单押金 = 舍入(Math.max(0, (Number(副本.新收押金) || 0) - Math.max(0, Number(副本.早补押金) || 0)) + Math.max(0, Number(副本.押金未付) || 0));
+  if ((合房 <= 0 && 合卡 <= 0) || Math.abs(账单押金 - (合房 + 合卡)) >= 0.01) return 副本;
+  const 待房 = 副本.待补押金 != null ? Math.max(0, Number(副本.待补押金) || 0) : Math.max(0, Number(源.待补押金) || 0);
+  const 待卡 = 副本.待补房卡押金 != null ? Math.max(0, Number(副本.待补房卡押金) || 0) : Math.max(0, Number(源.待补房卡押金) || 0);
+  const 交房 = Math.max(0, 舍入(合房 - 待房));
+  const 交卡 = Math.max(0, 舍入(合卡 - 待卡));
+  return {
+    ...副本,
+    合同房屋押金: 合房,
+    合同房卡押金: 合卡,
+    已交房屋押金: 交房,
+    已交房卡押金: 交卡,
+  };
+}
 // 某房退房后当月应收的「新收押金」：当月入住、后来退房的房，押金+房卡押金仍属于入住那个月的已收。
 // 退房后房号不在 rooms，得从退房记录的房间快照里补回来。
 function 退房房新收押金(data, 房号, 月份) {
@@ -2798,7 +2829,7 @@ app.get('/api/bills', (req, res) => {
     }
     按房号排序(账单);
   }
-  res.json(账单);
+  res.json(账单.map(x => 补齐快照押金展示字段(data, x, x.月份 || 月份)));
 });
 app.post('/api/bills/collect', (req, res) => {
   const data = 读数据(); const { 房号, 月份, 实收, 强制, 平账, 房间损耗, 损耗说明, 收款日期, 水费单价, 电费单价, 月租覆盖, 管理费覆盖 } = req.body;
@@ -4828,6 +4859,9 @@ app.post('/api/ai/providers', (req, res) => {
     const 校验后地址 = AI客户端.校验BaseUrl(b.baseUrl, 服务端口);
     const 模型 = String(b.model || '').trim().slice(0, 160);
     const 传入Key = String(b.apiKey || '').trim();
+    const 传入代理 = String(b.proxyUrl || '').trim();
+    const 清空代理 = b.clearProxy === true;
+    const 校验后代理 = 清空代理 ? '' : (传入代理 ? AI客户端.校验ProxyUrl(传入代理, 服务端口) : '');
     const 模型列表 = Array.isArray(b.models) ? b.models.map(x => String(x || '').trim()).filter(Boolean) : null;
 
     if (id) {
@@ -4835,6 +4869,7 @@ app.post('/api/ai/providers', (req, res) => {
       if (idx < 0) return res.status(404).json({ 错误: '未找到该 AI 接口配置' });
       const 原 = cfg.providers[idx];
       const 最终Key = 传入Key || 原.apiKey;
+      const 最终代理 = 清空代理 ? '' : (传入代理 ? 校验后代理 : (原.proxyUrl || ''));
       if (!最终Key) return res.status(400).json({ 错误: '请填写 API Key' });
       if (b.isPrimary === true) cfg.providers.forEach(p => { p.isPrimary = false; });
       cfg.providers[idx] = {
@@ -4843,6 +4878,7 @@ app.post('/api/ai/providers', (req, res) => {
         protocol: 协议,
         baseUrl: 校验后地址,
         apiKey: 最终Key,
+        proxyUrl: 最终代理,
         model: 模型,
         ...(模型列表 ? { models: 模型列表 } : {}),
         enabled: b.enabled !== undefined ? Boolean(b.enabled) : 原.enabled,
@@ -4858,6 +4894,7 @@ app.post('/api/ai/providers', (req, res) => {
         protocol: 协议,
         baseUrl: 校验后地址,
         apiKey: 传入Key,
+        proxyUrl: 校验后代理,
         model: 模型,
         models: 模型列表 || (模型 ? [模型] : []),
         enabled: b.enabled !== false,
@@ -4930,7 +4967,8 @@ app.post('/api/ai/models', async (req, res) => {
     const protocol = b.protocol || (已有 && 已有.protocol) || 'openai';
     const baseUrl = String(b.baseUrl || (已有 && 已有.baseUrl) || '').trim();
     const apiKey = String(b.apiKey || (已有 && 已有.apiKey) || '').trim();
-    const r = await AI客户端.拉取模型列表({ protocol, baseUrl, apiKey }, 服务端口);
+    const proxyUrl = b.clearProxy === true ? '' : String(b.proxyUrl || (已有 && 已有.proxyUrl) || '').trim();
+    const r = await AI客户端.拉取模型列表({ protocol, baseUrl, apiKey, proxyUrl }, 服务端口);
     if (已有 && Array.isArray(r.models) && r.models.length) {
       已有.models = r.models;
       AI客户端.写AI配置原始(数据目录, cfg);
@@ -4950,6 +4988,7 @@ app.post('/api/ai/test', async (req, res) => {
     protocol: b.protocol || (已有 && 已有.protocol) || 'openai',
     baseUrl: String(b.baseUrl || (已有 && 已有.baseUrl) || '').trim(),
     apiKey: String(b.apiKey || (已有 && 已有.apiKey) || '').trim(),
+    proxyUrl: b.clearProxy === true ? '' : String(b.proxyUrl || (已有 && 已有.proxyUrl) || '').trim(),
     model: String(b.model || (已有 && 已有.model) || '').trim(),
   };
   const nowStr = `${北京日期()} ${补零(北京().getUTCHours())}:${补零(北京().getUTCMinutes())}`;
