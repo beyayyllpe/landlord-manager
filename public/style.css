@@ -4395,39 +4395,78 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
   box-shadow: var(--focus-ring);
 }
 
-.回顶悬浮钮 {
+/* 右下统一悬浮坞：回顶钮位于上方，最小化胶囊（智能诊断 / 备忘写板）在下方水平自动并排不重叠 */
+.右下悬浮坞 {
   position: fixed;
-  right: 26px;
-  bottom: 28px;
-  z-index: var(--z-sticky);
-  width: 36px;
-  height: 36px;
+  right: 20px;
+  bottom: 20px;
+  z-index: 955;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+.右下悬浮坞 > .回顶悬浮钮, .右下胶囊排 > * {
+  pointer-events: auto;
+}
+.右下胶囊排 {
+  pointer-events: none;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+.右下胶囊排:empty,
+.右下胶囊排:not(:has(> :not(.隐))) {
+  display: none;
+}
+
+@keyframes 回顶浮入 {
+  from { opacity: 0; transform: translateY(6px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.回顶悬浮钮 {
+  position: relative;
+  display: none;
+  width: 38px;
+  height: 38px;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(8px);
   color: var(--ink);
   box-shadow: var(--shadow-md);
-  display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(10px);
-  transition: opacity .2s ease, transform .2s ease, visibility .2s, background .15s, color .15s;
+  transition: background .15s, color .15s, border-color .15s, transform .18s ease;
+}
+.回顶悬浮钮 svg {
+  transition: transform .18s ease;
 }
 .回顶悬浮钮.显 {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
+  display: inline-flex;
+  animation: 回顶浮入 .18s ease-out;
+}
+body:has(.模态遮罩, .确认遮罩) .回顶悬浮钮 {
+  display: none !important;
 }
 .回顶悬浮钮:hover {
-  background: var(--ink);
-  color: var(--surface);
-  border-color: var(--ink);
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+.回顶悬浮钮:hover svg {
+  transform: translateY(-1px);
 }
 @media (max-width: 760px) {
-  .回顶悬浮钮 { right: 18px; bottom: 24px; }
+  .右下悬浮坞 { right: 14px; bottom: 16px; gap: 8px; }
+  .右下胶囊排 { gap: 8px; }
 }
 
 /* ============ 全局自定义月份/日期弹出选择器（去原生黑框、无滚动条） ============ */
@@ -5468,8 +5507,9 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 .mb-save-btn:hover { background: #332E2A; }
 .mb-resize { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 55%, rgba(28,25,23,.2) 55%, rgba(28,25,23,.2) 68%, transparent 68%, transparent 78%, rgba(28,25,23,.2) 78%); border-radius: 0 0 12px 0; }
 
-.mb-pill { position: fixed; right: 24px; bottom: 24px; z-index: 960; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.15); background: #1C1917; color: #FAF9F6; font-size: 13.5px; font-weight: 600; cursor: pointer; box-shadow: 0 12px 30px rgba(28,25,23,.28); }
-.mb-pill b { background: #D99B07; color: #FFF; padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+.mb-pill { position: relative; height: 38px; display: inline-flex; align-items: center; gap: 8px; padding: 0 15px; border-radius: 999px; border: 1px solid rgba(255,255,255,.15); background: #1C1917; color: #FAF9F6; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 10px 26px rgba(28,25,23,.26); transition: transform .15s ease; }
+.mb-pill:hover { transform: translateY(-1px); }
+.mb-pill b { background: #D99B07; color: #FFF; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; }
 @media (max-width: 720px) {
   .mb-side { position: absolute; left: 0; top: 0; bottom: 0; z-index: 10; box-shadow: 8px 0 24px rgba(0,0,0,.12); }
   .mb-workspace { grid-template-columns: 1fr; }
@@ -5602,7 +5642,7 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 .ai诊加载 { padding: 18px 8px; text-align: center; color: var(--ink-2); font-size: 13px; }
 .ai诊错框 { padding: 12px 14px; border-radius: 10px; background: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-border); font-size: 13px; line-height: 1.65; }
 
-.ai诊胶囊 { position: fixed; right: 24px; bottom: 24px; z-index: 360; display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.26); font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.ai诊胶囊 { position: relative; height: 38px; display: inline-flex; align-items: center; gap: 8px; padding: 0 15px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24); font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; transition: transform .15s ease; }
 .ai诊胶囊:hover { transform: translateY(-1px); }
 .ai诊态点 { width: 8px; height: 8px; border-radius: 50%; background: #22C55E; flex-shrink: 0; }
 .ai诊态点.忙 { background: #F59E0B; animation: aiPulse 1.2s infinite ease-in-out; }
@@ -5611,8 +5651,14 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 @media (max-width: 640px) {
   .ai诊窗 { right: 10px !important; left: 10px !important; top: auto !important; bottom: 14px !important; width: auto !important; height: 68vh !important; max-height: 76vh; }
   .ai缩柄 { display: none; }
-  .ai诊胶囊 { right: 14px; bottom: 16px; }
 }
+
+/* 安全设置：凭据合并页栈与系统全量回归测试内嵌面板 */
+.安全凭据栈 { display: flex; flex-direction: column; gap: 14px; }
+.回归页头操 { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.回归套件条 { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.回归状态条 { font-size: 12.5px; color: var(--ink-2); margin-bottom: 10px; padding: 7px 11px; border-radius: 8px; background: var(--surface-muted); border: 1px solid var(--border); }
+.回归页终端 { max-height: 460px; min-height: 220px; margin-bottom: 0; }
 
 /* 汇总页 AI 数据分析独立抽屉 */
 .ai分析遮罩 { position: fixed; inset: 0; z-index: 260; background: rgba(15, 18, 24, 0.45); display: flex; justify-content: flex-end; backdrop-filter: blur(2px); }

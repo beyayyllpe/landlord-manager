@@ -972,6 +972,99 @@ async function main() {
         const relock08 = await req('POST', '/api/settle', { 月份: '2030-08' });
         assert.strictEqual(relock08.status, 200, `relock 2030-08: ${JSON.stringify(relock08.json)}`);
       });
+
+      await test('AUDIT-SYNC-01: 换房跨月欠款结转衔接、影子审计 6/6 全通与当月换房核算联动', async () => {
+        await req('POST', '/api/houses', { 房号: '518', 房型: '月租' });
+        await req('POST', '/api/houses', { 房号: '519', 房型: '月租' });
+        await req('POST', '/api/settings', { 当前月份: '2031-04' });
+        await req('POST', '/api/rooms', {
+          房号: '518', 租客姓名: '换房结转户', 电话: '13800138518', 身份证: '44010119920101518X',
+          月租金: 1000, 管理费: 20, 押金: 1000, 房卡押金: 50,
+          水费单价: 5, 电费单价: 1.3, 入住日: '2031-03-01', 水表底度: 10, 电表底度: 100,
+        });
+        await req('POST', '/api/meters', { 房号: '518', 日期: '2031-04-25', 水表: 12, 电表: 120 });
+        await req('POST', '/api/bills/collect', { 房号: '518', 月份: '2031-04', 实收: 856, 强制: false });
+        await req('POST', '/api/bills/carry', { 房号: '518', 月份: '2031-04', 金额: 200 });
+        const st04 = await req('POST', '/api/settle', { 月份: '2031-04', 忽略未抄表: true });
+        assert.strictEqual(st04.status, 200, `settle 2031-04 失败: ${JSON.stringify(st04.json)}`);
+
+        await req('POST', '/api/settings', { 当前月份: '2031-05' });
+        const sw = await req('POST', '/api/switch', { 原房号: '518', 新房号: '519', 新水底: 50, 新电底: 500 });
+        assert.strictEqual(sw.status, 200);
+
+        const aud05 = (await req('POST', '/api/audit-month', { 月份: '2031-05' })).json;
+        assert.ok((aud05.当月换房 || []).some(c => c.原房号 === '518' && c.新房号 === '519'), '核算结果应带出当月换房记录');
+        assert.strictEqual((aud05.结转核对 && aud05.结转核对.行 || []).length, 0, `跨月换房承接欠款后结转核对不得误报: ${JSON.stringify(aud05.结转核对)}`);
+        assert.strictEqual(aud05.影子审计.ok, true, `影子审计 6 项应全通过: ${JSON.stringify(aud05.影子审计.异常)}`);
+        assert.strictEqual(aud05.影子审计.通过数, 6, '独立影子审计应包含 S1~S6 共 6 项');
+
+        await req('POST', '/api/meters', { 房号: '519', 日期: '2031-05-25', 水表: 52, 电表: 510 });
+        await req('POST', '/api/bills/arrears', { 房号: '519', 月份: '2031-05', 金额: 200 });
+        await req('POST', '/api/bills/collect', { 房号: '519', 月份: '2031-05', 实收: 1043, 强制: true });
+        const st05 = await req('POST', '/api/settle', { 月份: '2031-05', 忽略未抄表: true });
+        assert.strictEqual(st05.status, 200, `settle 2031-05 失败: ${JSON.stringify(st05.json)}`);
+        assert.strictEqual(st05.json.自检.通过, true);
+      });
+
+      await test('AUDIT-FLOW-02: 锁定月解锁改错拦截 → 原样恢复锁定（restore-lock）→ 再解锁改对并同步锁定（apply）', async () => {
+        assert.strictEqual((await req('POST', '/api/unlock', { 月份: '2031-05' })).status, 200);
+        await req('POST', '/api/bills/collect', { 房号: '519', 月份: '2031-05', 实收: 500, 强制: true });
+        const badAud = (await req('POST', '/api/audit-month', { 月份: '2031-05' })).json;
+        assert.strictEqual(badAud.第一条通过, false, '改错实收后第1条核验必须拦截');
+        assert.strictEqual((await req('POST', '/api/settle', { 月份: '2031-05' })).status, 409, '存在第1条异常时不得直接重新锁定');
+
+        const rst = await req('POST', '/api/audit-month/restore-lock', { 月份: '2031-05' });
+        assert.strictEqual(rst.status, 200);
+        const restoredBill = (await req('GET', `/api/bills?month=2031-05&${encodeURIComponent('房号')}=519`)).json.find(x => x.房号 === '519');
+        assert.strictEqual(restoredBill.实收, 1043, 'restore-lock 必须整月无损还原至解锁前金额');
+
+        assert.strictEqual((await req('POST', '/api/unlock', { 月份: '2031-05' })).status, 200);
+        const txAdd = await req('POST', '/api/transactions', { 日期: '2031-05-12', 事项: '公区灯泡维修', 金额: 88 });
+        assert.strictEqual(txAdd.status, 200);
+        const audDiff = (await req('POST', '/api/audit-month', { 月份: '2031-05' })).json;
+        assert.ok((audDiff.汇总差异 || []).some(x => x.项目 === '支出' && x.差额 === 88), '解锁后新增支出应在汇总差异准确体现');
+
+        const ap = await req('POST', '/api/audit-month/apply', { 月份: '2031-05', 同时锁定: true });
+        assert.strictEqual(ap.status, 200);
+        assert.strictEqual(ap.json.已锁定, true);
+        assert.strictEqual(ap.json.记录.支出, 88);
+
+        const afterAud = (await req('POST', '/api/audit-month', { 月份: '2031-05' })).json;
+        assert.strictEqual(afterAud.第一条通过, true);
+        assert.strictEqual(afterAud.第三条通过, true);
+        assert.strictEqual(afterAud.影子审计.ok, true);
+        assert.strictEqual(afterAud.影子审计.通过数, 6);
+      });
+
+      await test('AI-DIAG-03: 换房与历史核验诊断（单房 + 整月）端到端脱敏与换房上下文传递', async () => {
+        primaryFail = false;
+        capturedBodies.length = 0;
+
+        const dRoom = await req('POST', '/api/ai/diagnose-audit', { 月份: '2030-08', 房号: '718' });
+        assert.strictEqual(dRoom.status, 200, `718 单房诊断失败: ${JSON.stringify(dRoom.json)}`);
+        assert.strictEqual(dRoom.json.ok, true);
+        assert.ok(String(dRoom.json.分析 || '').length > 0);
+
+        const dMonth = await req('POST', '/api/ai/diagnose-audit', { 月份: '2031-05' });
+        assert.strictEqual(dMonth.status, 200, `2031-05 整月诊断失败: ${JSON.stringify(dMonth.json)}`);
+        assert.strictEqual(dMonth.json.ok, true);
+
+        const ana = await req('POST', '/api/ai/analyze-data', {
+          月份: '2031-05',
+          问题: '请核查换房结转户 13800138518 身份证 44010119920101518X 的本月收益与公区维修支出'
+        });
+        assert.strictEqual(ana.status, 200);
+        assert.strictEqual(ana.json.ok, true);
+
+        assert.strictEqual(capturedBodies.length, 3, '三次调用应全部打到 Mock 模型并留存请求体');
+        for (const item of capturedBodies) {
+          assert.ok(!item.body.includes('换房结转户'), '出站数据包必须剥离租客姓名');
+          assert.ok(!item.body.includes('13800138518'), '出站数据包必须剥离手机号');
+          assert.ok(!item.body.includes('44010119920101518X'), '出站数据包必须剥离身份证号');
+        }
+        assert.ok(capturedBodies[0].body.includes('361') && capturedBodies[0].body.includes('5207'), '718 诊断包应带上历史前任快照底度证据');
+        assert.ok(capturedBodies[1].body.includes('518') && capturedBodies[1].body.includes('519'), '2031-05 整月诊断包应包含换房关联信息');
+      });
     } finally {
       await new Promise(resolve => mockAiServer.close(resolve));
     }

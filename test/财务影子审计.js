@@ -72,7 +72,7 @@ function 运行影子审计(data) {
     }
   });
 
-  跑一项('S2. 锁定月快照水电横平与欠款公式校验', () => {
+  跑一项('S2. 锁定月快照水电横平与应付分项守恒校验', () => {
     for (const snap of (data.月度快照 || [])) {
       for (const b of (snap.账单 || [])) {
         if (b.状态 === '未出租') continue;
@@ -84,11 +84,16 @@ function 运行影子审计(data) {
           const 算电分 = Math.round((Number(b.用电量) || 0) * (Number(b.电费单价) || 0) * 100);
           assert.strictEqual(分(b.电费), 算电分, `${snap.月份} ${b.房号} 电费(${b.电费}) !== 用量×单价(${元(算电分)})`);
         }
+        if (b.状态 !== '已退房' && b.可计算 && b.应付租金 != null && !(Number(b.预缴) > 0) && !b.房租已预缴 && !b.管理费已预缴 && b.房租 != null && b.管理费 != null) {
+          const 算应付分 = 分(b.房租) + 分(b.管理费) + 分(b.水费) + 分(b.电费) + 分(b.房间损耗) + 分(b.新收押金);
+          const 记应付分 = 分(b.应付租金);
+          assert.ok(Math.abs(算应付分 - 记应付分) <= 1, `${snap.月份} ${b.房号} 应付租金(${元(记应付分)}) !== 分项合计(${元(算应付分)})`);
+        }
       }
     }
   });
 
-  跑一项('S3. 跨月纵平：最近锁定月到当前月结转链连续、水电无负用量', () => {
+  跑一项('S3. 跨月纵平：最近锁定月（含换房迁移）结转链连续、水电无负用量', () => {
     const 当前月 = (data.settings && data.settings.当前月份) || '';
     const 上月 = 当前月 ? 月份加(当前月, -1) : '';
     const 上月快照 = (data.月度快照 || []).find(s => s.月份 === 上月);
@@ -96,14 +101,27 @@ function 运行影子审计(data) {
     const 抄表表 = data.meters || [];
 
     if (上月快照) {
+      const 当月换入表 = new Map();
+      for (const c of (data.换房记录 || [])) {
+        if (c && c.新房号 && c.原房号 && String(c.日期 || '').startsWith(当前月)) {
+          当月换入表.set(c.新房号, c.原房号);
+        }
+      }
       for (const 房 of (data.rooms || [])) {
-        if (String(房.入住日 || '').startsWith(当前月)) continue;
-        const prev = (上月快照.账单 || []).find(b => b.房号 === 房.房号);
+        const 换自 = (String(房.换入日 || '').startsWith(当前月) ? 房.换自房号 : '') || 当月换入表.get(房.房号) || '';
+        const 兼容换入 = !换自 && 房.入住日 && (data.退房记录 || []).some(r =>
+          r.房号 === 房.房号 && r.房间快照 && r.房间快照.入住日 &&
+          String(r.房间快照.入住日).slice(0, 7) > String(房.入住日).slice(0, 7)
+        );
+        if (!换自 && String(房.入住日 || '').startsWith(当前月)) continue;
+        const 查前房号 = 换自 || 房.房号;
+        const prev = (上月快照.账单 || []).find(b => b.房号 === 查前房号);
         if (!prev || prev.状态 === '未出租') continue;
+        if (!换自 && 兼容换入 && prev.状态 === '已退房') continue;
         const curBill = 账单表.find(b => b.房号 === 房.房号 && b.月份 === 当前月) || {};
         const 转下 = 分(prev.转下月);
         const 结转 = 分(curBill.结转);
-        assert.strictEqual(结转, 转下, `${房.房号} ${上月}→${当前月} 结转断链：上月转下月 ${元(转下)} !== 本月结转 ${元(结转)}`);
+        assert.strictEqual(结转, 转下, `${房.房号}${换自 ? `（由 ${换自} 换入）` : ''} ${上月}→${当前月} 结转断链：上月转下月 ${元(转下)} !== 本月结转 ${元(结转)}`);
       }
     }
 
@@ -148,6 +166,28 @@ function 运行影子审计(data) {
       assert.ok(!dailyIds.has(d.id), `daily 存在重复 id: ${d.id}`);
       dailyIds.add(d.id);
       assert.ok(Number(d.金额) > 0, `daily #${d.id} 金额非正：${d.金额}`);
+    }
+  });
+
+  跑一项('S6. 换房记录、已发送快照与预缴池数据完整性校验', () => {
+    for (const c of (data.换房记录 || [])) {
+      assert.ok(c && c.原房号 && c.新房号 && c.原房号 !== c.新房号, `换房记录 #${c && c.id} 原/新房号无效`);
+      assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(String(c.日期 || '')), `换房记录 #${c && c.id} 日期格式无效: ${c && c.日期}`);
+      assert.ok(c.原房间快照 && typeof c.原房间快照 === 'object', `换房记录 #${c && c.id} 缺少原房间快照`);
+    }
+    for (const b of (data.bills || [])) {
+      if (!b.发送快照) continue;
+      assert.strictEqual(typeof b.发送快照, 'object', `${b.房号} (${b.月份}) 发送快照结构无效`);
+      for (const k of ['早补本金', '早补押金', '早补结转', '合同房屋押金', '合同房卡押金']) {
+        if (b.发送快照[k] != null) {
+          const n = Number(b.发送快照[k]);
+          assert.ok(Number.isFinite(n) && n >= 0, `${b.房号} (${b.月份}) 发送快照.${k} 非法: ${b.发送快照[k]}`);
+        }
+      }
+    }
+    for (const p of (data.预缴记录 || [])) {
+      assert.ok(p && p.房号 && /^\d{4}-\d{2}$/.test(String(p.月份 || '')), `预缴记录 #${p && p.id} 房号或月份无效`);
+      assert.ok(Number(p.金额) > 0, `预缴记录 #${p && p.id} 金额非正: ${p && p.金额}`);
     }
   });
 

@@ -1,7 +1,10 @@
 ﻿// ============ 设置（左侧目录树 + 右侧详情） ============
 let 设置节点 = '主题';   // 当前选中的目录项，本次会话内保留（刷新页面回到主题模式）
 let 高级设置页签 = '账单与月份';
-let 安全设置页签 = 读状态('安全设置页签', 'pwd');
+function 归一化安全页签(键) {
+  return (键 === 'ai' || 键 === 'test') ? 键 : 'auth';
+}
+let 安全设置页签 = 归一化安全页签(读状态('安全设置页签', 'auth'));
 let 关于页签 = 读状态('关于页签', 'backup');
 let 日志筛选 = 读状态('日志筛选', '全部');
 let 日志搜索 = 读状态('日志搜索', '');
@@ -1378,10 +1381,11 @@ function 清理TS密钥定时() {
   if (ts密钥显隐定时器) { clearTimeout(ts密钥显隐定时器); ts密钥显隐定时器 = null; }
 }
 function 切安全页签(键) {
-  安全设置页签 = 键;
-  写状态('安全设置页签', 键);
-  document.querySelectorAll('[data-安全面板]').forEach(el => { el.hidden = el.dataset.安全面板 !== 键; });
-  document.querySelectorAll('[data-安全页签]').forEach(el => el.classList.toggle('激活', el.dataset.安全页签 === 键));
+  const 目标 = 归一化安全页签(键);
+  安全设置页签 = 目标;
+  写状态('安全设置页签', 目标);
+  document.querySelectorAll('[data-安全面板]').forEach(el => { el.hidden = el.dataset.安全面板 !== 目标; });
+  document.querySelectorAll('[data-安全页签]').forEach(el => el.classList.toggle('激活', el.dataset.安全页签 === 目标));
 }
 
 function 切关于页签(键) {
@@ -1409,68 +1413,94 @@ async function 设置_安全() {
     : (密钥已配 ? '••••••••••••••••••••••••' : '0x4AAAAAAA...');
   const ai列表 = Array.isArray(window._ai设置缓存.providers) ? window._ai设置缓存.providers : [];
   const ai可用数 = ai列表.filter(p => p.enabled && p.hasKey && p.model).length;
+  const 当前页签 = 归一化安全页签(安全设置页签);
+  安全设置页签 = 当前页签;
   return `
     <div class="高设页头">
       <div class="高设面包屑">设置 / 安全设置</div>
       <h1>安全设置</h1>
-      <p>管理登录凭据、数据加密密钥、人机验证及模型 API 网关服务。</p>
+      <p>统一管理登录密码、备份加密密钥、人机验证、模型 API 网关及系统全量回归测试。</p>
     </div>
     <div class="高设页签栏">
-      <button type="button" class="高设页签${安全设置页签 === 'pwd' ? ' 激活' : ''}" data-安全页签="pwd" onclick="切安全页签('pwd')">登录密码</button>
-      <button type="button" class="高设页签${安全设置页签 === 'key' ? ' 激活' : ''}" data-安全页签="key" onclick="切安全页签('key')">备份密钥${备份已解锁 ? '' : ' · 未解锁'}</button>
-      <button type="button" class="高设页签${安全设置页签 === 'ts' ? ' 激活' : ''}" data-安全页签="ts" onclick="切安全页签('ts')">人机验证</button>
-      <button type="button" class="高设页签${安全设置页签 === 'ai' ? ' 激活' : ''}" data-安全页签="ai" onclick="切安全页签('ai')">API 设置${ai可用数 ? ' · ' + ai可用数 : ''}</button>
+      <button type="button" class="高设页签${当前页签 === 'auth' ? ' 激活' : ''}" data-安全页签="auth" onclick="切安全页签('auth')">凭据与验证${备份已解锁 ? '' : ' · 密钥未解锁'}</button>
+      <button type="button" class="高设页签${当前页签 === 'ai' ? ' 激活' : ''}" data-安全页签="ai" onclick="切安全页签('ai')">API 设置${ai可用数 ? ' · ' + ai可用数 : ''}</button>
+      <button type="button" class="高设页签${当前页签 === 'test' ? ' 激活' : ''}" data-安全页签="test" onclick="切安全页签('test')">系统回归测试</button>
     </div>
-    <div class="卡片" data-安全面板="pwd" ${安全设置页签 === 'pwd' ? '' : 'hidden'}>
-      <h2>登录密码</h2>
-      <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">当前登录用户名：<b style="color:var(--文字)">${转义(账号.用户名 || '—')}</b>。改密后需重新登录（浏览器会重新弹出登录框）。</p>
-      <div class="表单">
-        <div class="字段"><label>当前密码</label>${密码框HTML('密当前', 'current-password')}</div>
-        <div class="字段"><label>新用户名（留空则不变）</label><input id="密用户" autocomplete="username"></div>
-        <div class="字段"><label>新密码（至少 6 位）</label>${密码框HTML('密新', 'new-password')}</div>
-        <div class="字段"><label>确认新密码（再输一次）</label>${密码框HTML('密新2', 'new-password')}</div>
-      </div>
-      <div style="margin-top:12px"><button class="btn" onclick="修改密码()">修改登录密码</button></div>
-    </div>
-    <div class="卡片" data-安全面板="key" ${安全设置页签 === 'key' ? '' : 'hidden'}>
-      <h2>备份与附件加密密钥${备份已解锁 ? ' <span class="徽章 已核收">已解锁</span>' : ' <span class="徽章">未解锁</span>'}</h2>
-      <p style="color:var(--次文字);font-size:13px;line-height:1.7;margin-bottom:14px">
-        ${备份已解锁
-          ? '备份密钥已加载到内存，每日自动备份、合同附件加密上传/预览/下载及退房归档均已正常工作。密钥仅存内存、不写磁盘，重启服务后需重新输入（或通过环境变量 <code>BACKUP_KEY</code> 自动注入）。'
-          : '当前尚未解锁备份密钥。未解锁不影响日常收租、抄表、退房等核心业务，但会暂停每日自动备份、附件上传/查看与退房归档（退房记录会暂存待归档，解锁后自动补齐）。'}
-      </p>
-      <div>
-        <button type="button" class="btn" onclick="弹出备份密钥解锁(true)">${备份已解锁 ? '重新校验 / 更换密钥' : '输入密钥解锁'}</button>
-      </div>
-    </div>
-    <div class="卡片" data-安全面板="ts" ${安全设置页签 === 'ts' ? '' : 'hidden'}>
-      <h2>人机验证（Cloudflare Turnstile）${已开 ? ' <span class="徽章 已核收">已开启</span>' : ''}${密钥由环境 ? ' <span class="徽章">环境变量</span>' : ''}</h2>
-      <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">在 Cloudflare 后台申请 Turnstile 小组件（推荐选「不可见」模式，静默防爆破且不遮挡壁纸）。推荐通过服务端环境变量 <code>TURNSTILE_SITE_KEY</code> / <code>TURNSTILE_SECRET_KEY</code> 注入，其次存本地数据文件。</p>
-      <div class="表单">
-        <div class="字段">
-          <label>Site Key（站点密钥）${站点由环境 ? ' · 已由环境变量注入' : ''}</label>
-          <div style="position:relative;display:flex;align-items:center">
-            <input id="设TS站点" type="password" placeholder="0x4AAAAAAA..." value="${转义(s.TurnstileSiteKey || '')}" autocomplete="new-password" data-lpignore="true" ${站点由环境 ? 'disabled' : ''} style="width:100%;padding-right:38px">
-            <button type="button" onclick="切换密码框显隐('设TS站点', this)" aria-label="显示或隐藏 Site Key" title="显示或隐藏 Site Key" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;padding:4px;cursor:pointer;color:var(--次文字);display:flex;align-items:center;justify-content:center">${TS眼睛图标.闭}</button>
-          </div>
+    <div class="安全凭据栈" data-安全面板="auth" ${当前页签 === 'auth' ? '' : 'hidden'}>
+      <div class="卡片">
+        <h2>登录密码</h2>
+        <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">当前登录用户名：<b style="color:var(--文字)">${转义(账号.用户名 || '—')}</b>。改密后需重新登录（浏览器会重新弹出登录框）。</p>
+        <div class="表单">
+          <div class="字段"><label>当前密码</label>${密码框HTML('密当前', 'current-password')}</div>
+          <div class="字段"><label>新用户名（留空则不变）</label><input id="密用户" autocomplete="username"></div>
+          <div class="字段"><label>新密码（至少 6 位）</label>${密码框HTML('密新', 'new-password')}</div>
+          <div class="字段"><label>确认新密码（再输一次）</label>${密码框HTML('密新2', 'new-password')}</div>
         </div>
-        <div class="字段">
-          <label>Secret Key（密钥）${密钥已配 && !密钥由环境 ? ' · 已配置' : ''}${密钥由环境 ? ' · 已由环境变量注入' : ''}</label>
-          <div style="position:relative;display:flex;align-items:center">
-            <input id="设TS密钥" type="password" placeholder="${密钥占位}" value="" autocomplete="new-password" data-lpignore="true" ${密钥由环境 ? 'disabled' : ''} style="width:100%;padding-right:38px">
-            ${(!密钥由环境 && 密钥已配) ? `<button type="button" id="显TS密钥钮" onclick="切换显示TS密钥()" title="点击查看 Secret Key（30秒后自动隐藏）" aria-label="显示或隐藏密钥" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;padding:4px;cursor:pointer;color:var(--次文字);display:flex;align-items:center;justify-content:center">${TS眼睛图标.闭}</button>` : ''}
-          </div>
-          <div id="设TS密钥提示" style="font-size:12px;color:var(--次文字);margin-top:4px;min-height:16px"></div>
+        <div style="margin-top:12px"><button class="btn" onclick="修改密码()">修改登录密码</button></div>
+      </div>
+      <div class="卡片">
+        <h2>备份与附件加密密钥${备份已解锁 ? ' <span class="徽章 已核收">已解锁</span>' : ' <span class="徽章">未解锁</span>'}</h2>
+        <p style="color:var(--次文字);font-size:13px;line-height:1.7;margin-bottom:14px">
+          ${备份已解锁
+            ? '备份密钥已加载到内存，每日自动备份、合同附件加密上传/预览/下载及退房归档均已正常工作。密钥仅存内存、不写磁盘，重启服务后需重新输入（或通过环境变量 <code>BACKUP_KEY</code> 自动注入）。'
+            : '当前尚未解锁备份密钥。未解锁不影响日常收租、抄表、退房等核心业务，但会暂停每日自动备份、附件上传/查看与退房归档（退房记录会暂存待归档，解锁后自动补齐）。'}
+        </p>
+        <div>
+          <button type="button" class="btn" onclick="弹出备份密钥解锁(true)">${备份已解锁 ? '重新校验 / 更换密钥' : '输入密钥解锁'}</button>
         </div>
       </div>
-      <div class="工具栏" style="margin:12px 0 0">
-        ${!(站点由环境 && 密钥由环境) ? `<button class="btn" onclick="保存Turnstile()">保存人机验证</button>` : ''}
-        <button class="btn 次" id="测TS连接钮" onclick="测试Turnstile()">测试连接</button>
-        ${(已开 && !(站点由环境 && 密钥由环境)) ? `<button class="btn 次" onclick="关闭Turnstile()">清空并关闭</button>` : ''}
+      <div class="卡片">
+        <h2>人机验证（Cloudflare Turnstile）${已开 ? ' <span class="徽章 已核收">已开启</span>' : ''}${密钥由环境 ? ' <span class="徽章">环境变量</span>' : ''}</h2>
+        <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">在 Cloudflare 后台申请 Turnstile 小组件（推荐选「不可见」模式，静默防爆破且不遮挡壁纸）。推荐通过服务端环境变量 <code>TURNSTILE_SITE_KEY</code> / <code>TURNSTILE_SECRET_KEY</code> 注入，其次存本地数据文件。</p>
+        <div class="表单">
+          <div class="字段">
+            <label>Site Key（站点密钥）${站点由环境 ? ' · 已由环境变量注入' : ''}</label>
+            <div style="position:relative;display:flex;align-items:center">
+              <input id="设TS站点" type="password" placeholder="0x4AAAAAAA..." value="${转义(s.TurnstileSiteKey || '')}" autocomplete="new-password" data-lpignore="true" ${站点由环境 ? 'disabled' : ''} style="width:100%;padding-right:38px">
+              <button type="button" onclick="切换密码框显隐('设TS站点', this)" aria-label="显示或隐藏 Site Key" title="显示或隐藏 Site Key" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;padding:4px;cursor:pointer;color:var(--次文字);display:flex;align-items:center;justify-content:center">${TS眼睛图标.闭}</button>
+            </div>
+          </div>
+          <div class="字段">
+            <label>Secret Key（密钥）${密钥已配 && !密钥由环境 ? ' · 已配置' : ''}${密钥由环境 ? ' · 已由环境变量注入' : ''}</label>
+            <div style="position:relative;display:flex;align-items:center">
+              <input id="设TS密钥" type="password" placeholder="${密钥占位}" value="" autocomplete="new-password" data-lpignore="true" ${密钥由环境 ? 'disabled' : ''} style="width:100%;padding-right:38px">
+              ${(!密钥由环境 && 密钥已配) ? `<button type="button" id="显TS密钥钮" onclick="切换显示TS密钥()" title="点击查看 Secret Key（30秒后自动隐藏）" aria-label="显示或隐藏密钥" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;padding:4px;cursor:pointer;color:var(--次文字);display:flex;align-items:center;justify-content:center">${TS眼睛图标.闭}</button>` : ''}
+            </div>
+            <div id="设TS密钥提示" style="font-size:12px;color:var(--次文字);margin-top:4px;min-height:16px"></div>
+          </div>
+        </div>
+        <div class="工具栏" style="margin:12px 0 0">
+          ${!(站点由环境 && 密钥由环境) ? `<button class="btn" onclick="保存Turnstile()">保存人机验证</button>` : ''}
+          <button class="btn 次" id="测TS连接钮" onclick="测试Turnstile()">测试连接</button>
+          ${(已开 && !(站点由环境 && 密钥由环境)) ? `<button class="btn 次" onclick="关闭Turnstile()">清空并关闭</button>` : ''}
+        </div>
       </div>
     </div>
-    <div class="卡片" data-安全面板="ai" ${安全设置页签 === 'ai' ? '' : 'hidden'}>
+    <div class="卡片" data-安全面板="ai" ${当前页签 === 'ai' ? '' : 'hidden'}>
       ${渲染AI设置面板HTML()}
+    </div>
+    <div class="卡片" data-安全面板="test" ${当前页签 === 'test' ? '' : 'hidden'}>
+      <div class="高设卡头" style="margin-bottom:12px">
+        <div>
+          <h2>系统全量回归测试</h2>
+          <p>在独立临时沙箱目录中端到端执行全部财务口径、换房隔离、日租预订、附件加密归档、AI 脱敏代理及真实账本只读影子审计（零触碰线上数据、不落盘测试日志）。</p>
+        </div>
+        <div class="回归页头操">
+          <button type="button" class="btn" id="安全回归运行钮" onclick="运行安全页回归测试()">开始全量回归测试</button>
+          <button type="button" class="btn 次" id="安全回归停止钮" onclick="停止安全页回归测试()" hidden>停止测试</button>
+        </div>
+      </div>
+      <div class="回归套件条">
+        <span class="徽章">核心财务与日租预订</span>
+        <span class="徽章">附件加密与退房归档</span>
+        <span class="徽章">快照与纯函数单测</span>
+        <span class="徽章">真账整数分影子审计</span>
+        <span class="徽章">安全加固 · 换房 · AI 代理</span>
+      </div>
+      <div id="安全回归状态" class="回归状态条">就绪 · 点击右上「开始全量回归测试」实时查看各检查项通过情况。</div>
+      <div id="安全回归终端" class="核验终端 回归页终端">
+        <div class="行"><span class="时">[就绪]</span><span class="info">等待启动隔离测试进程（约需 20–30 秒完成全部端到端校验）…</span></div>
+      </div>
     </div>`;
 }
 window.切换显示TS密钥 = async function() {
@@ -1922,17 +1952,7 @@ async function 设置_参数() {
           <span class="锁月计数"><b>${快照Map.size}</b> 已锁${未锁数 > 0 ? ` · ${未锁数} 待锁` : ''}</span>
         </div>`, `
         <div class="锁月列表">${锁定列表.map(锁月卡HTML).join('')}</div>
-        <p class="锁月脚注">2026-08 之前的历史汇总永久锁定，不在此列。</p>`) : ''}
-
-      <div class="高设卡">
-        <div class="高设卡头">
-          <div><h2>系统全量回归测试</h2><p>在独立临时目录中运行全部财务口径、核心业务、附件与归档端到端校验（不碰真实数据、不保存日志文件）</p></div>
-        </div>
-        <div class="高设卡底">
-          <span class="注">实时打印详细版终端日志，与命令行加 true 参数一致</span>
-          <button type="button" class="btn" onclick="打开回归测试终端()">运行全量回归测试</button>
-        </div>
-      </div>`;
+        <p class="锁月脚注">2026-08 之前的历史汇总永久锁定，不在此列。</p>`) : ''}`;
   } else if (高级设置页签 === '变量设置') {
     主体 = `
       <div class="高设卡">
@@ -2401,6 +2421,9 @@ window.切下月 = async function(选项 = {}) {
   for (const c of ((核.结转核对 && 核.结转核对.行) || [])) 风控项.push(`结转核对：${转义(c.房号)} 上月转下月 ¥${c.上月转下月} vs 本月结转 ¥${c.本月结转}`);
   for (const s of (核.退房结算差异 || [])) 风控项.push(`退房结算差异：${转义(s.房号)} 旧 ¥${s.旧} → 新 ¥${s.新}`);
   for (const r of (核.交租日异常 || [])) 风控项.push(`交租日串号：${转义(r.房号)} ${转义(r.说明)}`);
+  if (核.当月换房 && 核.当月换房.length) {
+    打行('info', `  · 检测到本月换房 ${核.当月换房.length} 笔（${核.当月换房.map(x => `${转义(x.原房号)}→${转义(x.新房号)}`).join('、')}），已关联新旧房历史边界与结转衔接`);
+  }
   if (风控项.length && !选项.忽略风控) {
     打行('warn', `⚠ 发现 ${风控项.length} 项待确认风险：`);
     for (const w of 风控项) 打行('warn', `  · ${w}`);
@@ -2411,8 +2434,8 @@ window.切下月 = async function(选项 = {}) {
   }
   打行('ok', `✓ [4/6] 综合风控与总账单核对通过（月租 ¥${核.新汇总.月租} / 日租 ¥${核.新汇总.日租} / 支出 ¥${核.新汇总.支出}）`);
 
-  // [5/6] 独立整数分影子审计（S1~S5）
-  打行('info', `[5/6] 独立整数分影子审计（历史总分平 / 快照横平 / 跨月纵平 / 退房流水 / 押金房态）...`);
+  // [5/6] 独立整数分影子审计（S1~S6）
+  打行('info', `[5/6] 独立整数分影子审计（历史总分平 / 快照横平 / 跨月纵平 / 退房流水 / 押金房态 / 换房快照）...`);
   await 停顿(120);
   const 影 = 核.影子审计 || { ok: true, 通过数: 0, 检查明细: [], 异常: [] };
   for (const item of (影.检查明细 || [])) {
@@ -2423,7 +2446,7 @@ window.切下月 = async function(选项 = {}) {
     底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" data-ai诊键="${转义(构造AI诊断Key(当前月, ''))}" onclick="触发AI核算诊断('${转义(当前月)}','')">${有AI诊断缓存(当前月, '') ? '✨ 查看诊断' : '✨ 智能归因'}</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
     return;
   }
-  打行('ok', `✓ [5/6] 独立影子审计 ${影.通过数 || 5} 项全部通过`);
+  打行('ok', `✓ [5/6] 独立影子审计 ${影.通过数 || 6} 项全部通过`);
 
   // [6/6] 执行固化与自检，确认自检 100% 一致后再切到下月
   打行('info', `[6/6] 正在固化 ${转义(当前月)} 至历史总账单与月度快照并执行自检...`);
@@ -2565,7 +2588,7 @@ function 核算月租区(月份, 逐房行, 差异map, 第一条异常Map, 只�
     const 已发 = b.已发送 ? 'true' : 'false';
     const 房号 = 转义(b.房号);
     const 房 = 房间表.get(b.房号);
-    const 可改押金 = !!(房 && (房.租客姓名 || (房.月租金 !== '' && 房.月租金 != null)) && String(房.入住日 || '').slice(0, 7) === 月份);
+    const 可改押金 = !!(房 && (房.租客姓名 || (房.月租金 !== '' && 房.月租金 != null)) && String(房.入住日 || '').slice(0, 7) === 月份 && (!房.换入日 || String(房.换入日).slice(0, 7) <= 月份));
     const 押金 = 可改押金
       ? 核算输(房.押金, `核算改押金('${房号}','${月}','押金',this.value,${已发})`)
       : '';
@@ -2622,7 +2645,7 @@ window.核算房详情 = async function(房号, 月份) {
 
   const 月 = 转义(月份), 房 = 转义(房号);
   const 已发 = b.已发送 ? 'true' : 'false';
-  const 可改押金 = !!(房间 && (房间.租客姓名 || (房间.月租金 !== '' && 房间.月租金 != null)) && String(房间.入住日 || '').slice(0, 7) === 月份);
+  const 可改押金 = !!(房间 && (房间.租客姓名 || (房间.月租金 !== '' && 房间.月租金 != null)) && String(房间.入住日 || '').slice(0, 7) === 月份 && (!房间.换入日 || String(房间.换入日).slice(0, 7) <= 月份));
   const 水上 = b.上月水底 ?? (表 ? 表.上月水表 : '—');
   const 电上 = b.上月电底 ?? (表 ? 表.上月电表 : '—');
 
@@ -2982,26 +3005,18 @@ window.核算详改交租日 = async function(房号, 月份, 值) {
   全局 = await api('/api/all');
   return 核算房详情(房号, 月份);
 };
-// 高级设置：前端实时运行全量回归测试终端（SSE 流式打印详细日志，不保存日志文件）
-window.打开回归测试终端 = function() {
+// 安全设置 / 模态：实时运行全量回归测试 SSE 流（不写盘日志文件）
+function 启动回归测试流({ 终端, 状态, 结束回调 }) {
   if (window._回归测试SSE) { try { window._回归测试SSE.close(); } catch {} window._回归测试SSE = null; }
-  打开模态(`
-    <h2>系统全量回归测试（实时详细日志）</h2>
-    <div id="回归终端" class="核验终端" style="max-height:58vh"></div>
-    <div id="回归终端底栏" class="核算底栏">
-      <span id="回归终端状态" style="font-size:12.5px;color:var(--ink-3);margin-right:auto">正在启动隔离测试环境…</span>
-      <button type="button" class="btn 次" onclick="关闭回归测试终端()">停止并关闭</button>
-    </div>`);
-  const 终端 = document.getElementById('回归终端');
-  const 状态 = document.getElementById('回归终端状态');
-  const 底栏 = document.getElementById('回归终端底栏');
   const 打行 = (级别, 文) => {
     if (!终端) return;
     const t = new Date().toTimeString().slice(0, 8);
     终端.insertAdjacentHTML('beforeend', `<div class="行"><span class="时">[${t}]</span><span class="${级别}">${转义(文)}</span></div>`);
     终端.scrollTop = 终端.scrollHeight;
   };
-  打行('info', '> 正在拉起全量回归测试（详细模式，不写磁盘日志）...');
+  if (终端) 终端.innerHTML = '';
+  打行('info', '> 正在拉起全量回归测试（独立隔离沙箱，不写磁盘日志）...');
+  if (状态) 状态.textContent = '正在执行全量回归测试…';
   const ac = new AbortController();
   window._回归测试SSE = { close: () => ac.abort() };
   const 处理SSE事件 = (ev, dataStr) => {
@@ -3021,10 +3036,8 @@ window.打开回归测试终端 = function() {
       try { info = JSON.parse(dataStr); } catch {}
       const 成功 = info.code === 0;
       打行(成功 ? 'ok' : 'err', 成功 ? `★ 全部回归测试通过！总耗时 ${info.elapsedSec}s` : `✕ 回归测试未通过（exit=${info.code}，耗时 ${info.elapsedSec}s）`);
-      if (状态) 状态.textContent = 成功 ? `全部通过 · ${info.elapsedSec}s` : `发现异常 · ${info.elapsedSec}s`;
-      if (底栏) 底栏.innerHTML = `<span style="font-size:12.5px;color:${成功 ? 'var(--绿)' : 'var(--红)'};font-weight:600;margin-right:auto">${成功 ? `✓ 全部通过（${info.elapsedSec}s）` : `✕ 测试失败（exit=${info.code}）`}</span>
-        <button type="button" class="btn 次" onclick="打开回归测试终端()">重新测试</button>
-        <button type="button" class="btn" onclick="关闭回归测试终端()">关闭</button>`;
+      if (状态) 状态.textContent = 成功 ? `全部通过 · 耗时 ${info.elapsedSec}s` : `发现异常（exit=${info.code}）· ${info.elapsedSec}s`;
+      if (typeof 结束回调 === 'function') 结束回调(成功, info);
     }
   };
   fetch('/api/system/regression-test', { method: 'POST', signal: ac.signal }).then(async resp => {
@@ -3047,11 +3060,72 @@ window.打开回归测试终端 = function() {
         if (data) 处理SSE事件(ev, data);
       }
     }
-  }).catch(() => {
+  }).catch(err => {
     if (!window._回归测试SSE) return;
     window._回归测试SSE = null;
+    if (err && err.name === 'AbortError') return;
     打行('err', '✕ 连接中断或测试服务不可用（请确认登录状态或稍后重试）');
     if (状态) 状态.textContent = '连接已中断';
+    if (typeof 结束回调 === 'function') 结束回调(false, { code: 1, elapsedSec: 0 });
+  });
+}
+
+window.运行安全页回归测试 = function() {
+  const 终端 = document.getElementById('安全回归终端');
+  const 状态 = document.getElementById('安全回归状态');
+  const 跑钮 = document.getElementById('安全回归运行钮');
+  const 停钮 = document.getElementById('安全回归停止钮');
+  if (!终端) return;
+  if (跑钮) { 跑钮.disabled = true; 跑钮.textContent = '测试运行中…'; }
+  if (停钮) 停钮.hidden = false;
+  启动回归测试流({
+    终端,
+    状态,
+    结束回调: (成功) => {
+      const 跑 = document.getElementById('安全回归运行钮');
+      const 停 = document.getElementById('安全回归停止钮');
+      if (跑) { 跑.disabled = false; 跑.textContent = 成功 ? '再次全量测试' : '重新运行测试'; }
+      if (停) 停.hidden = true;
+    },
+  });
+};
+
+window.停止安全页回归测试 = function() {
+  if (window._回归测试SSE) {
+    try { window._回归测试SSE.close(); } catch {}
+    window._回归测试SSE = null;
+  }
+  const 终端 = document.getElementById('安全回归终端');
+  const 状态 = document.getElementById('安全回归状态');
+  const 跑钮 = document.getElementById('安全回归运行钮');
+  const 停钮 = document.getElementById('安全回归停止钮');
+  if (终端) {
+    const t = new Date().toTimeString().slice(0, 8);
+    终端.insertAdjacentHTML('beforeend', `<div class="行"><span class="时">[${t}]</span><span class="warn">⚠ 已手动中止回归测试</span></div>`);
+    终端.scrollTop = 终端.scrollHeight;
+  }
+  if (状态) 状态.textContent = '已手动停止';
+  if (跑钮) { 跑钮.disabled = false; 跑钮.textContent = '开始全量回归测试'; }
+  if (停钮) 停钮.hidden = true;
+};
+
+window.打开回归测试终端 = function() {
+  打开模态(`
+    <h2>系统全量回归测试（实时详细日志）</h2>
+    <div id="回归终端" class="核验终端" style="max-height:58vh"></div>
+    <div id="回归终端底栏" class="核算底栏">
+      <span id="回归终端状态" style="font-size:12.5px;color:var(--ink-3);margin-right:auto">正在启动隔离测试环境…</span>
+      <button type="button" class="btn 次" onclick="关闭回归测试终端()">停止并关闭</button>
+    </div>`);
+  启动回归测试流({
+    终端: document.getElementById('回归终端'),
+    状态: document.getElementById('回归终端状态'),
+    结束回调: (成功, info) => {
+      const 底栏 = document.getElementById('回归终端底栏');
+      if (底栏) 底栏.innerHTML = `<span style="font-size:12.5px;color:${成功 ? 'var(--绿)' : 'var(--红)'};font-weight:600;margin-right:auto">${成功 ? `✓ 全部通过（${info.elapsedSec}s）` : `✕ 测试失败（exit=${info.code}）`}</span>
+        <button type="button" class="btn 次" onclick="打开回归测试终端()">重新测试</button>
+        <button type="button" class="btn" onclick="关闭回归测试终端()">关闭</button>`;
+    },
   });
 };
 window.关闭回归测试终端 = function() {
@@ -3100,6 +3174,23 @@ window.核算终端核验 = async function(月份) {
   打行(核.汇总差异 && 核.汇总差异.length ? 'warn' : 'ok',
     `${核.汇总差异 && 核.汇总差异.length ? '!' : '✓'} 月租 ¥${核.新汇总.月租}（历史 ¥${核.旧汇总.月租}） / 日租 ¥${核.新汇总.日租}（历史 ¥${核.旧汇总.日租}） / 支出 ¥${核.新汇总.支出}（历史 ¥${核.旧汇总.支出}）`);
 
+  打行('info', `[6] 独立整数分影子审计（S1~S6）`);
+  const 影 = 核.影子审计 || { ok: true, 通过数: 0, 检查明细: [], 异常: [] };
+  for (const item of (影.检查明细 || [])) {
+    打行(item.ok ? 'ok' : 'err', item.ok ? `  ✓ ${转义(item.名称)}` : `  ✕ ${转义(item.名称)}：${转义(item.错误 || '')}`);
+  }
+  if (影.ok) 打行('ok', `✓ 影子审计 ${影.通过数 || 6} 项全部通过`);
+
+  if (核.当月换房 && 核.当月换房.length) {
+    打行('info', `[提示] 本月换房联动记录：${核.当月换房.map(x => `${转义(x.原房号)}→${转义(x.新房号)}（${转义(x.日期)}）`).join('、')}`);
+  }
+  if ((核.未抄表房 || []).length) {
+    打行('warn', `[提示] 本月仍有 ${核.未抄表房.length} 间在租房未抄表：${核.未抄表房.map(x => 转义(x.房号)).join('、')}`);
+  }
+  if ((核.待划押金房 || []).length) {
+    打行('info', `[提示] 待划转押金提醒（${核.待划押金房.length} 户可划额度充足）`);
+    for (const d of 核.待划押金房) 打行('warn', `· ${跳(d.房号, '房 ' + 转义(d.房号))}：待补押金 ¥${核算数((Number(d.待补押金) || 0) + (Number(d.待补房卡押金) || 0))}，本月可划 ¥${d.可划}`);
+  }
   if ((核.平账明细 || []).length) {
     打行('info', `[提示] 平账抹平明细（不阻断，供财务复核）`);
     for (const p of 核.平账明细) 打行('warn', `· ${跳(p.房号, '房 ' + 转义(p.房号))}：应付 ¥${p.应付} / 已收 ¥${p.已收}（${转义(p.说明)}）`);
@@ -3109,8 +3200,8 @@ window.核算终端核验 = async function(月份) {
     for (const t of 核.退房倒补) 打行('warn', `· 房 ${转义(t.房号)}（${转义(t.日期)}）：租客应补 ¥${t.应补}`);
   }
 
-  const 全部通过 = 核.第一条通过 && 核.第二条通过;
-  打行(全部通过 ? 'ok' : 'err', 全部通过 ? `★ 核验全部通过，可点击「关闭」或继续锁定该月。` : `✕ 存在未通过项，请返回修改后重新核验。`);
+  const 全部通过 = 核.第一条通过 && 核.第二条通过 && (!核.影子审计 || 核.影子审计.ok);
+  打行(全部通过 ? 'ok' : 'err', 全部通过 ? `★ 核验与影子审计全部通过，可点击「关闭」或同步并锁定该月。` : `✕ 存在未通过项，请返回修改后重新核验。`);
 
   const 可同步 = (结转.行 || []).filter(r => r.应为 !== null && r.差异 !== null).length;
   底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button>
@@ -3262,6 +3353,12 @@ window.核算月 = async function(月份, 预设结果) {
   const 倒补列表 = 核.退房倒补 || [];
   const 倒补段 = 倒补列表.length ? `<div class="核算段"><div class="核算段题">本月退房需租客倒补（${倒补列表.length} 户，供核对是否已追回）</div>${倒补列表.map(t => `<div class="核算差项"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>${转义(t.房号)}</b> 退房日 ${转义(t.日期)}，押金不足抵扣，租客应补 <b>${核算元(t.应补)}</b></span><button type="button" class="btn 次 小" onclick="核算标记倒补已结清(${Number(t.id)},'${月}')">已结清（不再提示）</button></div></div>`).join('')}</div>` : '';
 
+  const 状态差 = (核.房间差异 || []).filter(f => Math.abs(Number(f.差额) || 0) <= 0.005 && f.旧状态 !== f.新状态);
+  const 状态段 = 状态差.length ? `<div class="核算段"><div class="核算段题">解锁后状态变动房间（${状态差.length} 间 · 金额未变化）</div>${状态差.map(f => `<div class="核算差简"><b>${转义(f.房号)}</b><span>${转义(f.旧状态)} → ${转义(f.新状态)}</span><span class="核算小">收款合计保持 ${核算元(f.新合计)}</span></div>`).join('')}</div>` : '';
+
+  const 影子异常 = (核.影子审计 && !核.影子审计.ok) ? (核.影子审计.异常 || []) : [];
+  const 影子段 = 影子异常.length ? `<div class="核算段"><div class="核算段题" style="color:var(--danger-text)">独立整数分影子审计未通过（${影子异常.length} 项）</div>${影子异常.map(x => `<div class="核算错条" style="margin-bottom:6px">✕ ${转义(x)}</div>`).join('')}</div>` : '';
+
   const 需AI解释 = Boolean(
     核.有差异 ||
     (结转核.行 && 结转核.行.length) ||
@@ -3283,7 +3380,9 @@ window.核算月 = async function(月份, 预设结果) {
     <div class="核算统计">${统计}</div>
     ${ai条HTML}
     ${!核.第一条通过 ? `<div class="核算错条" style="margin-bottom:10px"><b>⚠ 发现 ${第一条异常Map.size} 间房存在账目异常</b>：下方已自动筛选并排在最前，请核对「房租 / 水电 / 管理费 / 实收」并修正后再点「确认修改并核验」。</div>` : ''}
+    ${影子段}
     ${(金额差.length > 0 && 核.第一条通过) ? `<div class="核算段"><div class="核算段题">解锁后变动的房间（${金额差.length} 间）</div>${核算差异区(核, 金额差)}</div>` : ''}
+    ${状态段}
     ${结转段}
     ${交租段}
     ${平账段}
@@ -3437,6 +3536,10 @@ window.进入最终锁定确认 = async function(月份) {
   if (核 && 核.错误) { 提示(核.错误); return; }
   if (!核.第一条通过 || !核.第二条通过) {
     提示(`还有 ${核.第一条异常 ? 核.第一条异常.length : 0} 间房实收与应付不符，请先修正`);
+    return 核算月(月份, 核);
+  }
+  if (核.影子审计 && !核.影子审计.ok) {
+    提示(`独立影子审计发现 ${(核.影子审计.异常 || []).length} 项异常，请先检查`);
     return 核算月(月份, 核);
   }
   const 月 = 转义(月份);
@@ -4341,15 +4444,23 @@ function 渲染AI诊断悬浮窗() {
         <div class="ai缩柄 ai缩-sw" data-dir="sw"></div>
         <div class="ai缩柄 ai缩-se" data-dir="se" title="拖拽右下角调整大小"></div>
         <div class="ai诊内壳" id="ai诊内壳"></div>
-      </div>
-      <button type="button" class="ai诊胶囊 隐" id="ai诊胶囊" onclick="展开AI诊断窗()"></button>`;
+      </div>`;
     document.body.appendChild(root);
     绑定AI诊断窗拖拽(document.getElementById('ai诊窗'));
+  }
+  let pill = document.getElementById('ai诊胶囊');
+  if (!pill) {
+    pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'ai诊胶囊 隐';
+    pill.id = 'ai诊胶囊';
+    pill.onclick = () => 展开AI诊断窗();
+    const 挂 = typeof window.确保右下悬浮坞 === 'function' ? window.确保右下悬浮坞() : null;
+    (挂 && 挂.胶囊排 ? 挂.胶囊排 : document.body).appendChild(pill);
   }
 
   const win = document.getElementById('ai诊窗');
   const shell = document.getElementById('ai诊内壳');
-  const pill = document.getElementById('ai诊胶囊');
   const list = 取AI诊断缓存列表();
   const st = window._ai诊窗状态;
   if (!list.length || !st.visible || !shell) {

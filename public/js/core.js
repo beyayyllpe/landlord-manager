@@ -896,4 +896,29 @@ function 渲染AI文本HTML(raw) {
 }
 if (typeof window !== 'undefined') window.渲染AI文本HTML = 渲染AI文本HTML;
 
+window.确保右下悬浮坞 = function() {
+  if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function' || typeof document.body.appendChild !== 'function') {
+    return null;
+  }
+  let 坞 = document.getElementById('右下悬浮坞');
+  if (!坞) {
+    坞 = document.createElement('div');
+    坞.id = '右下悬浮坞';
+    坞.className = '右下悬浮坞';
+    const 胶囊排 = document.createElement('div');
+    胶囊排.id = '右下胶囊排';
+    胶囊排.className = '右下胶囊排';
+    坞.appendChild(胶囊排);
+    document.body.appendChild(坞);
+  }
+  let 胶囊排 = document.getElementById('右下胶囊排');
+  if (!胶囊排) {
+    胶囊排 = document.createElement('div');
+    胶囊排.id = '右下胶囊排';
+    胶囊排.className = '右下胶囊排';
+    坞.appendChild(胶囊排);
+  }
+  return { 坞, 胶囊排 };
+};
+
 

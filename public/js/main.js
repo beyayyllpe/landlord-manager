@@ -179,28 +179,36 @@ function 更新备案底栏() {
   setInterval(校准时间, 6 * 3600 * 1000);              // 每 6 小时跟服务器校准一次时钟
 })();
 
-// 右下角「返回顶部」悬浮控件（页面向下滑动超过 240px 自动浮现）
+// 右下角「返回顶部」悬浮控件（全站页面向下滑动超过 220px 自动浮现，挂载在右下悬浮坞顶部，不遮挡胶囊）
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof window.addEventListener === 'function') {
   let 顶钮 = null;
   const 确保顶钮 = () => {
     if (顶钮 || !document.body) return 顶钮;
+    if (typeof document.createElement !== 'function') return null;
     顶钮 = document.createElement('button');
     顶钮.type = 'button';
+    顶钮.id = '回顶悬浮钮';
     顶钮.className = '回顶悬浮钮';
     顶钮.title = '返回顶部';
     顶钮.setAttribute('aria-label', '返回顶部');
-    顶钮.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>';
+    顶钮.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
     顶钮.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
-    document.body.appendChild(顶钮);
+    const 挂 = typeof window.确保右下悬浮坞 === 'function' ? window.确保右下悬浮坞() : null;
+    if (挂 && 挂.坞 && typeof 挂.坞.insertBefore === 'function') {
+      挂.坞.insertBefore(顶钮, 挂.胶囊排 || null);
+    } else if (typeof document.body.appendChild === 'function') {
+      document.body.appendChild(顶钮);
+    }
     return 顶钮;
   };
   const 刷新顶钮 = () => {
     const b = 确保顶钮();
-    const y = window.scrollY || document.documentElement.scrollTop || 0;
-    const 允许显示 = (typeof 当前页 === 'undefined' || 当前页 !== '设置') && !document.querySelector('.模态遮罩');
-    if (b) b.classList.toggle('显', 允许显示 && y > 360);
+    const y = window.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0;
+    const 有遮罩 = typeof document.querySelector === 'function' && Boolean(document.querySelector('.模态遮罩'));
+    if (b) b.classList.toggle('显', !有遮罩 && y > 220);
     if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
   };
+  window.刷新顶钮 = 刷新顶钮;
   window.addEventListener('scroll', 刷新顶钮, { passive: true });
 }
 

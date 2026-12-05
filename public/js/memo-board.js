@@ -918,7 +918,8 @@
         胶囊 = document.createElement('button');
         胶囊.id = '悬浮备忘胶囊'; 胶囊.type = 'button'; 胶囊.className = 'mb-pill';
         胶囊.onclick = () => 打开悬浮备忘写板();
-        document.body.appendChild(胶囊);
+        const 挂 = typeof window.确保右下悬浮坞 === 'function' ? window.确保右下悬浮坞() : null;
+        (挂 && 挂.胶囊排 ? 挂.胶囊排 : document.body).appendChild(胶囊);
       }
       const 未完 = 态.列表.filter(m => !m.完成).length;
       胶囊.innerHTML = `<span>备忘写板</span><b>${未完}</b>`;

@@ -3647,7 +3647,8 @@ app.put('/api/audit/deposit/:房号', (req, res) => {
   const 房号 = req.params.房号;
   const 房 = data.rooms.find(r => r.房号 === 房号 && 租客存在(r));
   if (!房) return res.status(400).json({ 错误: '该房间已退房，押金请到退房详情修改' });
-  if (String(房.入住日 || '').slice(0, 7) !== 月份) return res.status(400).json({ 错误: '该房间不是当月入住，押金计入入住月应付，请在入住月修改' });
+  const 起住月 = 推断本房起住月(data, 房);
+  if ((起住月 && 起住月 > 月份) || String(房.入住日 || '').slice(0, 7) !== 月份) return res.status(400).json({ 错误: '该房间不是当月入住，押金计入入住月应付，请在入住月修改' });
   if (req.body.押金 !== undefined) {
     const 验 = 解析有限金额(req.body.押金, { 允许负: false, 允许零: true, 字段: '押金' });
     if (!验.ok) return res.status(400).json({ 错误: 验.错误 });
@@ -4211,11 +4212,14 @@ function 核算月份差异(data, 月份) {
   const 退房倒补 = (data.退房记录 || [])
     .filter(r => String(r.日期 || '').slice(0, 7) === 月份 && (Number(r.退入金额) || 0) < 0 && !r.倒补已结清)
     .map(r => ({ id: r.id, 房号: r.房号, 日期: r.日期, 应补: Math.abs(Number(r.退入金额) || 0) }));
+  const 当月换房 = (data.换房记录 || [])
+    .filter(c => String(c.日期 || '').slice(0, 7) === 月份)
+    .map(c => ({ 原房号: c.原房号, 新房号: c.新房号, 日期: c.日期 }));
   return {
     月份,
     有差异: 汇总差异.length > 0 || 房间差异.length > 0 || !第一条通过,
     有参考快照: Boolean(参考快照),
-    第一条通过, 第一条异常, 平账明细, 退房倒补, 未抄表房, 待划押金房,
+    第一条通过, 第一条异常, 平账明细, 退房倒补, 未抄表房, 待划押金房, 当月换房,
     第二条通过,
     第三条通过,
     欠款房,
