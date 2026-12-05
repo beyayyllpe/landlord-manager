@@ -470,6 +470,106 @@ async function main() {
           await new Promise(resolve => mockProxy.close(resolve));
         }
       });
+
+      await test('AI-07: SOCKS5 带认证代理转发模型列表与连通测试', async () => {
+        const net = require('net');
+        let socksHitCount = 0;
+        const mockSocks = net.createServer(client => {
+          let stage = 0;
+          let buf = Buffer.alloc(0);
+          let remote = null;
+          client.on('data', chunk => {
+            if (stage === 3) { if (remote) remote.write(chunk); return; }
+            buf = Buffer.concat([buf, chunk]);
+            if (stage === 0) {
+              if (buf.length < 2) return;
+              const nMethods = buf[1];
+              if (buf.length < 2 + nMethods) return;
+              buf = buf.subarray(2 + nMethods);
+              stage = 1;
+              client.write(Buffer.from([0x05, 0x02])); // 要求账号密码认证
+            }
+            if (stage === 1) {
+              if (buf.length < 2) return;
+              const uLen = buf[1];
+              if (buf.length < 3 + uLen) return;
+              const pLen = buf[2 + uLen];
+              const total = 3 + uLen + pLen;
+              if (buf.length < total) return;
+              const usr = buf.subarray(2, 2 + uLen).toString('utf8');
+              const pwd = buf.subarray(3 + uLen, total).toString('utf8');
+              buf = buf.subarray(total);
+              if (usr !== 'suser' || pwd !== 'spass') {
+                client.end(Buffer.from([0x01, 0x01]));
+                return;
+              }
+              stage = 2;
+              client.write(Buffer.from([0x01, 0x00]));
+            }
+            if (stage === 2) {
+              if (buf.length < 4) return;
+              const atyp = buf[3];
+              let offset = 4;
+              let host = '';
+              if (atyp === 0x01) {
+                if (buf.length < offset + 6) return;
+                host = `${buf[4]}.${buf[5]}.${buf[6]}.${buf[7]}`;
+                offset += 4;
+              } else if (atyp === 0x03) {
+                if (buf.length < offset + 1) return;
+                const dLen = buf[offset];
+                if (buf.length < offset + 1 + dLen + 2) return;
+                host = buf.subarray(offset + 1, offset + 1 + dLen).toString('utf8');
+                offset += 1 + dLen;
+              } else {
+                client.end(Buffer.from([0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0]));
+                return;
+              }
+              const port = buf.readUInt16BE(offset);
+              const rest = buf.subarray(offset + 2);
+              buf = Buffer.alloc(0);
+              stage = 3;
+              socksHitCount++;
+              remote = net.connect(port, host, () => {
+                client.write(Buffer.from([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0]));
+                if (rest.length) remote.write(rest);
+                remote.pipe(client);
+              });
+              remote.on('error', () => { try { client.destroy(); } catch (e) {} });
+            }
+          });
+          client.on('error', () => { try { if (remote) remote.destroy(); } catch (e) {} });
+          client.on('close', () => { try { if (remote) remote.destroy(); } catch (e) {} });
+        });
+        await new Promise(resolve => mockSocks.listen(0, '127.0.0.1', resolve));
+        const socksPort = mockSocks.address().port;
+
+        try {
+          const addSocks = await req('POST', '/api/ai/providers', {
+            name: '经SOCKS5节点',
+            protocol: 'openai',
+            baseUrl: `${mockOrigin}/backup/v1`,
+            apiKey: 'sk-via-socks-7777',
+            proxyUrl: `socks5://suser:spass@127.0.0.1:${socksPort}`,
+            model: 'backup-chat-1',
+          });
+          assert.strictEqual(addSocks.status, 200);
+          const item = addSocks.json.providers.find(x => x.name === '经SOCKS5节点');
+          assert.strictEqual(item.hasProxy, true);
+          assert.ok(!JSON.stringify(addSocks.json).includes('spass'), 'SOCKS5 代理密码不可明文下发');
+
+          const m = await req('POST', '/api/ai/models', { id: item.id });
+          assert.strictEqual(m.status, 200);
+          assert.deepStrictEqual(m.json.models, ['backup-chat-1', 'backup-reasoner']);
+
+          const t = await req('POST', '/api/ai/test', { id: item.id });
+          assert.strictEqual(t.status, 200);
+          assert.strictEqual(t.json.ok, true);
+          assert.strictEqual(socksHitCount, 2, '拉取模型与连通测试均应真实经过 SOCKS5 代理');
+        } finally {
+          await new Promise(resolve => mockSocks.close(resolve));
+        }
+      });
     } finally {
       await new Promise(resolve => mockAiServer.close(resolve));
     }
