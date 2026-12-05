@@ -12,8 +12,10 @@ const 数据目录 = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) :
 const 数据文件 = path.join(数据目录, '数据.json');
 const 每日备份目录 = path.join(数据目录, '备份', 'daily');
 const 附件库 = require('./lib/附件与归档');
+const AI客户端 = require('./lib/ai-client');
 const { 运行影子审计 } = require('./test/财务影子审计');
 const { 规范化外观配置 } = require('./public/js/appearance-schema');
+const 服务端口 = Number(process.env.PORT || 3000);
 const 附件根目录 = path.join(数据目录, '附件');
 const 附件待上传目录 = path.join(附件根目录, '待上传');
 const 附件在租目录 = path.join(附件根目录, '在租');
@@ -55,6 +57,31 @@ function 跑命令(命令, 参数, 超时 = 20000) {
       resolve(String(stdout).trim());
     });
   });
+}
+
+function 是Git网络传输错(err) {
+  const msg = String((err && err.message) || err || '');
+  return /gnutls_handshake|TLS connection|SSL_|Recv failure|Connection reset|ECONNRESET|Connection closed|unable to access|Failed to connect|Could not resolve|timed out|RPC failed|early EOF/i.test(msg);
+}
+
+// 在线更新远程 git 容错：默认配置失败且属于 TLS/连接瞬断时，依次尝试 HTTP/1.1 与单次无代理直连兜底（不改 .gitconfig）
+async function 跑远程Git(gitArgs, 超时 = 45000) {
+  const 策略列表 = [
+    gitArgs,
+    ['-c', 'http.version=HTTP/1.1', ...gitArgs],
+    ['-c', 'http.proxy=', '-c', 'https.proxy=', '-c', 'http.version=HTTP/1.1', ...gitArgs],
+  ];
+  let 最后错误 = null;
+  for (let i = 0; i < 策略列表.length; i++) {
+    try {
+      return await 跑命令('git', 策略列表[i], 超时);
+    } catch (e) {
+      最后错误 = e;
+      if (!是Git网络传输错(e) || i === 策略列表.length - 1) throw e;
+      await new Promise(r => setTimeout(r, 800));
+    }
+  }
+  throw 最后错误;
 }
 
 let 更新中 = false; // 并发锁：apply / rollback 共用
@@ -718,6 +745,7 @@ function 脱敏设置(settings, data) {
   out.TurnstileSite来源 = cfg.siteSource;
   out.TurnstileSecret来源 = cfg.secretSource;
   out.自动备份已启用 = Boolean(读自动备份密钥());
+  out.AI可用渠道数 = AI客户端.统计可用AI渠道数(数据目录);
   return out;
 }
 const 错误日志文件 = path.join(数据目录, 'error-logs.json');
@@ -4371,6 +4399,7 @@ app.post('/api/export', (req, res) => {
       版本: '1',
       导出时间,
       数据, 登录凭据, 客人档案,
+      AI配置: AI客户端.读AI配置原始(数据目录),
       ...(含附件 ? { 文件: 收集附件文件() } : {}),
     };
     const 密文包 = 加密备份(备份, 口令);
@@ -4427,6 +4456,7 @@ app.post('/api/import', 导入解析中间件, (req, res) => {
         凭据缓存 = null;
       }
       if (Array.isArray(上传.客人档案)) 写客人档案(上传.客人档案);
+      if (上传.AI配置 && typeof 上传.AI配置 === 'object') AI客户端.写AI配置原始(数据目录, 上传.AI配置);
       if (上传.文件) 还原附件文件(上传.文件);
       res.json({ ok: true, 完整: true });
     } else if (Array.isArray(上传.rooms)) {
@@ -4454,7 +4484,7 @@ app.get('/api/update/check', async (req, res) => {
     try { await 跑命令('git', ['rev-parse', '--git-dir'], 5000); }
     catch (e) { return res.json({ 可更新: false, 不可更新原因: '当前目录不是 git 仓库，无法在线更新。请用 git clone 部署，或手动替换文件。' }); }
 
-    await 跑命令('git', ['fetch', 'origin', 'main'], 20000);
+    await 跑远程Git(['fetch', 'origin', 'main'], 25000);
 
     const 当前提交 = await 跑命令('git', ['rev-parse', '--short', 'HEAD']);
     const 最新提交 = await 跑命令('git', ['rev-parse', '--short', 'origin/main']);
@@ -4543,7 +4573,7 @@ app.post('/api/update/apply', async (req, res) => {
     let 旧pkg内容 = ''; try { 旧pkg内容 = fs.readFileSync(pkg路径, 'utf8'); } catch (e) {}
 
     try {
-      await 跑命令('git', ['pull', '--ff-only', 'origin', 'main'], 60000);
+      await 跑远程Git(['pull', '--ff-only', 'origin', 'main'], 60000);
       日志.push('✅ git pull 完成');
     } catch (e) {
       throw new Error('git pull 失败：' + e.message);
@@ -4630,7 +4660,7 @@ app.post('/api/update/force-sync', async (req, res) => {
 
     // 拉最新 + 强制对齐（reset --hard 丢弃本地旧提交）
     try {
-      await 跑命令('git', ['fetch', 'origin', 'main'], 60000);
+      await 跑远程Git(['fetch', 'origin', 'main'], 60000);
       await 跑命令('git', ['reset', '--hard', 'origin/main'], 20000);
       日志.push('✅ 已强制同步到远程最新版');
     } catch (e) {
@@ -4781,6 +4811,276 @@ app.post('/api/logs/clear-all', (req, res) => {
   res.json({ ok: true });
 });
 
+// ============ AI 大模型接口配置与智能分析（仅已登录管理员可用） ============
+
+app.get('/api/ai/providers', (req, res) => {
+  res.json(AI客户端.脱敏AI配置(AI客户端.读AI配置原始(数据目录)));
+});
+
+app.post('/api/ai/providers', (req, res) => {
+  try {
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const cfg = AI客户端.读AI配置原始(数据目录);
+    const id = String(b.id || '').trim();
+    const 协议 = ['openai', 'gemini', 'anthropic'].includes(b.protocol) ? b.protocol : 'openai';
+    const 名称 = String(b.name || '').trim().slice(0, 60);
+    if (!名称) return res.status(400).json({ 错误: '请填写接口名称' });
+    const 校验后地址 = AI客户端.校验BaseUrl(b.baseUrl, 服务端口);
+    const 模型 = String(b.model || '').trim().slice(0, 160);
+    const 传入Key = String(b.apiKey || '').trim();
+    const 模型列表 = Array.isArray(b.models) ? b.models.map(x => String(x || '').trim()).filter(Boolean) : null;
+
+    if (id) {
+      const idx = cfg.providers.findIndex(p => p.id === id);
+      if (idx < 0) return res.status(404).json({ 错误: '未找到该 AI 接口配置' });
+      const 原 = cfg.providers[idx];
+      const 最终Key = 传入Key || 原.apiKey;
+      if (!最终Key) return res.status(400).json({ 错误: '请填写 API Key' });
+      if (b.isPrimary === true) cfg.providers.forEach(p => { p.isPrimary = false; });
+      cfg.providers[idx] = {
+        ...原,
+        name: 名称,
+        protocol: 协议,
+        baseUrl: 校验后地址,
+        apiKey: 最终Key,
+        model: 模型,
+        ...(模型列表 ? { models: 模型列表 } : {}),
+        enabled: b.enabled !== undefined ? Boolean(b.enabled) : 原.enabled,
+        isPrimary: b.isPrimary !== undefined ? Boolean(b.isPrimary) : 原.isPrimary,
+      };
+    } else {
+      if (!传入Key) return res.status(400).json({ 错误: '首次添加必须填写 API Key' });
+      const 设为首要 = b.isPrimary === true || cfg.providers.length === 0;
+      if (设为首要) cfg.providers.forEach(p => { p.isPrimary = false; });
+      cfg.providers.push({
+        id: `ai_${crypto.randomBytes(6).toString('hex')}`,
+        name: 名称,
+        protocol: 协议,
+        baseUrl: 校验后地址,
+        apiKey: 传入Key,
+        model: 模型,
+        models: 模型列表 || (模型 ? [模型] : []),
+        enabled: b.enabled !== false,
+        isPrimary: 设为首要,
+        lastTest: null,
+      });
+    }
+
+    const 新配置 = AI客户端.写AI配置原始(数据目录, cfg);
+    try {
+      const data = 读数据();
+      记操作日志(data, 当前操作人(), id ? '修改 AI 接口' : '添加 AI 接口', 名称, `协议:${协议} 模型:${模型 || '未选'}`);
+      写数据(data);
+    } catch (e) {}
+    res.json(AI客户端.脱敏AI配置(新配置));
+  } catch (e) {
+    res.status(400).json({ 错误: e && e.message ? e.message : '保存失败' });
+  }
+});
+
+app.put('/api/ai/providers/settings', (req, res) => {
+  try {
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const cfg = AI客户端.读AI配置原始(数据目录);
+    if ('autoFallback' in b) cfg.autoFallback = Boolean(b.autoFallback);
+    if ('primaryId' in b && b.primaryId) {
+      const 目标 = cfg.providers.find(p => p.id === String(b.primaryId));
+      if (!目标) return res.status(404).json({ 错误: '未找到指定接口' });
+      cfg.providers.forEach(p => { p.isPrimary = (p.id === 目标.id); });
+      目标.enabled = true;
+    }
+    if ('toggleId' in b && b.toggleId) {
+      const 目标 = cfg.providers.find(p => p.id === String(b.toggleId));
+      if (!目标) return res.status(404).json({ 错误: '未找到指定接口' });
+      目标.enabled = Boolean(b.enabled);
+    }
+    const 新配置 = AI客户端.写AI配置原始(数据目录, cfg);
+    try {
+      const data = 读数据();
+      记操作日志(data, 当前操作人(), '调整 AI 设置', b.primaryId || b.toggleId || '全局', `自动切换:${新配置.autoFallback ? '开' : '关'}`);
+      写数据(data);
+    } catch (e) {}
+    res.json(AI客户端.脱敏AI配置(新配置));
+  } catch (e) {
+    res.status(400).json({ 错误: e && e.message ? e.message : '更新失败' });
+  }
+});
+
+app.delete('/api/ai/providers/:id', (req, res) => {
+  const cfg = AI客户端.读AI配置原始(数据目录);
+  const id = String(req.params.id || '').trim();
+  const 目标 = cfg.providers.find(p => p.id === id);
+  if (!目标) return res.status(404).json({ 错误: '未找到该 AI 接口' });
+  cfg.providers = cfg.providers.filter(p => p.id !== id);
+  const 新配置 = AI客户端.写AI配置原始(数据目录, cfg);
+  try {
+    const data = 读数据();
+    记操作日志(data, 当前操作人(), '删除 AI 接口', 目标.name, `协议:${目标.protocol}`);
+    写数据(data);
+  } catch (e) {}
+  res.json(AI客户端.脱敏AI配置(新配置));
+});
+
+app.post('/api/ai/models', async (req, res) => {
+  try {
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const cfg = AI客户端.读AI配置原始(数据目录);
+    const id = String(b.id || '').trim();
+    const 已有 = id ? cfg.providers.find(p => p.id === id) : null;
+    const protocol = b.protocol || (已有 && 已有.protocol) || 'openai';
+    const baseUrl = String(b.baseUrl || (已有 && 已有.baseUrl) || '').trim();
+    const apiKey = String(b.apiKey || (已有 && 已有.apiKey) || '').trim();
+    const r = await AI客户端.拉取模型列表({ protocol, baseUrl, apiKey }, 服务端口);
+    if (已有 && Array.isArray(r.models) && r.models.length) {
+      已有.models = r.models;
+      AI客户端.写AI配置原始(数据目录, cfg);
+    }
+    res.json(r);
+  } catch (e) {
+    res.status(400).json({ ok: false, 错误: e && e.message ? e.message : '获取模型列表失败' });
+  }
+});
+
+app.post('/api/ai/test', async (req, res) => {
+  const b = req.body && typeof req.body === 'object' ? req.body : {};
+  const cfg = AI客户端.读AI配置原始(数据目录);
+  const id = String(b.id || '').trim();
+  const 已有 = id ? cfg.providers.find(p => p.id === id) : null;
+  const 临时 = {
+    protocol: b.protocol || (已有 && 已有.protocol) || 'openai',
+    baseUrl: String(b.baseUrl || (已有 && 已有.baseUrl) || '').trim(),
+    apiKey: String(b.apiKey || (已有 && 已有.apiKey) || '').trim(),
+    model: String(b.model || (已有 && 已有.model) || '').trim(),
+  };
+  const nowStr = `${北京日期()} ${补零(北京().getUTCHours())}:${补零(北京().getUTCMinutes())}`;
+  try {
+    const r = await AI客户端.单渠道对话(临时, {
+      system: '你是一个连通性测试助手，请只回复简短中文确认。',
+      messages: [{ role: 'user', content: '请只回复「连接正常」四个字。' }],
+      temperature: 0,
+      maxTokens: 64,
+      timeoutMs: 25000,
+    }, 服务端口);
+    if (已有) {
+      已有.lastTest = { ok: true, latencyMs: r.latencyMs, time: nowStr, message: '连接正常' };
+      AI客户端.写AI配置原始(数据目录, cfg);
+    }
+    res.json({ ok: true, latencyMs: r.latencyMs, model: r.model, reply: r.text.slice(0, 120) });
+  } catch (e) {
+    const msg = e && e.message ? e.message : '测试失败';
+    if (已有) {
+      已有.lastTest = { ok: false, latencyMs: 0, time: nowStr, message: msg.slice(0, 180) };
+      AI客户端.写AI配置原始(数据目录, cfg);
+    }
+    res.status(400).json({ ok: false, 错误: msg });
+  }
+});
+
+app.post('/api/ai/diagnose-audit', async (req, res) => {
+  try {
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const data = 读数据();
+    const 月份 = String(b.月份 || data.settings.当前月份 || '').trim().slice(0, 7);
+    if (!月份) return res.status(400).json({ ok: false, 错误: '缺少月份参数' });
+    if (是写死历史月(data, 月份)) return res.status(400).json({ ok: false, 错误: `月份 ${月份} 为历史汇总数据，无明细可诊断` });
+    const 房号 = String(b.房号 || '').trim().slice(0, 30);
+    const 补充问题 = String(b.补充问题 || '').trim().slice(0, 500);
+    const providerId = String(b.providerId || '').trim();
+
+    const 核 = 核算月份差异(data, 月份);
+    const 现算账单 = 生成月度账单列表(data, 月份);
+    const { systemPrompt, userPrompt } = AI客户端.构建核算诊断数据包(data, 核, { 月份, 房号, 现算账单, 补充问题 });
+
+    const aiRes = await AI客户端.调用AI(数据目录, {
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userPrompt }],
+      temperature: 0.2,
+      maxTokens: 2048,
+      timeoutMs: 65000,
+    }, { providerId, 当前服务端口: 服务端口 });
+
+    if (!aiRes.ok) return res.status(502).json({ ok: false, 错误: aiRes.错误 });
+    res.json({
+      ok: true,
+      分析: aiRes.text,
+      providerId: aiRes.providerId,
+      providerName: aiRes.providerName,
+      model: aiRes.model,
+      latencyMs: aiRes.latencyMs,
+      switchedFrom: aiRes.switchedFrom,
+    });
+  } catch (e) {
+    记系统错误('ai-diagnose', e, 'POST /api/ai/diagnose-audit');
+    res.status(500).json({ ok: false, 错误: e && e.message ? e.message : '诊断分析失败' });
+  }
+});
+
+app.post('/api/ai/analyze-data', async (req, res) => {
+  try {
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const 问题 = String(b.问题 || '').trim().slice(0, 1000);
+    if (!问题) return res.status(400).json({ ok: false, 错误: '请输入你想分析的问题' });
+    const data = 读数据();
+    const 基准月份 = String(b.月份 || data.settings.当前月份 || '').trim().slice(0, 7);
+    const providerId = String(b.providerId || '').trim();
+    const 敏感词 = AI客户端.收集敏感词(data);
+
+    const 实时月 = new Set();
+    for (const x of data.bills) if (x.月份) 实时月.add(x.月份);
+    for (const d of data.daily) if (d.日期) 实时月.add(String(d.日期).slice(0, 7));
+    for (const t of data.transactions) if (t.日期) 实时月.add(String(t.日期).slice(0, 7));
+    const 历史汇总 = (data.历史总账单 || []).map(h => {
+      const 有实时数据 = 实时月.has(h.月份);
+      const 支出原始 = (h.支出 || 0) - (有实时数据 ? 0 : (h.月份 >= '2024-03' ? 4000 : 0));
+      return { 月份: h.月份, 月租总收: h.月租 || 0, 日租总收: h.日租 || 0, 支出原始, 工资: 月工资(data.settings, h.月份) };
+    });
+
+    const 锁快照 = 月份已锁定(data, 基准月份) ? (data.月度快照 || []).find(k => k.月份 === 基准月份) : null;
+    const 现算账单 = 锁快照 && Array.isArray(锁快照.账单) ? 锁快照.账单 : 生成月度账单列表(data, 基准月份);
+    const 月租已收 = 锁快照
+      ? 舍入((锁快照.账单 || []).filter(x => x.状态 !== '未出租').reduce((s, x) => s + (Number(x.实收) || 0) + (Number(x.补缴) || 0) + (Number(x.新收押金) || 0) + (Number(x.预缴) || 0), 0))
+      : 算月已收(data, 基准月份);
+    const 日租已收 = data.daily.filter(d => String(d.日期 || '').startsWith(基准月份)).reduce((s, d) => s + (Number(d.金额) || 0), 0);
+    const 支出 = data.transactions.filter(t => String(t.日期 || '').startsWith(基准月份)).reduce((s, t) => s + (Number(t.金额) || 0), 0);
+    const 工资 = 月工资(data.settings, 基准月份);
+    const 当月汇总 = { 月份: 基准月份, 月租已收: 舍入(月租已收), 日租已收: 舍入(日租已收), 支出: 舍入(支出), 工资, 合计: 舍入(月租已收 + 日租已收 - 支出 - 工资) };
+
+    const { systemPrompt } = AI客户端.构建经营分析数据包(data, { 基准月份, 现算账单, 历史汇总, 当月汇总 });
+    const 历史 = Array.isArray(b.历史对话) ? b.历史对话.slice(-6) : [];
+    const messages = [];
+    for (const h of 历史) {
+      if (!h || !h.content) continue;
+      messages.push({
+        role: h.role === 'assistant' ? 'assistant' : 'user',
+        content: AI客户端.脱敏自由文本(String(h.content).slice(0, 1500), 敏感词),
+      });
+    }
+    messages.push({ role: 'user', content: AI客户端.脱敏自由文本(问题, 敏感词) });
+
+    const aiRes = await AI客户端.调用AI(数据目录, {
+      system: systemPrompt,
+      messages,
+      temperature: 0.25,
+      maxTokens: 2048,
+      timeoutMs: 65000,
+    }, { providerId, 当前服务端口: 服务端口 });
+
+    if (!aiRes.ok) return res.status(502).json({ ok: false, 错误: aiRes.错误 });
+    res.json({
+      ok: true,
+      分析: aiRes.text,
+      providerId: aiRes.providerId,
+      providerName: aiRes.providerName,
+      model: aiRes.model,
+      latencyMs: aiRes.latencyMs,
+      switchedFrom: aiRes.switchedFrom,
+    });
+  } catch (e) {
+    记系统错误('ai-analyze', e, 'POST /api/ai/analyze-data');
+    res.status(500).json({ ok: false, 错误: e && e.message ? e.message : '数据分析失败' });
+  }
+});
+
 // 未匹配的 /api/* 统一返回 JSON 并记入系统错误日志（不再落入 HTML 页面）
 app.use('/api', (req, res) => {
   const 目标 = `${req.method} ${req.originalUrl}`;
@@ -4804,7 +5104,7 @@ process.on('uncaughtException', err => {
   console.error('[uncaughtException]', err);
 });
 
-const 端口 = process.env.PORT || 3000;
+const 端口 = 服务端口;
 // 在线更新重启时，旧进程可能还没完全释放端口，新进程立刻 listen 会 EADDRINUSE。
 // 不重试的话新进程会以非 88 的退出码挂掉，guard.js 判定为正常退出跟着一起退出 → 服务彻底下线，
 // 用户只看到「重启超时」，必须回电脑重新双击 启动.bat。所以这里必须重试。

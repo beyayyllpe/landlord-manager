@@ -821,3 +821,74 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   });
 })();
 
+function 渲染AI文本HTML(raw) {
+  const 文本 = String(raw == null ? '' : raw).replace(/\r\n/g, '\n');
+  if (!文本.trim()) return '';
+  const 行内 = s => 转义(s)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+
+  const lines = 文本.split('\n');
+  const out = [];
+  let inCode = false;
+  let codeLines = [];
+  let listType = ''; // 'ul' | 'ol' | ''
+
+  const flushList = () => {
+    if (listType) { out.push(`</${listType}>`); listType = ''; }
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) {
+      flushList();
+      if (!inCode) {
+        inCode = true;
+        codeLines = [];
+      } else {
+        out.push(`<pre class="ai代码块"><code>${转义(codeLines.join('\n'))}</code></pre>`);
+        inCode = false;
+        codeLines = [];
+      }
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(line);
+      continue;
+    }
+    if (!trimmed) {
+      flushList();
+      out.push('<div class="ai空行"></div>');
+      continue;
+    }
+    const hm = trimmed.match(/^(#{1,4})\s+(.*)$/);
+    if (hm) {
+      flushList();
+      const lvl = Math.min(4, Math.max(2, hm[1].length + 1));
+      out.push(`<h${lvl} class="ai标题">${行内(hm[2])}</h${lvl}>`);
+      continue;
+    }
+    const ulm = trimmed.match(/^[-*•]\s+(.*)$/);
+    if (ulm) {
+      if (listType !== 'ul') { flushList(); listType = 'ul'; out.push('<ul class="ai列表">'); }
+      out.push(`<li>${行内(ulm[1])}</li>`);
+      continue;
+    }
+    const olm = trimmed.match(/^(\d+)[.)、]\s+(.*)$/);
+    if (olm) {
+      if (listType !== 'ol') { flushList(); listType = 'ol'; out.push('<ol class="ai列表">'); }
+      out.push(`<li>${行内(olm[2])}</li>`);
+      continue;
+    }
+    flushList();
+    out.push(`<p class="ai段">${行内(trimmed)}</p>`);
+  }
+  flushList();
+  if (inCode && codeLines.length) {
+    out.push(`<pre class="ai代码块"><code>${转义(codeLines.join('\n'))}</code></pre>`);
+  }
+  return out.join('');
+}
+if (typeof window !== 'undefined') window.渲染AI文本HTML = 渲染AI文本HTML;
+
+

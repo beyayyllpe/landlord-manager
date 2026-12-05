@@ -1393,7 +1393,11 @@ function 切关于页签(键) {
 
 async function 设置_安全() {
   清理TS密钥定时();
-  const 账号 = await api('/api/account').catch(() => ({ 用户名: '' }));
+  const [账号, aiCfg] = await Promise.all([
+    api('/api/account').catch(() => ({ 用户名: '' })),
+    api('/api/ai/providers').catch(() => ({ autoFallback: true, providers: [] })),
+  ]);
+  window._ai设置缓存 = aiCfg || { autoFallback: true, providers: [] };
   const s = 全局.settings || {};
   const 密钥已配 = Boolean(s.TurnstileSecret已配置);
   const 站点由环境 = s.TurnstileSite来源 === 'env';
@@ -1403,16 +1407,19 @@ async function 设置_安全() {
   const 密钥占位 = 密钥由环境
     ? '已通过服务端环境变量配置（TURNSTILE_SECRET_KEY）'
     : (密钥已配 ? '••••••••••••••••••••••••' : '0x4AAAAAAA...');
+  const ai列表 = Array.isArray(window._ai设置缓存.providers) ? window._ai设置缓存.providers : [];
+  const ai可用数 = ai列表.filter(p => p.enabled && p.hasKey && p.model).length;
   return `
     <div class="高设页头">
       <div class="高设面包屑">设置 / 安全设置</div>
       <h1>安全设置</h1>
-      <p>管理登录账号密码、备份与附件加密密钥及 Cloudflare Turnstile 人机验证。</p>
+      <p>管理登录账号密码、备份与附件加密密钥、人机验证及多路大模型 AI 接口。</p>
     </div>
     <div class="高设页签栏">
       <button type="button" class="高设页签${安全设置页签 === 'pwd' ? ' 激活' : ''}" data-安全页签="pwd" onclick="切安全页签('pwd')">登录密码</button>
       <button type="button" class="高设页签${安全设置页签 === 'key' ? ' 激活' : ''}" data-安全页签="key" onclick="切安全页签('key')">备份密钥${备份已解锁 ? '' : ' · 未解锁'}</button>
       <button type="button" class="高设页签${安全设置页签 === 'ts' ? ' 激活' : ''}" data-安全页签="ts" onclick="切安全页签('ts')">人机验证</button>
+      <button type="button" class="高设页签${安全设置页签 === 'ai' ? ' 激活' : ''}" data-安全页签="ai" onclick="切安全页签('ai')">AI 接口${ai可用数 ? ' · ' + ai可用数 : ''}</button>
     </div>
     <div class="卡片" data-安全面板="pwd" ${安全设置页签 === 'pwd' ? '' : 'hidden'}>
       <h2>登录密码</h2>
@@ -1461,6 +1468,9 @@ async function 设置_安全() {
         <button class="btn 次" id="测TS连接钮" onclick="测试Turnstile()">测试连接</button>
         ${(已开 && !(站点由环境 && 密钥由环境)) ? `<button class="btn 次" onclick="关闭Turnstile()">清空并关闭</button>` : ''}
       </div>
+    </div>
+    <div class="卡片" data-安全面板="ai" ${安全设置页签 === 'ai' ? '' : 'hidden'}>
+      ${渲染AI设置面板HTML()}
     </div>`;
 }
 window.切换显示TS密钥 = async function() {
@@ -2332,6 +2342,7 @@ window.切下月 = async function(选项 = {}) {
   打开模态(`
     <h2>切月自动化核验：${转义(当前月)} → ${转义(下月)}</h2>
     <div id="切月终端" class="核验终端"></div>
+    <div id="ai切月诊断区"></div>
     <div id="切月终端底栏" class="核算底栏"><button type="button" class="btn 次" onclick="关闭模态()">关闭</button></div>`);
   const 终端 = document.getElementById('切月终端');
   const 底栏 = document.getElementById('切月终端底栏');
@@ -2353,7 +2364,7 @@ window.切下月 = async function(选项 = {}) {
   await 停顿(120);
   if (核.欠款房 && 核.欠款房.length) {
     打行('err', `✕ 未通过：仍有 ${核.欠款房.length} 间房欠款未处理（${核.欠款房.map(x => `${转义(x.房号)} 欠¥${x.欠}`).join('，')}）`);
-    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="关闭模态();前往修改月份('月租','${转义(当前月)}')">去处理欠款</button>`;
+    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" onclick="触发AI核算诊断('${转义(当前月)}','','ai切月诊断区')">✨ AI 分析报错</button><button type="button" class="btn" onclick="关闭模态();前往修改月份('月租','${转义(当前月)}')">去处理欠款</button>`;
     return;
   }
   打行('ok', `✓ [1/6] 全部房间已结清或已欠费滚存`);
@@ -2377,7 +2388,7 @@ window.切下月 = async function(选项 = {}) {
   if (!核.第一条通过) {
     打行('err', `✕ 第1条未通过：发现 ${核.第一条异常.length} 间房实收与应付不符：`);
     for (const f of 核.第一条异常) 打行('err', `  · ${转义(f.房号)}：${转义(f.问题)}`);
-    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">打开问题房间修正</button>`;
+    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" onclick="触发AI核算诊断('${转义(当前月)}','','ai切月诊断区')">✨ AI 分析报错</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">打开问题房间修正</button>`;
     return;
   }
   打行('ok', `✓ [3/6] 第1条核验通过（逐房应付与实收/欠款完全一致）`);
@@ -2410,7 +2421,7 @@ window.切下月 = async function(选项 = {}) {
   }
   if (!影.ok) {
     打行('err', `✕ [5/6] 独立影子审计发现 ${(影.异常 || []).length} 项异常，已拦截切月！`);
-    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
+    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn 次" onclick="触发AI核算诊断('${转义(当前月)}','','ai切月诊断区')">✨ AI 分析报错</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
     return;
   }
   打行('ok', `✓ [5/6] 独立影子审计 ${影.通过数 || 5} 项全部通过`);
@@ -2549,7 +2560,7 @@ function 核算月租区(月份, 逐房行, 差异map, 第一条异常Map, 只�
   // 异常房间排在最前面，方便一眼定位
   行.sort((a, b) => (第一条异常Map.has(b.房号) ? 1 : 0) - (第一条异常Map.has(a.房号) ? 1 : 0));
   const 字段 = (名, 内容) => `<label class="核算字段"><span>${名}</span>${内容}</label>`;
-  const 体 = 行.map(b => {
+  const 体 = 行.map((b, idx) => {
     const 错 = 第一条异常Map.get(b.房号);
     const 差 = 差异map.get(b.房号);
     const 已发 = b.已发送 ? 'true' : 'false';
@@ -2566,12 +2577,14 @@ function 核算月租区(月份, 逐房行, 差异map, 第一条异常Map, 只�
     const 结转 = Number(b.结转) || 0;
     const 补缴 = Number(b.补缴) || 0;
     const 欠款 = Number(b.转下月 || b.欠款) || 0;
+    const 需诊断 = Boolean(错 || 差);
     return `<div class="核算房卡${错 ? ' 异常' : (差 ? ' 有差' : '')}">
       <div class="核算房头">
         <b>${房号}</b>
         <span class="核算小">${转义(b.状态 || '')}</span>
         ${错 ? `<span class="核算错标">实收与应付不符</span>` : ''}
         <span class="核算应付">应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)}</span>
+        ${需诊断 ? `<button type="button" class="核算详情钮 ai轻钮" onclick="触发AI核算诊断('${月}','${房号}','ai房卡诊断_${idx}')">✨ AI 诊断</button>` : ''}
         <button type="button" class="核算详情钮" onclick="核算房详情('${房号}','${月}')">详情 / 修改</button>
       </div>
       <div class="核算明细条">
@@ -2586,6 +2599,7 @@ function 核算月租区(月份, 逐房行, 差异map, 第一条异常Map, 只�
       </div>
       ${错 ? `<div class="核算错条"><div class="核算段落">✕ <b>第1条核验未通过：</b>${转义(错.问题)}</div>${错.解析 ? `<div class="核算解析"><div class="核算段落"><b>💡 原因解析</b></div>${转义(错.解析).split('\n').filter(x => x.trim()).map(x => `<div class="核算段落">${x}</div>`).join('')}</div>` : ''}</div>` : ''}
       ${!错 && 原因 ? `<div class="核算月差"><div class="核算原因">变动：${原因.文}</div><div class="核算建议">建议：${原因.办}</div></div>` : ''}
+      ${需诊断 ? `<div id="ai房卡诊断_${idx}"></div>` : ''}
     </div>`;
   }).join('');
   return `<div class="核算房卡列">${体}</div>`;
@@ -2773,13 +2787,15 @@ window.核算房详情 = async function(房号, 月份) {
 
   const 核验 = 错
     ? `<div class="房详核条 错">
-         <div class="房详核头"><b>✕ 未通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span></div>
+         <div class="房详核头"><b>✕ 未通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span><button type="button" class="btn 次 小" style="margin-left:auto" onclick="触发AI核算诊断('${月}','${房}','ai房详诊断区')">✨ AI 诊断原因</button></div>
          <div class="房详核文">${转义(错.问题)}</div>
          ${错.解析 ? `<div class="房详核解">${转义(错.解析)}</div>` : ''}
-       </div>`
+       </div>
+       <div id="ai房详诊断区"></div>`
     : `<div class="房详核条 对">
-         <div class="房详核头"><b>✓ 第 1 条核验通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span></div>
-       </div>`;
+         <div class="房详核头"><b>✓ 第 1 条核验通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span>${解锁前 ? `<button type="button" class="btn 次 小" style="margin-left:auto" onclick="触发AI核算诊断('${月}','${房}','ai房详诊断区')">✨ AI 解读改动</button>` : ''}</div>
+       </div>
+       ${解锁前 ? '<div id="ai房详诊断区"></div>' : ''}`;
 
   打开模态(`
     <div class="房详新壳">
@@ -3051,6 +3067,7 @@ window.核算终端核验 = async function(月份) {
   打开模态(`
     <h2>${转义(月份)} 核验终端</h2>
     <div id="核终端" class="核验终端"></div>
+    <div id="ai终端诊断区"></div>
     <div id="核终端底栏" class="核算底栏"><button type="button" class="btn 次" onclick="关闭模态()">关闭</button></div>`);
   const 终端 = document.getElementById('核终端');
   const 底栏 = document.getElementById('核终端底栏');
@@ -3104,6 +3121,7 @@ window.核算终端核验 = async function(月份) {
   底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button>
     ${可同步 ? `<button type="button" class="btn 次" onclick="核算同步结转('${转义(月份)}')">同步 ${可同步} 户结转</button>` : ''}
     ${退差.length ? `<button type="button" class="btn 次" onclick="核算更新结算单('${转义(月份)}')">更新 ${退差.length} 张退租单</button>` : ''}
+    ${!全部通过 || 退差.length || (核.汇总差异 && 核.汇总差异.length) ? `<button type="button" class="btn 次" onclick="触发AI核算诊断('${转义(月份)}','','ai终端诊断区')">✨ AI 分析报错</button>` : ''}
     ${全部通过
       ? `<button type="button" class="btn" onclick="应用核算结果('${转义(月份)}',false,true)">同步并锁定该月</button>`
       : `<button type="button" class="btn" onclick="核算月('${转义(月份)}')">← 返回修改</button>`}`;
@@ -3249,10 +3267,27 @@ window.核算月 = async function(月份, 预设结果) {
   const 倒补列表 = 核.退房倒补 || [];
   const 倒补段 = 倒补列表.length ? `<div class="核算段"><div class="核算段题">本月退房需租客倒补（${倒补列表.length} 户，供核对是否已追回）</div>${倒补列表.map(t => `<div class="核算差项"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>${转义(t.房号)}</b> 退房日 ${转义(t.日期)}，押金不足抵扣，租客应补 <b>${核算元(t.应补)}</b></span><button type="button" class="btn 次 小" onclick="核算标记倒补已结清(${Number(t.id)},'${月}')">已结清（不再提示）</button></div></div>`).join('')}</div>` : '';
 
+  const 需AI解释 = Boolean(
+    核.有差异 ||
+    (结转核.行 && 结转核.行.length) ||
+    交租异.length ||
+    (核.退房结算差异 && 核.退房结算差异.length) ||
+    (核.影子审计 && !核.影子审计.ok)
+  );
+  const ai条HTML = 需AI解释 ? `<div class="ai核算导条">
+    <span class="ai核算导字">看不懂下方异常或差异说明？可调用已配置的大模型翻译成大白话并给出修改步骤</span>
+    <div class="ai核算导控">
+      <select id="ai核算渠道选" class="ai渠道小选" title="选择使用的 AI 接口"></select>
+      <button type="button" class="btn 次 小" onclick="触发AI核算诊断('${月}','','ai核算主诊断区','ai核算渠道选')">✨ AI 解读全部异常</button>
+    </div>
+  </div>
+  <div id="ai核算主诊断区"></div>` : '';
+
   打开模态(`
     <h2>${月} 自动化核算</h2>
     ${三步条}
     <div class="核算统计">${统计}</div>
+    ${ai条HTML}
     ${!核.第一条通过 ? `<div class="核算错条" style="margin-bottom:10px"><b>⚠ 发现 ${第一条异常Map.size} 间房存在账目异常</b>：下方已自动筛选并排在最前，请核对「房租 / 水电 / 管理费 / 实收」并修正后再点「确认修改并核验」。</div>` : ''}
     ${(金额差.length > 0 && 核.第一条通过) ? `<div class="核算段"><div class="核算段题">解锁后变动的房间（${金额差.length} 间）</div>${核算差异区(核, 金额差)}</div>` : ''}
     ${结转段}
@@ -3274,7 +3309,10 @@ window.核算月 = async function(月份, 预设结果) {
       ${核.有参考快照 ? `<button type="button" class="btn 次" title="不理会本次修改，按解锁前快照原样锁定" onclick="原样锁定月('${月}')">直接锁定(原样)</button>` : `<button type="button" class="btn 次" onclick="强制锁定月('${月}')">直接锁定</button>`}
       <button type="button" class="btn" onclick="确认修改并核验('${月}')">确认修改并核验 →</button>
     </div>`);
-  setTimeout(() => { const el = document.querySelector('.核算内容'); if (el) el.scrollTop = 核算滚动位置; 核算滚动位置 = 0; }, 0);
+  setTimeout(() => {
+    const el = document.querySelector('.核算内容'); if (el) el.scrollTop = 核算滚动位置; 核算滚动位置 = 0;
+    if (需AI解释 && typeof window.填充AI渠道下拉 === 'function') window.填充AI渠道下拉('ai核算渠道选');
+  }, 0);
 };
 
 window.核算筛选房卡 = function(关键词) {
@@ -3535,3 +3573,525 @@ function 锁月卡HTML(k) {
     <div class="锁月卡操">${操}</div>
   </div>`;
 }
+
+// ============ 安全设置：多路 AI 大模型接口配置 ============
+const AI服务预设表 = {
+  deepseek: { 名: 'DeepSeek 官方', 协议: 'openai', 地址: 'https://api.deepseek.com', 默认模型: 'deepseek-chat' },
+  openai: { 名: 'OpenAI / 通用中转', 协议: 'openai', 地址: 'https://api.openai.com/v1', 默认模型: 'gpt-4o-mini' },
+  siliconflow: { 名: '硅基流动', 协议: 'openai', 地址: 'https://api.siliconflow.cn/v1', 默认模型: 'deepseek-ai/DeepSeek-V3' },
+  dashscope: { 名: '通义千问（百炼）', 协议: 'openai', 地址: 'https://dashscope.aliyuncs.com/compatible-mode/v1', 默认模型: 'qwen-plus' },
+  gemini: { 名: 'Google Gemini', 协议: 'gemini', 地址: 'https://generativelanguage.googleapis.com', 默认模型: 'gemini-2.5-flash' },
+  claude: { 名: 'Anthropic Claude', 协议: 'anthropic', 地址: 'https://api.anthropic.com', 默认模型: 'claude-3-5-sonnet-latest' },
+};
+
+function AI协议标签名(proto) {
+  return proto === 'gemini' ? 'Gemini 原生' : (proto === 'anthropic' ? 'Claude 原生' : 'OpenAI 兼容');
+}
+
+function 推断AI端点预览(proto, baseUrl, model) {
+  const s = String(baseUrl || '').trim().replace(/\/+$/, '');
+  if (!s) return '填写 Base URL 后将在此显示实际请求地址';
+  try {
+    const u = new URL(s);
+    let p = u.pathname.replace(/\/+$/, '');
+    if (proto === 'gemini') {
+      if (p.endsWith('/v1beta/models')) p = p.slice(0, -'/v1beta/models'.length);
+      else if (p.endsWith('/v1beta')) p = p.slice(0, -'/v1beta'.length);
+      const m = String(model || 'gemini-2.5-flash').trim().replace(/^models\//, '') || 'gemini-2.5-flash';
+      return `实际请求：${u.origin}${p}/v1beta/models/${m}:generateContent`;
+    }
+    if (proto === 'anthropic') {
+      if (p.endsWith('/v1/messages')) p = p.slice(0, -'/v1/messages'.length);
+      else if (p.endsWith('/v1')) p = p.slice(0, -'/v1'.length);
+      return `实际请求：${u.origin}${p}/v1/messages`;
+    }
+    if (p.endsWith('/chat/completions')) p = p.slice(0, -'/chat/completions'.length);
+    if (!p || p === '/') p = '/v1';
+    return `实际请求：${u.origin}${p}/chat/completions`;
+  } catch (e) {
+    return '地址格式待完善（请以 http:// 或 https:// 开头）';
+  }
+}
+
+function 渲染AI模型选择区HTML() {
+  const pool = Array.isArray(window._ai编辑器模型池) ? window._ai编辑器模型池 : [];
+  if (!pool.length) {
+    return '<div style="font-size:12px;color:var(--次文字);margin-top:6px">提示：填好地址和 API Key 后，点右侧「获取模型列表」即可直接下拉挑选模型，也可手动输入。</div>';
+  }
+  const kw = String(window._ai模型筛选词 || '').trim().toLowerCase();
+  const curModel = String(document.getElementById('ai编_模型')?.value || (window._ai编辑态 && window._ai编辑态.model) || '').trim();
+  const matched = [];
+  for (let i = 0; i < pool.length; i++) {
+    if (!kw || pool[i].toLowerCase().includes(kw)) matched.push({ idx: i, name: pool[i] });
+  }
+  const shown = matched.slice(0, 60);
+  return `<div class="ai模型挑区">
+    <div class="ai模型挑头">
+      <span style="font-size:12px;color:var(--次文字)">已获取 ${pool.length} 个模型${kw ? `（匹配 ${matched.length} 个）` : ''}</span>
+      <input type="text" id="ai模型筛选框" class="ai模型筛输" placeholder="输入关键词筛选模型…" value="${转义(window._ai模型筛选词 || '')}" oninput="筛选AI模型列表(this.value)">
+    </div>
+    <div class="ai模型胶囊群">
+      ${shown.map(item => `<button type="button" class="ai模型胶囊${item.name === curModel ? ' 选中' : ''}" onclick="选AI列表模型(${item.idx})">${转义(item.name)}</button>`).join('') || '<span style="font-size:12px;color:var(--次文字)">没有匹配的模型</span>'}
+    </div>
+    ${matched.length > 60 ? `<div style="font-size:11.5px;color:var(--次文字);margin-top:4px">仅展示前 60 项，可输入关键词进一步缩小范围</div>` : ''}
+  </div>`;
+}
+
+function 渲染AI设置面板HTML() {
+  const cfg = window._ai设置缓存 || { autoFallback: true, providers: [] };
+  const list = Array.isArray(cfg.providers) ? cfg.providers : [];
+  const 可用数 = list.filter(p => p.enabled && p.hasKey && p.model).length;
+  const 编辑 = window._ai编辑态 || null;
+
+  const 列表HTML = list.length
+    ? `<div class="ai渠道列">
+        ${list.map(p => {
+          const lt = p.lastTest;
+          const 测试标 = lt
+            ? `<span class="ai测标 ${lt.ok ? '对' : '错'}" title="${转义(lt.message || '')}">${lt.ok ? `✓ ${lt.latencyMs || 0}ms` : '✕ 连接失败'}${lt.time ? ' · ' + 转义(lt.time) : ''}</span>`
+            : '<span class="ai测标 空">未测试</span>';
+          return `<div class="ai渠道卡${p.enabled ? '' : ' 停用'}${p.isPrimary ? ' 主用' : ''}">
+            <div class="ai渠道卡左">
+              <div class="ai渠道顶">
+                <b>${转义(p.name)}</b>
+                ${p.isPrimary ? '<span class="徽章 已核收">主用</span>' : ''}
+                <span class="ai协议标">${转义(AI协议标签名(p.protocol))}</span>
+                ${!p.enabled ? '<span class="徽章">已停用</span>' : ''}
+                ${测试标}
+              </div>
+              <div class="ai渠道元">
+                <span>模型：<code>${转义(p.model || '未选择')}</code></span>
+                <span>地址：<code>${转义(p.baseUrl || '')}</code></span>
+                <span>Key：<code>${转义(p.apiKeyMasked || (p.hasKey ? '已配置' : '未配置'))}</code></span>
+              </div>
+            </div>
+            <div class="ai渠道操">
+              <label class="ai小开关" title="启用或停用此接口"><input type="checkbox" ${p.enabled ? 'checked' : ''} onchange="切换AI渠道启用('${转义(p.id)}',this.checked)"><span>启用</span></label>
+              ${!p.isPrimary ? `<button type="button" class="btn 次 小" onclick="设为AI主渠道('${转义(p.id)}')">设为主用</button>` : ''}
+              <button type="button" class="btn 次 小" id="ai测钮_${转义(p.id)}" onclick="测试已存AI渠道('${转义(p.id)}')">测试连接</button>
+              <button type="button" class="btn 次 小" onclick="打开AI渠道编辑('${转义(p.id)}')">编辑</button>
+              <button type="button" class="btn 次 小" onclick="删除AI渠道('${转义(p.id)}')">删除</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`
+    : `<div class="ai空引导">尚未接入任何大模型 API。点击右上角「+ 添加 API」，支持同时配置多个（DeepSeek、Gemini、Claude 或任意 OpenAI 中转），主用故障时可自动无缝切换到备用接口。</div>`;
+
+  let 表单HTML = '';
+  if (编辑) {
+    window._ai编辑器模型池 = Array.isArray(编辑.models) ? 编辑.models : [];
+    const 已有 = Boolean(编辑.id);
+    表单HTML = `<div class="ai编辑盒" id="ai编辑盒">
+      <div class="ai编辑头">
+        <h3>${已有 ? `编辑接口：${转义(编辑.name)}` : '添加大模型接口'}</h3>
+        <button type="button" class="btn 次 小" onclick="取消AI渠道编辑()">收起</button>
+      </div>
+      <div class="ai预设条">
+        <span style="font-size:12px;color:var(--次文字)">快速填入：</span>
+        <button type="button" class="ai预设钮" onclick="套用AI预设('deepseek')">DeepSeek</button>
+        <button type="button" class="ai预设钮" onclick="套用AI预设('openai')">OpenAI / 中转</button>
+        <button type="button" class="ai预设钮" onclick="套用AI预设('siliconflow')">硅基流动</button>
+        <button type="button" class="ai预设钮" onclick="套用AI预设('dashscope')">通义千问</button>
+        <button type="button" class="ai预设钮" onclick="套用AI预设('gemini')">Gemini</button>
+        <button type="button" class="ai预设钮" onclick="套用AI预设('claude')">Claude</button>
+      </div>
+      <div class="表单" style="margin-top:10px">
+        <div class="字段">
+          <label>接口名称（自己好记就行）</label>
+          <input id="ai编_名" value="${转义(编辑.name || '')}" placeholder="如：DeepSeek 主力 / 中转备用">
+        </div>
+        <div class="字段">
+          <label>接口协议</label>
+          <select id="ai编_协议" onchange="预览AI端点()">
+            <option value="openai" ${编辑.protocol === 'openai' ? 'selected' : ''}>OpenAI 兼容（DeepSeek / 中转站 / 通义 / Ollama）</option>
+            <option value="gemini" ${编辑.protocol === 'gemini' ? 'selected' : ''}>Google Gemini 原生</option>
+            <option value="anthropic" ${编辑.protocol === 'anthropic' ? 'selected' : ''}>Anthropic Claude 原生</option>
+          </select>
+        </div>
+        <div class="字段" style="grid-column:1 / -1">
+          <label>Base URL（接口地址）</label>
+          <input id="ai编_地址" value="${转义(编辑.baseUrl || '')}" placeholder="https://api.deepseek.com" oninput="预览AI端点()" autocomplete="off">
+          <div id="ai端点预览" style="font-size:12px;color:var(--次文字);margin-top:4px">${转义(推断AI端点预览(编辑.protocol, 编辑.baseUrl, 编辑.model))}</div>
+        </div>
+        <div class="字段" style="grid-column:1 / -1">
+          <label>API Key${已有 && 编辑.hasKey ? `（当前已保存 ${转义(编辑.apiKeyMasked)}，留空则保留原 Key）` : ''}</label>
+          <div style="position:relative;display:flex;align-items:center">
+            <input id="ai编_密钥" type="password" value="" placeholder="${已有 && 编辑.hasKey ? '已配置，留空保持不变；输入新 Key 则覆盖' : 'sk-...'}" autocomplete="new-password" data-lpignore="true" style="width:100%;padding-right:38px">
+            <button type="button" onclick="切换密码框显隐('ai编_密钥', this)" aria-label="显示或隐藏 API Key" title="显示或隐藏 API Key" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;padding:4px;cursor:pointer;color:var(--次文字);display:flex;align-items:center;justify-content:center">${TS眼睛图标.闭}</button>
+          </div>
+        </div>
+        <div class="字段" style="grid-column:1 / -1">
+          <label>模型名称</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input id="ai编_模型" value="${转义(编辑.model || '')}" placeholder="填写或从下方获取模型列表点选" oninput="预览AI端点()" style="flex:1;min-width:200px">
+            <button type="button" class="btn 次" id="ai拉模型钮" onclick="拉取AI表单模型()">获取模型列表</button>
+          </div>
+          <div id="ai模型选择容器">${渲染AI模型选择区HTML()}</div>
+        </div>
+      </div>
+      <div class="工具栏" style="margin-top:12px;justify-content:space-between;flex-wrap:wrap">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+          <input type="checkbox" id="ai编_主用" ${编辑.isPrimary ? 'checked' : ''}>
+          <span>设为默认主用接口</span>
+        </label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn 次" id="ai表单测试钮" onclick="测试AI表单连接()">测试连接</button>
+          <button type="button" class="btn 次" onclick="取消AI渠道编辑()">取消</button>
+          <button type="button" class="btn" onclick="保存AI渠道表单()">保存接口</button>
+        </div>
+      </div>
+      <div id="ai表单测试结果" style="margin-top:10px"></div>
+    </div>`;
+  }
+
+  return `
+    <div class="ai面板头">
+      <div>
+        <h2 style="margin:0 0 4px">AI 大模型接口 ${可用数 ? `<span class="徽章 已核收">已就绪 ${可用数} 个</span>` : '<span class="徽章">未配置</span>'}</h2>
+        <p style="color:var(--次文字);font-size:13px;margin:0">可接入多个接口作为主备容灾。API Key 仅加密/隔离保存在服务端，发送前自动剥离租客姓名、电话与身份证号。</p>
+      </div>
+      <div class="ai面板顶操">
+        <label class="ai小开关" title="主用接口超时、限流或挂掉时，自动按顺序尝试下一个已启用接口">
+          <input type="checkbox" ${cfg.autoFallback ? 'checked' : ''} onchange="切换AI自动切换(this.checked)">
+          <span>主接口失败自动切换备用</span>
+        </label>
+        <button type="button" class="btn" onclick="打开AI渠道编辑('')">+ 添加 API</button>
+      </div>
+    </div>
+    ${列表HTML}
+    ${表单HTML}`;
+}
+
+function 刷新AI设置区DOM() {
+  const panel = document.querySelector('[data-安全面板="ai"]');
+  if (panel) panel.innerHTML = 渲染AI设置面板HTML();
+  const tabBtn = document.querySelector('[data-安全页签="ai"]');
+  if (tabBtn) {
+    const list = (window._ai设置缓存 && window._ai设置缓存.providers) || [];
+    const n = list.filter(p => p.enabled && p.hasKey && p.model).length;
+    tabBtn.textContent = 'AI 接口' + (n ? ` · ${n}` : '');
+  }
+}
+
+window.套用AI预设 = function(键) {
+  const p = AI服务预设表[键];
+  if (!p) return;
+  const 名 = document.getElementById('ai编_名');
+  const 协 = document.getElementById('ai编_协议');
+  const 地 = document.getElementById('ai编_地址');
+  const 模 = document.getElementById('ai编_模型');
+  if (名 && !名.value.trim()) 名.value = p.名;
+  if (协) 协.value = p.协议;
+  if (地) 地.value = p.地址;
+  if (模 && !模.value.trim()) 模.value = p.默认模型;
+  window.预览AI端点();
+};
+
+window.预览AI端点 = function() {
+  const proto = document.getElementById('ai编_协议')?.value || 'openai';
+  const addr = document.getElementById('ai编_地址')?.value || '';
+  const model = document.getElementById('ai编_模型')?.value || '';
+  const el = document.getElementById('ai端点预览');
+  if (el) el.textContent = 推断AI端点预览(proto, addr, model);
+};
+
+window.打开AI渠道编辑 = function(id) {
+  const list = (window._ai设置缓存 && window._ai设置缓存.providers) || [];
+  window._ai模型筛选词 = '';
+  if (id) {
+    const item = list.find(x => x.id === id);
+    if (!item) return;
+    window._ai编辑态 = { ...item, models: [...(item.models || [])] };
+  } else {
+    window._ai编辑态 = {
+      id: '',
+      name: '',
+      protocol: 'openai',
+      baseUrl: '',
+      model: '',
+      models: [],
+      hasKey: false,
+      apiKeyMasked: '',
+      enabled: true,
+      isPrimary: list.length === 0,
+    };
+  }
+  刷新AI设置区DOM();
+  setTimeout(() => document.getElementById('ai编辑盒')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 30);
+};
+
+window.取消AI渠道编辑 = function() {
+  window._ai编辑态 = null;
+  window._ai编辑器模型池 = [];
+  window._ai模型筛选词 = '';
+  刷新AI设置区DOM();
+};
+
+function 读取AI编辑表单数据() {
+  const cur = window._ai编辑态 || {};
+  return {
+    id: cur.id || '',
+    name: (document.getElementById('ai编_名')?.value || '').trim(),
+    protocol: document.getElementById('ai编_协议')?.value || 'openai',
+    baseUrl: (document.getElementById('ai编_地址')?.value || '').trim(),
+    apiKey: (document.getElementById('ai编_密钥')?.value || '').trim(),
+    model: (document.getElementById('ai编_模型')?.value || '').trim(),
+    isPrimary: Boolean(document.getElementById('ai编_主用')?.checked),
+    models: Array.isArray(window._ai编辑器模型池) ? window._ai编辑器模型池 : [],
+  };
+}
+
+window.拉取AI表单模型 = async function() {
+  const btn = document.getElementById('ai拉模型钮');
+  const form = 读取AI编辑表单数据();
+  if (!form.baseUrl) { 提示('请先填写 Base URL'); return; }
+  if (!form.apiKey && !form.id) { 提示('请先填写 API Key'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = '获取中...'; }
+  try {
+    const r = await api('/api/ai/models', {
+      method: 'POST',
+      body: { id: form.id, protocol: form.protocol, baseUrl: form.baseUrl, apiKey: form.apiKey },
+    });
+    if (!r || !r.ok) {
+      提示((r && r.错误) || '获取模型列表失败');
+      return;
+    }
+    window._ai编辑器模型池 = Array.isArray(r.models) ? r.models : [];
+    if (window._ai编辑态) window._ai编辑态.models = [...window._ai编辑器模型池];
+    window._ai模型筛选词 = '';
+    const box = document.getElementById('ai模型选择容器');
+    if (box) box.innerHTML = 渲染AI模型选择区HTML();
+    const 模框 = document.getElementById('ai编_模型');
+    if (模框 && !模框.value.trim() && window._ai编辑器模型池.length) {
+      模框.value = window._ai编辑器模型池[0];
+      window.预览AI端点();
+      if (box) box.innerHTML = 渲染AI模型选择区HTML();
+    }
+    提示(r.提示 || `已获取 ${window._ai编辑器模型池.length} 个模型`);
+  } catch (e) {
+    提示('获取模型失败：' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '获取模型列表'; }
+  }
+};
+
+window.筛选AI模型列表 = function(val) {
+  window._ai模型筛选词 = String(val || '');
+  const box = document.getElementById('ai模型选择容器');
+  if (!box) return;
+  const caret = document.activeElement && document.activeElement.id === 'ai模型筛选框' ? document.activeElement.selectionStart : null;
+  box.innerHTML = 渲染AI模型选择区HTML();
+  const inp = document.getElementById('ai模型筛选框');
+  if (inp && caret !== null) {
+    inp.focus();
+    try { inp.setSelectionRange(caret, caret); } catch (e) {}
+  }
+};
+
+window.选AI列表模型 = function(idx) {
+  const pool = Array.isArray(window._ai编辑器模型池) ? window._ai编辑器模型池 : [];
+  const model = pool[idx];
+  if (!model) return;
+  const 模框 = document.getElementById('ai编_模型');
+  if (模框) 模框.value = model;
+  if (window._ai编辑态) window._ai编辑态.model = model;
+  window.预览AI端点();
+  const box = document.getElementById('ai模型选择容器');
+  if (box) box.innerHTML = 渲染AI模型选择区HTML();
+};
+
+window.测试AI表单连接 = async function() {
+  const btn = document.getElementById('ai表单测试钮');
+  const resBox = document.getElementById('ai表单测试结果');
+  const form = 读取AI编辑表单数据();
+  if (!form.baseUrl) { 提示('请先填写 Base URL'); return; }
+  if (!form.apiKey && !form.id) { 提示('请先填写 API Key'); return; }
+  if (!form.model) { 提示('请先填写或选择一个模型'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = '测试中...'; }
+  if (resBox) resBox.innerHTML = '<div class="ai测果 测中">正在发送测试请求，请稍候…</div>';
+  try {
+    const r = await api('/api/ai/test', {
+      method: 'POST',
+      body: { id: form.id, protocol: form.protocol, baseUrl: form.baseUrl, apiKey: form.apiKey, model: form.model },
+    });
+    if (r && r.ok) {
+      if (resBox) resBox.innerHTML = `<div class="ai测果 对">✓ 连接成功（耗时 ${r.latencyMs}ms · 模型 <code>${转义(r.model)}</code>）：${转义(r.reply || '连接正常')}</div>`;
+      if (form.id) {
+        const latest = await api('/api/ai/providers').catch(() => null);
+        if (latest && latest.providers) window._ai设置缓存 = latest;
+      }
+    } else {
+      if (resBox) resBox.innerHTML = `<div class="ai测果 错">✕ 连接失败：${转义((r && r.错误) || '未知错误')}</div>`;
+    }
+  } catch (e) {
+    if (resBox) resBox.innerHTML = `<div class="ai测果 错">✕ 请求失败：${转义(e.message)}</div>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '测试连接'; }
+  }
+};
+
+window.保存AI渠道表单 = async function() {
+  const form = 读取AI编辑表单数据();
+  if (!form.name) { 提示('请填写接口名称'); return; }
+  if (!form.baseUrl) { 提示('请填写 Base URL'); return; }
+  if (!form.id && !form.apiKey) { 提示('请填写 API Key'); return; }
+  const r = await api('/api/ai/providers', { method: 'POST', body: form });
+  if (!r || r.错误) { 提示((r && r.错误) || '保存失败'); return; }
+  window._ai设置缓存 = r;
+  window._ai编辑态 = null;
+  window._ai编辑器模型池 = [];
+  window._ai模型筛选词 = '';
+  const allRes = await api('/api/all').catch(() => null);
+  if (allRes && allRes.settings) 全局.settings = allRes.settings;
+  提示('AI 接口已保存');
+  刷新AI设置区DOM();
+};
+
+window.测试已存AI渠道 = async function(id) {
+  const btn = document.getElementById('ai测钮_' + id);
+  if (btn) { btn.disabled = true; btn.textContent = '测试中...'; }
+  try {
+    const r = await api('/api/ai/test', { method: 'POST', body: { id } });
+    const latest = await api('/api/ai/providers').catch(() => null);
+    if (latest && latest.providers) window._ai设置缓存 = latest;
+    刷新AI设置区DOM();
+    if (r && r.ok) 提示(`测试通过（${r.latencyMs}ms）：${r.reply || '连接正常'}`);
+    else 提示('测试失败：' + ((r && r.错误) || '未知错误'));
+  } catch (e) {
+    提示('测试失败：' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '测试连接'; }
+  }
+};
+
+window.设为AI主渠道 = async function(id) {
+  const r = await api('/api/ai/providers/settings', { method: 'PUT', body: { primaryId: id } });
+  if (!r || r.错误) { 提示((r && r.错误) || '设置失败'); return; }
+  window._ai设置缓存 = r;
+  提示('已切换默认主用接口');
+  刷新AI设置区DOM();
+};
+
+window.切换AI渠道启用 = async function(id, enabled) {
+  const r = await api('/api/ai/providers/settings', { method: 'PUT', body: { toggleId: id, enabled: Boolean(enabled) } });
+  if (!r || r.错误) { 提示((r && r.错误) || '操作失败'); return; }
+  window._ai设置缓存 = r;
+  const allRes = await api('/api/all').catch(() => null);
+  if (allRes && allRes.settings) 全局.settings = allRes.settings;
+  刷新AI设置区DOM();
+};
+
+window.切换AI自动切换 = async function(autoFallback) {
+  const r = await api('/api/ai/providers/settings', { method: 'PUT', body: { autoFallback: Boolean(autoFallback) } });
+  if (!r || r.错误) { 提示((r && r.错误) || '设置失败'); return; }
+  window._ai设置缓存 = r;
+  提示(r.autoFallback ? '已开启主接口失败自动切换备用' : '已关闭自动切换备用');
+};
+
+window.删除AI渠道 = async function(id) {
+  if (!(await 询问确认('删除 AI 接口', '确定删除这个 AI 接口配置吗？'))) return;
+  const r = await api(`/api/ai/providers/${id}`, { method: 'DELETE' });
+  if (!r || r.错误) { 提示((r && r.错误) || '删除失败'); return; }
+  window._ai设置缓存 = r;
+  if (window._ai编辑态 && window._ai编辑态.id === id) window._ai编辑态 = null;
+  const allRes = await api('/api/all').catch(() => null);
+  if (allRes && allRes.settings) 全局.settings = allRes.settings;
+  提示('已删除 AI 接口');
+  刷新AI设置区DOM();
+};
+
+window.填充AI渠道下拉 = async function(selectId) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  const cfg = await api('/api/ai/providers').catch(() => ({ providers: [] }));
+  window._ai设置缓存 = cfg;
+  const 可用 = (cfg.providers || []).filter(p => p.enabled && p.hasKey && p.model);
+  if (可用.length <= 1) {
+    sel.style.display = 'none';
+    sel.innerHTML = '<option value="">默认主用</option>';
+    return;
+  }
+  sel.style.display = '';
+  sel.innerHTML = `<option value="">自动（主用优先容灾）</option>` +
+    可用.map(p => `<option value="${转义(p.id)}">${转义(p.name)}${p.isPrimary ? ' [主用]' : ''} · ${转义(p.model)}</option>`).join('');
+};
+
+window.触发AI核算诊断 = async function(月份, 房号, 容器id, 渠道下拉id) {
+  const box = document.getElementById(容器id);
+  if (!box) return;
+  const providerId = 渠道下拉id ? (document.getElementById(渠道下拉id)?.value || '') : '';
+  box.innerHTML = `<div class="ai诊断面板 加载"><span>⏳ 正在打包脱敏账务证据并请大模型诊断原因，请稍候…</span></div>`;
+  try {
+    const r = await api('/api/ai/diagnose-audit', {
+      method: 'POST',
+      body: { 月份, 房号: 房号 || '', providerId },
+    });
+    if (!r || !r.ok) {
+      const 缺配 = String((r && r.错误) || '').includes('尚未配置');
+      box.innerHTML = `<div class="ai诊断面板 错">
+        <div class="ai诊断头"><b>✕ AI 诊断失败</b><button type="button" class="ai关钮" onclick="关闭AI诊断面板('${转义(容器id)}')">收起</button></div>
+        <div class="ai诊断文">${转义((r && r.错误) || '未知错误')}</div>
+        ${缺配 ? `<div style="margin-top:8px"><button type="button" class="btn 次 小" onclick="关闭模态();跳转AI接口设置()">前往配置 AI 接口</button></div>` : ''}
+      </div>`;
+      return;
+    }
+    const 切标 = r.switchedFrom ? `（主用 ${转义(r.switchedFrom)} 异常，已自动切换）` : '';
+    window._ai最近诊断文 = window._ai最近诊断文 || {};
+    window._ai最近诊断文[容器id] = r.分析 || '';
+    box.innerHTML = `<div class="ai诊断面板">
+      <div class="ai诊断头">
+        <div class="ai诊断标"><b>✨ AI 账务诊断</b><span class="ai来源标">${转义(r.providerName)} · ${转义(r.model)} · ${r.latencyMs || 0}ms${切标}</span></div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button type="button" class="ai微钮" onclick="复制AI诊断文本('${转义(容器id)}')">复制</button>
+          <button type="button" class="ai关钮" onclick="关闭AI诊断面板('${转义(容器id)}')">收起</button>
+        </div>
+      </div>
+      <div class="ai诊断正文">${渲染AI文本HTML(r.分析 || '')}</div>
+    </div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="ai诊断面板 错">
+      <div class="ai诊断头"><b>✕ AI 诊断请求异常</b><button type="button" class="ai关钮" onclick="关闭AI诊断面板('${转义(容器id)}')">收起</button></div>
+      <div class="ai诊断文">${转义(e.message)}</div>
+    </div>`;
+  }
+};
+
+window.关闭AI诊断面板 = function(容器id) {
+  const el = document.getElementById(容器id);
+  if (el) el.innerHTML = '';
+};
+
+window.复制AI诊断文本 = async function(key) {
+  const txt = (window._ai最近诊断文 && window._ai最近诊断文[key]) || '';
+  if (!txt) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    提示('已复制诊断建议');
+  } catch (e) {
+    提示('复制失败，请手动选中复制');
+  }
+};
+
+window.跳转AI接口设置 = async function() {
+  安全设置页签 = 'ai';
+  写状态('安全设置页签', 'ai');
+  设置节点 = '安全';
+  当前页 = '设置';
+  if (typeof 写入当前路由 === 'function') 写入当前路由();
+  if (typeof 同步导航高亮 === 'function') 同步导航高亮();
+  if (typeof 更新当前页标题 === 'function') 更新当前页标题();
+  await 渲染();
+  window.scrollTo(0, 0);
+};
+

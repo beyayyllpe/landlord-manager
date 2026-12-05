@@ -107,6 +107,7 @@ async function 渲染账单(容器) {
       <div class="总账单右">
         <div class="总账单右顶">
           <button type="button" class="淡操作链" onclick="汇总月份=全局.settings.当前月份;渲染()">本月</button>
+          <button type="button" class="淡操作链" onclick="打开AI数据分析('${月}')">✨ AI 分析</button>
           <button type="button" class="淡操作链" onclick="打开分享账单弹窗('${月}')">分享账单</button>
           <button type="button" class="黑胶囊钮" onclick="显示全部账单()">全部账单</button>
         </div>
@@ -553,4 +554,195 @@ function 日租图表(daily, 月, 单日) {
   return `<div class="表格容器"><table><tr><th>日期</th><th>金额</th><th class="数字">当日合计</th></tr>
     ${行 || '<tr><td colspan="3" class="空">无日租</td></tr>'}</table></div>`;
 }
+
+// ============ 汇总页：AI 经营数据分析抽屉（不调用打开模态，避免状态冲突） ============
+const AI经营快捷提示 = [
+  { 标题: '📊 本月经营与收租诊断', 问题: '请帮我全面分析当前基准月份的月租收缴进度、未收欠款、待补押金与空置情况，指出最需要跟进的风险房号。' },
+  { 标题: '🛏️ 日租入住与收益分析', 问题: '请帮我分析本月的日租入住笔数、各房号收益表现和钟点房占比，哪几间日租房表现好或偏低？' },
+  { 标题: '⚡ 水电与支出异常排查', 问题: '请排查本月水费/电费偏高或为 0 的异常房间，以及支出明细中有无大额或需要关注的项目。' },
+  { 标题: '📈 近期利润走势总结', 问题: '结合近 12 个月历史趋势，总结月租、日租、支出与净利润（扣完固定房租成本后）的走势与改进建议。' },
+];
+
+function 确保AI分析状态(月份) {
+  if (!window._ai分析状态) {
+    window._ai分析状态 = { 月份: 月份 || (全局.settings && 全局.settings.当前月份) || '', 对话: [], 加载中: false, 渠道列表: [], 选渠道: '' };
+  } else if (月份 && window._ai分析状态.月份 !== 月份 && !window._ai分析状态.对话.length) {
+    window._ai分析状态.月份 = 月份;
+  }
+  return window._ai分析状态;
+}
+
+window.打开AI数据分析 = async function(月份) {
+  const st = 确保AI分析状态(月份);
+  let wrap = document.getElementById('ai分析遮罩');
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.id = 'ai分析遮罩';
+    wrap.className = 'ai分析遮罩';
+    document.body.appendChild(wrap);
+  }
+  const cfg = await api('/api/ai/providers').catch(() => ({ providers: [] }));
+  st.渠道列表 = (cfg.providers || []).filter(p => p.enabled && p.hasKey && p.model);
+  渲染AI数据分析内容();
+};
+
+window.关闭AI数据分析 = function() {
+  const wrap = document.getElementById('ai分析遮罩');
+  if (wrap) wrap.remove();
+};
+
+function 渲染AI数据分析内容() {
+  const wrap = document.getElementById('ai分析遮罩');
+  if (!wrap) return;
+  const st = 确保AI分析状态('');
+  const 可用 = st.渠道列表 || [];
+  const 渠道选HTML = 可用.length
+    ? `<select id="ai分析渠道选" class="ai渠道小选" onchange="切换AI分析渠道(this.value)">
+        <option value="" ${!st.选渠道 ? 'selected' : ''}>${可用.length > 1 ? '自动（主用优先容灾）' : 转义(可用[0].name)}</option>
+        ${可用.length > 1 ? 可用.map(p => `<option value="${转义(p.id)}" ${st.选渠道 === p.id ? 'selected' : ''}>${转义(p.name)}${p.isPrimary ? ' [主用]' : ''} · ${转义(p.model)}</option>`).join('') : ''}
+      </select>`
+    : `<button type="button" class="btn 次 小" onclick="关闭AI数据分析();跳转AI接口设置()">去配置 AI 接口</button>`;
+
+  const 消息HTML = st.对话.length
+    ? st.对话.map((m, idx) => {
+        if (m.role === 'user') {
+          return `<div class="ai聊泡 我"><div class="ai聊内容">${转义(m.content)}</div></div>`;
+        }
+        const 切标 = m.switchedFrom ? `（${转义(m.switchedFrom)} 异常已自动切换）` : '';
+        return `<div class="ai聊泡 助手${m.isErr ? ' 错' : ''}">
+          <div class="ai聊头">
+            <span>${m.isErr ? '✕ 请求失败' : `✨ ${转义(m.providerName || 'AI')} · ${转义(m.model || '')} · ${m.latencyMs || 0}ms${切标}`}</span>
+            ${!m.isErr ? `<button type="button" class="ai微钮" onclick="复制AI分析消息(${idx})">复制</button>` : ''}
+          </div>
+          <div class="ai诊断正文">${m.isErr ? 转义(m.content) : 渲染AI文本HTML(m.content)}</div>
+        </div>`;
+      }).join('')
+    : `<div class="ai空引导" style="margin:8px 0">
+        <b>你可以直接点击上方快捷问题，或在下方自由提问</b>（例如：“哪个房水电偏高？”、“本月实际盈利多少？”、“哪些房还没结清？”）。<br>
+        <span style="font-size:12px;color:var(--次文字)">所有发往大模型的数据均已自动剔除租客姓名、手机号与身份证号，且 AI 仅做只读分析、不会改账。</span>
+      </div>`;
+
+  wrap.innerHTML = `<div class="ai分析抽屉" role="dialog" aria-label="AI 经营数据分析">
+    <div class="ai分析顶">
+      <div>
+        <h2 style="margin:0;font-size:17px">✨ AI 经营数据分析</h2>
+        <div style="font-size:12px;color:var(--次文字);margin-top:2px">基于脱敏账务快照、日租、支出与近 12 个月走势回答</div>
+      </div>
+      <div class="ai分析顶操">
+        <input type="month" value="${转义(st.月份)}" onchange="切换AI分析月份(this.value)" style="width:136px;padding:4px 8px;font-size:12.5px">
+        ${渠道选HTML}
+        ${st.对话.length ? `<button type="button" class="btn 次 小" onclick="清空AI分析对话()">清空</button>` : ''}
+        <button type="button" class="btn 次 小" onclick="关闭AI数据分析()">关闭</button>
+      </div>
+    </div>
+    <div class="ai快捷列">
+      ${AI经营快捷提示.map((x, idx) => `<button type="button" class="ai快捷钮" ${st.加载中 ? 'disabled' : ''} onclick="发送AI快捷分析(${idx})">${转义(x.标题)}</button>`).join('')}
+    </div>
+    <div class="ai聊滚动" id="ai分析消息区">
+      ${消息HTML}
+      ${st.加载中 ? '<div class="ai聊泡 助手 加载"><span>⏳ 正在分析账务数据，请稍候…</span></div>' : ''}
+    </div>
+    <div class="ai分析底">
+      <textarea id="ai分析输入框" rows="2" placeholder="${可用.length ? '输入你想了解的经营数据问题（Enter 发送，Shift+Enter 换行）…' : '请先在「设置 → 安全设置 → AI 接口」中配置至少一个可用的大模型 API'}" ${st.加载中 ? 'disabled' : ''} onkeydown="处理AI分析按键(event)"></textarea>
+      <button type="button" class="btn" ${st.加载中 ? 'disabled' : ''} onclick="提交AI分析问题()">发送</button>
+    </div>
+  </div>`;
+  const sc = document.getElementById('ai分析消息区');
+  if (sc) sc.scrollTop = sc.scrollHeight;
+}
+
+window.切换AI分析月份 = function(v) {
+  const st = 确保AI分析状态('');
+  if (v) st.月份 = v;
+};
+
+window.切换AI分析渠道 = function(v) {
+  const st = 确保AI分析状态('');
+  st.选渠道 = v || '';
+};
+
+window.清空AI分析对话 = function() {
+  const st = 确保AI分析状态('');
+  st.对话 = [];
+  渲染AI数据分析内容();
+};
+
+window.发送AI快捷分析 = function(idx) {
+  const item = AI经营快捷提示[idx];
+  if (!item) return;
+  const inp = document.getElementById('ai分析输入框');
+  if (inp) inp.value = item.问题;
+  提交AI分析问题();
+};
+
+window.处理AI分析按键 = function(ev) {
+  if (ev && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+    ev.preventDefault();
+    提交AI分析问题();
+  }
+};
+
+window.提交AI分析问题 = async function() {
+  const st = 确保AI分析状态('');
+  if (st.加载中) return;
+  const inp = document.getElementById('ai分析输入框');
+  const 问题 = String((inp && inp.value) || '').trim();
+  if (!问题) { 提示('请输入想分析的问题'); return; }
+  if (!st.渠道列表 || !st.渠道列表.length) {
+    提示('请先在「设置 → 安全设置 → AI 接口」中添加并启用至少一个 API');
+    return;
+  }
+  const 历史对话 = st.对话.filter(m => !m.isErr).slice(-6).map(m => ({ role: m.role, content: m.content }));
+  st.对话.push({ role: 'user', content: 问题 });
+  st.加载中 = true;
+  渲染AI数据分析内容();
+
+  try {
+    const r = await api('/api/ai/analyze-data', {
+      method: 'POST',
+      body: { 月份: st.月份, 问题, 历史对话, providerId: st.选渠道 || '' },
+    });
+    if (r && r.ok) {
+      st.对话.push({
+        role: 'assistant',
+        content: r.分析 || '',
+        providerName: r.providerName,
+        model: r.model,
+        latencyMs: r.latencyMs,
+        switchedFrom: r.switchedFrom || '',
+      });
+    } else {
+      st.对话.push({ role: 'assistant', isErr: true, content: (r && r.错误) || '请求失败' });
+    }
+  } catch (e) {
+    st.对话.push({ role: 'assistant', isErr: true, content: e.message || '网络异常' });
+  } finally {
+    st.加载中 = false;
+    渲染AI数据分析内容();
+  }
+};
+
+window.复制AI分析消息 = async function(idx) {
+  const st = 确保AI分析状态('');
+  const m = st.对话[idx];
+  if (!m || !m.content) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(m.content);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = m.content;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    提示('已复制分析内容');
+  } catch (e) {
+    提示('复制失败，请手动选中复制');
+  }
+};
+
 

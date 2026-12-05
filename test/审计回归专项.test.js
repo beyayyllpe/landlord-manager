@@ -228,6 +228,185 @@ async function main() {
       assert.strictEqual(wOk.status, 200, '恢复后普通写接口应恢复正常');
     });
 
+    // ============ AI 多路接口、故障转移、SSRF 防护与隐私脱敏专项 ============
+    let primaryFail = false;
+    const capturedBodies = [];
+    const mockAiServer = http.createServer((mreq, mres) => {
+      let body = '';
+      mreq.on('data', c => { body += c; });
+      mreq.on('end', () => {
+        const url = String(mreq.url || '');
+        if (url.startsWith('/primary/')) {
+          if (primaryFail) {
+            mres.writeHead(502, { 'Content-Type': 'application/json' });
+            mres.end(JSON.stringify({ error: { message: 'upstream 502' } }));
+            return;
+          }
+          if (url === '/primary/v1/models') {
+            mres.writeHead(200, { 'Content-Type': 'application/json' });
+            mres.end(JSON.stringify({ data: [{ id: 'primary-chat' }, { id: 'primary-pro' }] }));
+            return;
+          }
+          if (url === '/primary/v1/chat/completions') {
+            capturedBodies.push({ url, headers: mreq.headers, body });
+            mres.writeHead(200, { 'Content-Type': 'application/json' });
+            mres.end(JSON.stringify({ choices: [{ message: { content: '连接正常' } }] }));
+            return;
+          }
+        }
+        if (url.startsWith('/backup/')) {
+          if (url === '/backup/v1/models') {
+            mres.writeHead(200, { 'Content-Type': 'application/json' });
+            mres.end(JSON.stringify({ data: [{ id: 'backup-chat-1' }, { id: 'backup-reasoner' }] }));
+            return;
+          }
+          if (url === '/backup/v1/chat/completions') {
+            capturedBodies.push({ url, headers: mreq.headers, body });
+            mres.writeHead(200, { 'Content-Type': 'application/json' });
+            mres.end(JSON.stringify({ choices: [{ message: { content: '诊断结论：已切换备用通道完成分析' } }] }));
+            return;
+          }
+        }
+        if (url.startsWith('/gemini/')) {
+          if (url === '/gemini/v1beta/models') {
+            assert.strictEqual(mreq.headers['x-goog-api-key'], 'gem-secret-9999');
+            mres.writeHead(200, { 'Content-Type': 'application/json' });
+            mres.end(JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] }));
+            return;
+          }
+          if (url.includes(':generateContent')) {
+            assert.strictEqual(mreq.headers['x-goog-api-key'], 'gem-secret-9999');
+            capturedBodies.push({ url, headers: mreq.headers, body });
+            mres.writeHead(200, { 'Content-Type': 'application/json' });
+            mres.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: '连接正常' }] } }] }));
+            return;
+          }
+        }
+        mres.writeHead(404, { 'Content-Type': 'application/json' });
+        mres.end(JSON.stringify({ error: 'not found' }));
+      });
+    });
+
+    await new Promise(resolve => mockAiServer.listen(0, '127.0.0.1', resolve));
+    const mockPort = mockAiServer.address().port;
+    const mockOrigin = `http://127.0.0.1:${mockPort}`;
+
+    try {
+      await test('AI-01: 多渠道配置保存、Key 脱敏下发、保留原 Key 与 SSRF 拦截', async () => {
+        const ssrfMeta = await req('POST', '/api/ai/providers', {
+          name: '恶意元数据', protocol: 'openai', baseUrl: 'http://169.254.169.254/latest', apiKey: 'sk-123456', model: 'x'
+        });
+        assert.strictEqual(ssrfMeta.status, 400, '应拦截云元数据地址');
+        const ssrfSelf = await req('POST', '/api/ai/providers', {
+          name: '自指端口', protocol: 'openai', baseUrl: `http://127.0.0.1:${PORT}/api`, apiKey: 'sk-123456', model: 'x'
+        });
+        assert.strictEqual(ssrfSelf.status, 400, '应拦截本系统自身端口');
+
+        const p1 = await req('POST', '/api/ai/providers', {
+          name: '主用通道', protocol: 'openai', baseUrl: `${mockOrigin}/primary/v1`, apiKey: 'sk-primary-secret-1234', model: 'primary-chat', isPrimary: true
+        });
+        assert.strictEqual(p1.status, 200);
+        const p2 = await req('POST', '/api/ai/providers', {
+          name: '备用通道', protocol: 'openai', baseUrl: `${mockOrigin}/backup/v1`, apiKey: 'sk-backup-secret-5678', model: 'backup-chat-1'
+        });
+        assert.strictEqual(p2.status, 200);
+        const p3 = await req('POST', '/api/ai/providers', {
+          name: 'Gemini通道', protocol: 'gemini', baseUrl: `${mockOrigin}/gemini`, apiKey: 'gem-secret-9999', model: 'gemini-2.5-flash'
+        });
+        assert.strictEqual(p3.status, 200);
+
+        const listRes = await req('GET', '/api/ai/providers');
+        assert.strictEqual(listRes.status, 200);
+        assert.strictEqual(listRes.json.providers.length, 3);
+        const rawListText = JSON.stringify(listRes.json);
+        assert.ok(!rawListText.includes('sk-primary-secret-1234'), '列表接口严禁返回明文 apiKey');
+        assert.ok(!rawListText.includes('gem-secret-9999'), '列表接口严禁返回明文 Gemini Key');
+        assert.ok(listRes.json.providers.every(p => p.hasKey && p.apiKeyMasked && p.apiKey === undefined));
+
+        // 编辑渠道不传 apiKey 时应保留原密钥
+        const primaryItem = listRes.json.providers.find(x => x.name === '主用通道');
+        const upd = await req('POST', '/api/ai/providers', {
+          id: primaryItem.id, name: '主用通道', protocol: 'openai', baseUrl: `${mockOrigin}/primary/v1`, apiKey: '', model: 'primary-chat'
+        });
+        assert.strictEqual(upd.status, 200);
+        assert.strictEqual(upd.json.providers.find(x => x.id === primaryItem.id).hasKey, true);
+      });
+
+      await test('AI-02: 拉取模型列表（OpenAI & Gemini）与测试连接', async () => {
+        const listRes = (await req('GET', '/api/ai/providers')).json.providers;
+        const p1 = listRes.find(x => x.name === '主用通道');
+        const p3 = listRes.find(x => x.name === 'Gemini通道');
+
+        const m1 = await req('POST', '/api/ai/models', { id: p1.id });
+        assert.strictEqual(m1.status, 200);
+        assert.deepStrictEqual(m1.json.models, ['primary-chat', 'primary-pro']);
+
+        const m3 = await req('POST', '/api/ai/models', { id: p3.id });
+        assert.strictEqual(m3.status, 200);
+        assert.deepStrictEqual(m3.json.models, ['gemini-2.5-flash']);
+
+        const t1 = await req('POST', '/api/ai/test', { id: p1.id });
+        assert.strictEqual(t1.status, 200);
+        assert.strictEqual(t1.json.ok, true);
+
+        const t3 = await req('POST', '/api/ai/test', { id: p3.id });
+        assert.strictEqual(t3.status, 200);
+        assert.strictEqual(t3.json.ok, true);
+      });
+
+      await test('AI-03 & AI-04: 主用 502 自动切换备用 + 隐私信息脱敏硬校验', async () => {
+        await req('POST', '/api/houses', { 房号: '606', 房型: '月租' });
+        await req('POST', '/api/rooms', {
+          房号: '606', 租客姓名: '李四隐私名', 电话: '13912345678', 身份证: '440102199003071234',
+          随从人员: '王五随从', 入住日: '2026-11-01', 月租金: 1500, 管理费: 20, 押金: 1500, 房卡押金: 50,
+          备注: '李四隐私名 联系 13912345678 证 440102199003071234'
+        });
+
+        capturedBodies.length = 0;
+        primaryFail = true;
+
+        const diag = await req('POST', '/api/ai/diagnose-audit', { 月份: '2026-11', 房号: '606' });
+        assert.strictEqual(diag.status, 200, '主渠道 502 时应自动切换到备用渠道返回 200');
+        assert.strictEqual(diag.json.ok, true);
+        assert.strictEqual(diag.json.providerName, '备用通道');
+        assert.strictEqual(diag.json.switchedFrom, '主用通道');
+
+        const ana = await req('POST', '/api/ai/analyze-data', {
+          月份: '2026-11',
+          问题: '请分析 606 房租客李四隐私名 13912345678 的情况和本月营收'
+        });
+        assert.strictEqual(ana.status, 200);
+        assert.strictEqual(ana.json.ok, true);
+
+        assert.ok(capturedBodies.length >= 2, '上游应至少收到 2 次完整请求');
+        for (const reqItem of capturedBodies) {
+          assert.ok(!reqItem.body.includes('李四隐私名'), '发给大模型的数据包严禁包含租客真实姓名');
+          assert.ok(!reqItem.body.includes('王五随从'), '发给大模型的数据包严禁包含随从姓名');
+          assert.ok(!reqItem.body.includes('13912345678'), '发给大模型的数据包严禁包含手机号');
+          assert.ok(!reqItem.body.includes('440102199003071234'), '发给大模型的数据包严禁包含身份证号');
+        }
+        primaryFail = false;
+      });
+
+      await test('AI-05: 完整加密备份导出与导入保留多路 AI 配置', async () => {
+        const exp = await req('POST', '/api/export', { 口令: 'BackupPass123456', 含附件: false });
+        assert.strictEqual(exp.status, 200);
+        const before = (await req('GET', '/api/ai/providers')).json.providers;
+        for (const p of before) {
+          const del = await req('DELETE', `/api/ai/providers/${p.id}`);
+          assert.strictEqual(del.status, 200);
+        }
+        assert.strictEqual((await req('GET', '/api/ai/providers')).json.providers.length, 0);
+
+        const imp = await req('POST', '/api/import', { 备份: exp.json, 口令: 'BackupPass123456' });
+        assert.strictEqual(imp.status, 200);
+        const after = (await req('GET', '/api/ai/providers')).json.providers;
+        assert.strictEqual(after.length, 3, '完整备份导入后应还原全部 AI 接口配置');
+      });
+    } finally {
+      await new Promise(resolve => mockAiServer.close(resolve));
+    }
+
     console.log(`全部通过（${pass} 项审计专项回归）`);
   } finally {
     stopServer();
