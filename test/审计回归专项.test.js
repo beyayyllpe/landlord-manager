@@ -4,15 +4,37 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const { spawn } = require('child_process');
+const https = require('https');
+const { spawn, execFileSync } = require('child_process');
 const { 规范化外观配置 } = require('../public/js/appearance-schema');
 
 const PORT = 39880 + Math.floor(Math.random() * 100);
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rental-audit-reg-'));
+const testKeyPath = path.join(tmpDir, 'fake-gemini.key');
+const testCertPath = path.join(tmpDir, 'fake-gemini.crt');
+
+function 查找可用OpenSSL() {
+  const candidates = ['openssl', 'C:\\Program Files\\Git\\usr\\bin\\openssl.exe', '/usr/bin/openssl'];
+  for (const bin of candidates) {
+    try {
+      execFileSync(bin, ['version'], { stdio: 'ignore' });
+      return bin;
+    } catch (e) {}
+  }
+  throw new Error('未找到可用的 openssl 可执行文件，无法生成 AI-08 临时测试证书');
+}
+
 {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync('testpass1234', salt, 64).toString('hex');
   fs.writeFileSync(path.join(tmpDir, '登录凭据.json'), JSON.stringify({ 用户名: 'admin', 盐: salt, 哈希: hash }, null, 2), 'utf8');
+  const opensslBin = 查找可用OpenSSL();
+  execFileSync(opensslBin, [
+    'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+    '-keyout', testKeyPath, '-out', testCertPath, '-days', '1',
+    '-subj', '/CN=fake-gemini.invalid',
+    '-addext', 'subjectAltName=DNS:fake-gemini.invalid',
+  ], { stdio: 'ignore' });
 }
 let proc = null;
 let cookie = '';
@@ -44,7 +66,7 @@ function req(method, urlPath, body, extraHeaders = {}) {
 async function startServer() {
   proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: tmpDir, NODE_ENV: 'test', APP_USER: 'admin', APP_PASS: 'testpass1234' },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: tmpDir, NODE_ENV: 'test', APP_USER: 'admin', APP_PASS: 'testpass1234', NODE_EXTRA_CA_CERTS: testCertPath },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   for (let i = 0; i < 60; i++) {
@@ -568,6 +590,208 @@ async function main() {
           assert.strictEqual(socksHitCount, 2, '拉取模型与连通测试均应真实经过 SOCKS5 代理');
         } finally {
           await new Promise(resolve => mockSocks.close(resolve));
+        }
+      });
+
+      await test('AI-08: HTTPS 目标经 HTTP CONNECT 与 SOCKS5 代理隧道转发（防绕过隧道直连）', async () => {
+        const net = require('net');
+        const mockHttpsServer = https.createServer({
+          key: fs.readFileSync(testKeyPath),
+          cert: fs.readFileSync(testCertPath),
+        }, (req2, res2) => {
+          let raw = '';
+          req2.on('data', c => raw += c);
+          req2.on('end', () => {
+            if (req2.url === '/v1beta/models' && req2.method === 'GET') {
+              assert.strictEqual(req2.headers['x-goog-api-key'], 'gm-https-key');
+              res2.writeHead(200, { 'Content-Type': 'application/json' });
+              res2.end(JSON.stringify({
+                models: [
+                  { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
+                ],
+              }));
+              return;
+            }
+            if (req2.url === '/v1beta/models/gemini-2.5-flash:generateContent' && req2.method === 'POST') {
+              assert.strictEqual(req2.headers['x-goog-api-key'], 'gm-https-key');
+              res2.writeHead(200, { 'Content-Type': 'application/json' });
+              res2.end(JSON.stringify({
+                candidates: [{ content: { parts: [{ text: '连接正常' }] } }],
+              }));
+              return;
+            }
+            res2.writeHead(404);
+            res2.end('Not found');
+          });
+        });
+        await new Promise(resolve => mockHttpsServer.listen(0, '127.0.0.1', resolve));
+        const mockHttpsPort = mockHttpsServer.address().port;
+
+        let connectHits = 0;
+        const activeConns = new Set();
+        const mockConnectProxy = net.createServer(client => {
+          activeConns.add(client);
+          let buf = Buffer.alloc(0);
+          let connected = false;
+          let remote = null;
+          client.on('data', chunk => {
+            if (connected) { if (remote) remote.write(chunk); return; }
+            buf = Buffer.concat([buf, chunk]);
+            const idx = buf.indexOf('\r\n\r\n');
+            if (idx === -1) return;
+            const head = buf.subarray(0, idx).toString('latin1');
+            const rest = buf.subarray(idx + 4);
+            buf = Buffer.alloc(0);
+            const firstLine = head.split('\r\n')[0] || '';
+            const expectedAuth = 'Basic ' + Buffer.from('cuser:cpass').toString('base64');
+            const authLine = head.split('\r\n').find(l => /^proxy-authorization:/i.test(l)) || '';
+            const gotAuth = authLine.split(':').slice(1).join(':').trim();
+            if (!firstLine.startsWith('CONNECT fake-gemini.invalid:443 ') || gotAuth !== expectedAuth) {
+              client.end('HTTP/1.1 407 Proxy Authentication Required\r\n\r\n');
+              return;
+            }
+            connected = true;
+            connectHits++;
+            remote = net.connect(mockHttpsPort, '127.0.0.1', () => {
+              client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+              if (rest.length) remote.write(rest);
+              remote.pipe(client);
+            });
+            activeConns.add(remote);
+            remote.on('error', () => { try { client.destroy(); } catch (e) {} });
+            remote.on('close', () => activeConns.delete(remote));
+          });
+          client.on('error', () => { try { if (remote) remote.destroy(); } catch (e) {} });
+          client.on('close', () => {
+            activeConns.delete(client);
+            try { if (remote) remote.destroy(); } catch (e) {}
+          });
+        });
+        await new Promise(resolve => mockConnectProxy.listen(0, '127.0.0.1', resolve));
+        const connectPort = mockConnectProxy.address().port;
+
+        let socksHttpsHits = 0;
+        const mockHttpsSocks = net.createServer(client => {
+          activeConns.add(client);
+          let stage = 0;
+          let buf = Buffer.alloc(0);
+          let remote = null;
+          client.on('data', chunk => {
+            if (stage === 3) { if (remote) remote.write(chunk); return; }
+            buf = Buffer.concat([buf, chunk]);
+            if (stage === 0) {
+              if (buf.length < 2) return;
+              const nMethods = buf[1];
+              if (buf.length < 2 + nMethods) return;
+              buf = buf.subarray(2 + nMethods);
+              stage = 1;
+              client.write(Buffer.from([0x05, 0x02]));
+            }
+            if (stage === 1) {
+              if (buf.length < 2) return;
+              const uLen = buf[1];
+              if (buf.length < 3 + uLen) return;
+              const pLen = buf[2 + uLen];
+              const total = 3 + uLen + pLen;
+              if (buf.length < total) return;
+              const usr = buf.subarray(2, 2 + uLen).toString('utf8');
+              const pwd = buf.subarray(3 + uLen, total).toString('utf8');
+              buf = buf.subarray(total);
+              if (usr !== 'suser' || pwd !== 'spass') {
+                client.end(Buffer.from([0x01, 0x01]));
+                return;
+              }
+              stage = 2;
+              client.write(Buffer.from([0x01, 0x00]));
+            }
+            if (stage === 2) {
+              if (buf.length < 4) return;
+              const atyp = buf[3];
+              let offset = 4;
+              let host = '';
+              if (atyp === 0x03) {
+                if (buf.length < offset + 1) return;
+                const dLen = buf[offset];
+                if (buf.length < offset + 1 + dLen + 2) return;
+                host = buf.subarray(offset + 1, offset + 1 + dLen).toString('utf8');
+                offset += 1 + dLen;
+              } else {
+                client.end(Buffer.from([0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0]));
+                return;
+              }
+              const port = buf.readUInt16BE(offset);
+              const rest = buf.subarray(offset + 2);
+              buf = Buffer.alloc(0);
+              if (host !== 'fake-gemini.invalid' || port !== 443) {
+                client.end(Buffer.from([0x05, 0x04, 0x00, 0x01, 0, 0, 0, 0, 0, 0]));
+                return;
+              }
+              stage = 3;
+              socksHttpsHits++;
+              remote = net.connect(mockHttpsPort, '127.0.0.1', () => {
+                client.write(Buffer.from([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0]));
+                if (rest.length) remote.write(rest);
+                remote.pipe(client);
+              });
+              activeConns.add(remote);
+              remote.on('error', () => { try { client.destroy(); } catch (e) {} });
+              remote.on('close', () => activeConns.delete(remote));
+            }
+          });
+          client.on('error', () => { try { if (remote) remote.destroy(); } catch (e) {} });
+          client.on('close', () => {
+            activeConns.delete(client);
+            try { if (remote) remote.destroy(); } catch (e) {}
+          });
+        });
+        await new Promise(resolve => mockHttpsSocks.listen(0, '127.0.0.1', resolve));
+        const socksHttpsPort = mockHttpsSocks.address().port;
+
+        try {
+          const m1 = await req('POST', '/api/ai/models', {
+            protocol: 'gemini',
+            baseUrl: 'https://fake-gemini.invalid',
+            apiKey: 'gm-https-key',
+            proxyUrl: `http://cuser:cpass@127.0.0.1:${connectPort}`,
+          });
+          assert.strictEqual(m1.status, 200, 'HTTPS 目标经 HTTP CONNECT 代理拉取模型应返回 200');
+          assert.deepStrictEqual(m1.json.models, ['gemini-2.5-flash']);
+
+          const t1 = await req('POST', '/api/ai/test', {
+            protocol: 'gemini',
+            baseUrl: 'https://fake-gemini.invalid',
+            apiKey: 'gm-https-key',
+            proxyUrl: `http://cuser:cpass@127.0.0.1:${connectPort}`,
+            model: 'gemini-2.5-flash',
+          });
+          assert.strictEqual(t1.status, 200, 'HTTPS 目标经 HTTP CONNECT 代理连通测试应返回 200');
+          assert.strictEqual(t1.json.ok, true);
+          assert.strictEqual(connectHits, 2, '两次 HTTPS 请求必须均走 HTTP CONNECT 隧道，严禁绕过直连');
+
+          const m2 = await req('POST', '/api/ai/models', {
+            protocol: 'gemini',
+            baseUrl: 'https://fake-gemini.invalid',
+            apiKey: 'gm-https-key',
+            proxyUrl: `socks5://suser:spass@127.0.0.1:${socksHttpsPort}`,
+          });
+          assert.strictEqual(m2.status, 200, 'HTTPS 目标经 SOCKS5 代理拉取模型应返回 200');
+          assert.deepStrictEqual(m2.json.models, ['gemini-2.5-flash']);
+
+          const t2 = await req('POST', '/api/ai/test', {
+            protocol: 'gemini',
+            baseUrl: 'https://fake-gemini.invalid',
+            apiKey: 'gm-https-key',
+            proxyUrl: `socks5://suser:spass@127.0.0.1:${socksHttpsPort}`,
+            model: 'gemini-2.5-flash',
+          });
+          assert.strictEqual(t2.status, 200, 'HTTPS 目标经 SOCKS5 代理连通测试应返回 200');
+          assert.strictEqual(t2.json.ok, true);
+          assert.strictEqual(socksHttpsHits, 2, '两次 HTTPS 请求必须均走 SOCKS5 隧道，严禁绕过直连');
+        } finally {
+          for (const s of activeConns) { try { s.destroy(); } catch (e) {} }
+          await new Promise(resolve => mockConnectProxy.close(resolve));
+          await new Promise(resolve => mockHttpsSocks.close(resolve));
+          await new Promise(resolve => mockHttpsServer.close(resolve));
         }
       });
     } finally {
