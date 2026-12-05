@@ -107,7 +107,6 @@ async function 渲染账单(容器) {
       <div class="总账单右">
         <div class="总账单右顶">
           <button type="button" class="淡操作链" onclick="汇总月份=全局.settings.当前月份;渲染()">本月</button>
-          <button type="button" class="淡操作链" onclick="打开AI数据分析('${月}')">✨ 智能分析</button>
           <button type="button" class="淡操作链" onclick="打开分享账单弹窗('${月}')">分享账单</button>
           <button type="button" class="黑胶囊钮" onclick="显示全部账单()">全部账单</button>
         </div>
@@ -156,6 +155,11 @@ async function 渲染账单(容器) {
   }
   if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
   渲染汇总对比图();
+  if (typeof window !== 'undefined') {
+    (window.requestIdleCallback || (fn => setTimeout(fn, 120)))(() => {
+      if (typeof 确保AI分析抽屉DOM === 'function') 确保AI分析抽屉DOM();
+    });
+  }
 }
 window.刷新汇总顶栏月切 = function() {
   if (typeof document === 'undefined') return;
@@ -438,7 +442,26 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
     ? 账单
     : (账单状态筛选 === '新租'
       ? 账单.filter(b => b.当月新租 && b.状态 !== '未出租' && b.状态 !== '已退房')
-      : 账单.filter(b => b.状态 === 账单状态筛选));
+      : (账单状态筛选 === '已退房'
+        ? 账单.filter(b => b.状态 === '已退房' || (Array.isArray(b.前任退房) && b.前任退房.length > 0))
+        : 账单.filter(b => b.状态 === 账单状态筛选)));
+  const 倒补状态HTML = (条, 可操作) => {
+    const 态 = 条 && 条.倒补状态;
+    if (!态) return '';
+    if (态 === '待补缴') {
+      const 钮 = (可操作 && 条.退房id)
+        ? `<button type="button" class="前任折叠钮 待补钮" onclick="打开退房补缴弹窗(${Number(条.退房id)},'${转义(月)}')">处理</button>`
+        : '';
+      return ` <span style="color:var(--红);font-size:var(--fs-xs);font-weight:600">待补¥${数字(条.倒补应补 || 0)}</span>${钮}`;
+    }
+    if (态 === '已核收') {
+      return ` <span style="color:var(--绿);font-size:var(--fs-xs)">补缴已收¥${数字(条.倒补实收 || 0)}</span>`;
+    }
+    if (态 === '已平账') {
+      return ` <span style="color:var(--次文字);font-size:var(--fs-xs)">补缴¥${数字(条.倒补应补 || 0)}已平账</span>`;
+    }
+    return '';
+  };
   const 有押金 = 显示账单.some(b => (b.新收押金 || 0) > 0);
   const 显示操作列 = !只读 && 启用删除;
   const 总列数 = 9 + (有押金 ? 1 : 0) + (显示操作列 ? 1 : 0);
@@ -474,14 +497,20 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
       const 管理费列 = 空列 ? '—' : (b.管理费已预缴 ? '<span class="已预缴">已预缴</span>' : 数字(b.管理费));
       const 当月实收 = (b.实收 || 0) + (b.补缴 || 0) + (b.新收押金 || 0) + (b.预缴 || 0);
       const 前任列表 = Array.isArray(b.前任退房) ? b.前任退房 : [];
+      const 有前任待补 = 前任列表.some(p => p.倒补状态 === '待补缴');
       const 键 = `${月}_${b.房号}`;
       const 已展开 = 展开前任键.has(键);
-      const 折叠钮 = 前任列表.length ? `<button type="button" class="前任折叠钮" onclick="切换前任展开('${转义(键)}')" title="查看同月退房前任记录">${已展开 ? '▾' : '▸'} 前任(${前任列表.length})</button>` : '';
-      const 主行 = `<tr><td><b>${转义(b.房号)}</b>${折叠钮}</td><td>${徽章HTML}${欠款提示 ? ` <span style="color:var(--红);font-size:var(--fs-xs);font-variant-numeric:tabular-nums">${欠款提示}</span>` : ''}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${空列 ? '—' : 转义(b.交租日期 || '')}</td><td class="数字">${房租列}</td>${有押金 ? `<td class="数字">${空列 ? '—' : (b.新收押金 ? 数字(b.新收押金) : '')}</td>` : ''}<td class="数字">${管理费列}</td><td class="数字">${空列 ? '—' : 数字(b.水费)}</td><td class="数字">${空列 ? '—' : 数字(b.电费)}</td><td class="数字">${空列 ? '—' : (b.结转 ? 数字(b.结转) : '')}</td><td class="数字">${当月实收 > 0 ? 数字(当月实收) : '<span style="color:var(--次文字)">—</span>'}</td>${操作}</tr>`;
+      const 可操作倒补 = !只读 && !月份锁定(月);
+      const 主倒补 = 已退房 ? 倒补状态HTML(b, 可操作倒补) : '';
+      const 交租日期列 = 空列 ? (b.退房日期 ? `${转义(b.退房日期)} 退` : '—') : 转义(b.交租日期 || '');
+      const 折叠钮 = 前任列表.length ? `<button type="button" class="前任折叠钮${有前任待补 ? ' 有待补' : ''}" onclick="切换前任展开('${转义(键)}')" title="查看前任退房记录">${已展开 ? '▾' : '▸'} 前任(${前任列表.length})${有前任待补 ? '·待补' : ''}</button>` : '';
+      const 主行 = `<tr><td><b>${转义(b.房号)}</b>${折叠钮}</td><td>${徽章HTML}${主倒补}${欠款提示 ? ` <span style="color:var(--红);font-size:var(--fs-xs);font-variant-numeric:tabular-nums">${欠款提示}</span>` : ''}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${交租日期列}</td><td class="数字">${房租列}</td>${有押金 ? `<td class="数字">${空列 ? '—' : (b.新收押金 ? 数字(b.新收押金) : '')}</td>` : ''}<td class="数字">${管理费列}</td><td class="数字">${空列 ? '—' : 数字(b.水费)}</td><td class="数字">${空列 ? '—' : 数字(b.电费)}</td><td class="数字">${空列 ? '—' : (b.结转 ? 数字(b.结转) : '')}</td><td class="数字">${当月实收 > 0 ? 数字(当月实收) : '<span style="color:var(--次文字)">—</span>'}</td>${操作}</tr>`;
       const 子行们 = (前任列表.length && 已展开) ? 前任列表.map(p => {
         const 前实收 = (p.实收 || 0) + (p.补缴 || 0) + (p.新收押金 || 0) + (p.预缴 || 0);
-        const 退注 = Number(p.退入金额) > 0 ? ` <span style="color:var(--次文字);font-size:var(--fs-xs)">(退¥${数字(p.退入金额)})</span>` : '';
-        return `<tr class="前任退房子行"><td><span class="前任子标">前任 ${转义(p.租客 || '—')}</span></td><td>${状态徽章('已退房')}${退注}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(p.退房日期 || p.交租日期 || '')}</td><td class="数字">${数字(p.房租 || 0)}</td>${有押金 ? `<td class="数字">${p.新收押金 ? 数字(p.新收押金) : ''}</td>` : ''}<td class="数字">${数字(p.管理费 || 0)}</td><td class="数字">${数字(p.水费 || 0)}</td><td class="数字">${数字(p.电费 || 0)}</td><td class="数字">${p.结转 ? 数字(p.结转) : ''}</td><td class="数字">${前实收 > 0 ? 数字(前实收) : '<span style="color:var(--次文字)">—</span>'}</td>${显示操作列 ? '<td></td>' : ''}</tr>`;
+        const 跨月空 = Boolean(p.跨月倒补);
+        const 退注 = (!p.倒补状态 && Number(p.退入金额) > 0) ? ` <span style="color:var(--次文字);font-size:var(--fs-xs)">(退¥${数字(p.退入金额)})</span>` : '';
+        const 子倒补 = 倒补状态HTML(p, 可操作倒补);
+        return `<tr class="前任退房子行"><td><span class="前任子标">前任 ${转义(p.租客 || '—')}</span></td><td>${状态徽章('已退房')}${子倒补}${退注}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(p.退房日期 || p.交租日期 || '')}</td><td class="数字">${跨月空 ? '—' : 数字(p.房租 || 0)}</td>${有押金 ? `<td class="数字">${!跨月空 && p.新收押金 ? 数字(p.新收押金) : ''}</td>` : ''}<td class="数字">${跨月空 ? '—' : 数字(p.管理费 || 0)}</td><td class="数字">${跨月空 ? '—' : 数字(p.水费 || 0)}</td><td class="数字">${跨月空 ? '—' : 数字(p.电费 || 0)}</td><td class="数字">${!跨月空 && p.结转 ? 数字(p.结转) : ''}</td><td class="数字">${前实收 > 0 ? 数字(前实收) : '<span style="color:var(--次文字)">—</span>'}</td>${显示操作列 ? '<td></td>' : ''}</tr>`;
       }).join('') : '';
       return 主行 + 子行们;
     }).join('')}</table></div></div>`;
@@ -497,6 +526,7 @@ async function 渲染月租(容器) {
         <option value="新租" ${账单状态筛选==='新租'?'selected':''}>新租</option>
         <option value="未交" ${账单状态筛选==='未交'?'selected':''}>未交</option>
         <option value="欠款" ${账单状态筛选==='欠款'?'selected':''}>欠款</option>
+        <option value="已退房" ${账单状态筛选==='已退房'?'selected':''}>已退房</option>
         <option value="未出租" ${账单状态筛选==='未出租'?'selected':''}>未出租</option>
       </select>
       ${删除模式开关HTML()}
@@ -555,53 +585,293 @@ function 日租图表(daily, 月, 单日) {
     ${行 || '<tr><td colspan="3" class="空">无日租</td></tr>'}</table></div>`;
 }
 
-// ============ 汇总页：AI 经营数据分析抽屉（不调用打开模态，避免状态冲突） ============
-const AI经营快捷提示 = [
-  { 标题: '📊 本月经营与收租诊断', 问题: '请帮我全面分析当前基准月份的月租收缴进度、未收欠款、待补押金与空置情况，指出最需要跟进的风险房号。' },
-  { 标题: '🛏️ 日租入住与收益分析', 问题: '请帮我分析本月的日租入住笔数、各房号收益表现和钟点房占比，哪几间日租房表现好或偏低？' },
-  { 标题: '⚡ 水电与支出异常排查', 问题: '请排查本月水费/电费偏高或为 0 的异常房间，以及支出明细中有无大额或需要关注的项目。' },
-  { 标题: '📈 近期利润走势总结', 问题: '结合近 12 个月历史趋势，总结月租、日租、支出与净利润（扣完固定房租成本后）的走势与改进建议。' },
-];
+// ============ 全站统一：上下文感知智能助手抽屉（顶栏单入口 + 快捷键 Ctrl+K / Esc + 场景与单房动态穿透） ============
+const AI图 = {
+  柱状: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="1"/><rect x="12" y="6" width="3" height="11" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/></svg>',
+  床位: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></svg>',
+  水电: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+  趋势: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
+  门牌: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z"/></svg>',
+  账单: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>',
+  退房: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>',
+  钱包: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>',
+};
 
-function 确保AI分析状态(月份) {
+const AI场景标签映射 = {
+  '总览': '楼栋总览工作台',
+  '房间': '房间合约档案',
+  '抄表': '水电抄表管理',
+  '账单': '租客账单明细',
+  '月租': '月租收缴台账',
+  '日租': '日租房态与预订',
+  '退房': '退房与倒补结算',
+  '收支': '日常支出流水',
+  '月度账单': '月度汇总总账单',
+  '设置': '系统设置',
+};
+
+function 生成当前AI快捷列表(场景, 焦点房号) {
+  if (焦点房号) {
+    const f = 焦点房号;
+    return [
+      { 标题: `核查 ${f} 房账单与欠款`, 图标: AI图.账单, 问题: `请重点核查 ${f} 房基准月及近期的月租账单明细、应收实收、结转欠款与退房倒补状态，指出有无异常。` },
+      { 标题: `排查 ${f} 房水电波动`, 图标: AI图.水电, 问题: `请结合 ${f} 房的抄表读数序列与单价，检查近期用水用电量及底度衔接是否合理，有无暴增或归零异常。` },
+      { 标题: `检查押金、预缴与租期`, 图标: AI图.门牌, 问题: `请梳理 ${f} 房当前合约月租、已交与待补押金、有效预缴余额以及入住/合同到期时间。` },
+      { 标题: `溯源退换房与前任记录`, 图标: AI图.退房, 问题: `请结合历史退房记录与换房记录，梳理 ${f} 房前任租客退房结算、倒补是否结清及换房脉络（若有）。` },
+    ];
+  }
+  const 映射 = {
+    '总览': [
+      { 标题: '今日待办优先级梳理', 图标: AI图.柱状, 问题: '请按紧急程度梳理本月欠款房间、未交租金、押金未结清以及未结清的退房待补缴，给出优先跟进顺序。' },
+      { 标题: '空置房源与去化建议', 图标: AI图.门牌, 问题: '请统计当前所有空置房间、近期即将到期租约及待清洁状态，给出招租优先级建议。' },
+      { 标题: '欠款/欠押与倒补盘点', 图标: AI图.账单, 问题: '请逐一列出当前存在的租金欠款、待补押金和退房待补缴记录，核对各自金额与状态。' },
+      { 标题: '当月实时净收支速评', 图标: AI图.趋势, 问题: '结合当前月租已收、日租已收、日常支出与工资，客观评估本月迄今经营结余表现及同比/环比变化。' },
+    ],
+    '房间': [
+      { 标题: '近期合同即将到期预警', 图标: AI图.门牌, 问题: '请排查在租房间档案中的到期日，找出近期即将到期或已过期需要提前沟通续租的房号。' },
+      { 标题: '在租租金结构体检', 图标: AI图.柱状, 问题: '请汇总当前在租房间的满月固定月租与管理费总盘，并分析空置房源占全部月租房的比例。' },
+      { 标题: '预缴余额与待补押金盘点', 图标: AI图.钱包, 问题: '请列出所有仍存在有效预缴余额或尚有待补房屋/房卡押金未结清的房间明细。' },
+      { 标题: '空置与房型分布概览', 图标: AI图.床位, 问题: '请盘点全楼月租、日租、自住房与空置房的分布情况，分析可增收调整空间。' },
+    ],
+    '抄表': [
+      { 标题: '水电暴增或归零异常排查', 图标: AI图.水电, 问题: '请排查基准月水费、电费异常偏高，或用水/用电量为 0 且非当月新租的房间，分析可能原因。' },
+      { 标题: '本月尚未抄表房间核对', 图标: AI图.门牌, 问题: '请列出当前未抄表的在租老房号，确认哪些房间需要尽快补抄才能出账。' },
+      { 标题: '整栋水电费与用量总结', 图标: AI图.柱状, 问题: '请统计基准月全部房间的总水费、总电费与平均单房水电消费，列出用电/用水前五名房号。' },
+      { 标题: '底度衔接与异常读数检查', 图标: AI图.趋势, 问题: '请检查本月抄表与账单中的用量分布，提示可能存在漏抄、抄错或需要人工复核底度的房号。' },
+    ],
+    '账单': [
+      { 标题: '未交与欠款滚存跟进清单', 图标: AI图.账单, 问题: '请整理基准月处于未交、欠款或存在上月结转滚存的房号明细，算出待收总额并按金额排序。' },
+      { 标题: '待发单与预缴抵扣核对', 图标: AI图.门牌, 问题: '请检查本月已预缴房间抵扣情况，以及抄表后账单与实收是否对得上。' },
+      { 标题: '退房倒补与前任子行核对', 图标: AI图.退房, 问题: '请核对基准月或历史尚未结清的退房倒补款项，注明哪些房已重租由前任子行跟踪。' },
+      { 标题: '本月应收实收差额复盘', 图标: AI图.柱状, 问题: '请对比本月应付总额与已收总额（含押金与追缴），说明收缴进度与尚未收回的差额构成。' },
+    ],
+    '日租': [
+      { 标题: '各日租房收益与入住排名', 图标: AI图.床位, 问题: '请按房号统计本月的日租入住笔数、入住晚数与收益总额，排出表现最好和偏低的日租房。' },
+      { 标题: '未来预订排期与空档机会', 图标: AI图.趋势, 问题: '请结合当前日租房态与未来待入住预订（pending/confirmed），分析近期排期饱满度与空置空档。' },
+      { 标题: '钟点房 vs 全天房收益对比', 图标: AI图.柱状, 问题: '请对比本月钟点房与全天房的单数、营收占比及单笔均价，给出排房定价建议。' },
+      { 标题: '实时房态与周转检查', 图标: AI图.门牌, 问题: '请查看当前在住日租房、脏房及今日待办周转情况，提醒需要注意超期或清洁的房号。' },
+    ],
+    '退房': [
+      { 标题: '退房倒补未收回与平账盘点', 图标: AI图.退房, 问题: '请列出所有退还金额为负（需租客补缴）的退房单，明确哪些仍待追回、哪些已核收或已平账。' },
+      { 标题: '近期退房押金扣减统计', 图标: AI图.钱包, 问题: '请统计近期退房单中的总押金、水电扣除、卫生费、房间损耗与欠款对冲情况。' },
+      { 标题: '高水电损耗退房单复盘', 图标: AI图.水电, 问题: '请找出水电或损耗扣费明显偏高的退房记录，总结共性问题并给出退房验收建议。' },
+      { 标题: '高频退房与空置联动分析', 图标: AI图.柱状, 问题: '结合近期退房房间与当前空置清单，看看哪些退房后仍未重新出租，需重点招租。' },
+    ],
+    '收支': [
+      { 标题: '本月大额支出与构成拆解', 图标: AI图.钱包, 问题: '请汇总基准月全部日常支出明细，按事项归类并列出前几大高额支出项。' },
+      { 标题: '退房退押金占支出比重', 图标: AI图.退房, 问题: '请区分日常经营/维修杂支与退房退还押金流水，分析本月真实运营成本。' },
+      { 标题: '近月支出波动环比对比', 图标: AI图.趋势, 问题: '对比近 12 个月支出与工资走势，指出基准月支出是否明显偏高及原因。' },
+      { 标题: '疑似重复或异常支出排查', 图标: AI图.账单, 问题: '请检查本月支出流水中有无同日相似事项、同额或异常突增的开销项供我核对。' },
+    ],
+    '经营': [
+      { 标题: '本月经营与收租诊断', 图标: AI图.柱状, 问题: '请帮我全面分析当前基准月份的月租收缴进度、未收欠款、待补押金与空置情况，指出最需要跟进的风险房号。' },
+      { 标题: '日租入住与收益分析', 图标: AI图.床位, 问题: '请帮我分析本月的日租入住笔数、各房号收益表现和钟点房占比，哪几间日租房表现好或偏低？' },
+      { 标题: '水电与支出异常排查', 图标: AI图.水电, 问题: '请排查本月水费/电费偏高或为 0 的异常房间，以及支出明细中有无大额或需要关注的项目。' },
+      { 标题: '近期利润走势总结', 图标: AI图.趋势, 问题: '结合近 12 个月历史趋势，总结月租、日租、支出与净利润（扣完固定房租成本后）的走势与改进建议。' },
+    ],
+  };
+  映射['月租'] = 映射['账单'];
+  return 映射[场景] || 映射['经营'];
+}
+
+function 探测AI当前上下文() {
+  const 默认月 = (全局.settings && 全局.settings.当前月份) || 今天().slice(0, 7);
+  let 场景 = typeof 当前页 !== 'undefined' ? 当前页 : '总览';
+  let 月份 = 默认月;
+  if (场景 === '月度账单' && typeof 汇总月份 !== 'undefined' && 汇总月份) 月份 = 汇总月份;
+  else if (场景 === '账单' && typeof 账单搜索范围 !== 'undefined' && (账单搜索范围 === '指定' || 账单搜索范围 === '整月') && typeof 账单指定月 !== 'undefined' && 账单指定月) {
+    月份 = 账单指定月;
+  }
+
+  let 房号 = '';
+  const 房号集 = new Set((全局.房源 || []).map(h => String(h.房号)));
+  if (typeof document !== 'undefined') {
+    const 详房 = document.querySelector('.总详头 .房号淡')?.textContent?.trim();
+    const 退房 = document.querySelector('.退租单号 b')?.textContent?.trim();
+    const 核详房 = document.querySelector('.房详标行 h2')?.textContent?.trim();
+    const 核月 = document.querySelector('.房详当前月')?.textContent?.trim();
+    if (核月 && /^\d{4}-\d{2}$/.test(核月)) 月份 = 核月;
+    for (const 候 of [核详房, 详房, 退房]) {
+      if (候 && 房号集.has(候)) { 房号 = 候; break; }
+    }
+  }
+  if (!房号 && 场景 === '账单' && typeof 账单搜索房号 !== 'undefined') {
+    const 搜 = String(账单搜索房号 || '').trim();
+    if (搜 && 房号集.has(搜)) 房号 = 搜;
+  }
+  return { 场景, 月份, 房号 };
+}
+
+function 同步顶栏AI按钮状态() {
+  if (typeof document === 'undefined') return;
+  const st = window._ai分析状态;
+  const 抽 = document.getElementById('ai分析抽屉');
+  const 钮 = document.getElementById('顶栏AI钮');
+  const 点 = document.getElementById('顶栏AI点');
+  const 打开中 = Boolean(抽 && 抽.classList.contains('开'));
+  if (钮) 钮.classList.toggle('激活', 打开中);
+  if (点) {
+    const 有值 = Boolean(st && (st.加载中 || (st.对话 && st.对话.length)));
+    点.hidden = !有值;
+    点.classList.toggle('加载', Boolean(st && st.加载中));
+  }
+}
+
+function 确保AI分析状态(月份, 选项 = {}) {
+  const 探测 = 探测AI当前上下文();
+  const 目标月 = 月份 || 探测.月份 || (全局.settings && 全局.settings.当前月份) || '';
   if (!window._ai分析状态) {
-    window._ai分析状态 = { 月份: 月份 || (全局.settings && 全局.settings.当前月份) || '', 对话: [], 加载中: false, 渠道列表: [], 选渠道: '' };
-  } else if (月份 && window._ai分析状态.月份 !== 月份 && !window._ai分析状态.对话.length) {
-    window._ai分析状态.月份 = 月份;
+    window._ai分析状态 = {
+      月份: 目标月,
+      当前场景: 选项.场景 || 探测.场景 || '总览',
+      焦点房号: 选项.房号 !== undefined ? 选项.房号 : (探测.房号 || ''),
+      手工选月: false,
+      手工聚焦: false,
+      对话: [],
+      加载中: false,
+      渠道列表: [],
+      选渠道: '',
+      已拉取渠道: false,
+    };
+  } else {
+    window._ai分析状态.当前场景 = 选项.场景 || 探测.场景 || window._ai分析状态.当前场景 || '总览';
+    if (月份 && !window._ai分析状态.手工选月 && !window._ai分析状态.对话.length) {
+      window._ai分析状态.月份 = 月份;
+    } else if (!window._ai分析状态.手工选月 && !window._ai分析状态.对话.length && 探测.月份) {
+      window._ai分析状态.月份 = 探测.月份;
+    }
+    if (!window._ai分析状态.手工聚焦) {
+      window._ai分析状态.焦点房号 = 选项.房号 !== undefined ? 选项.房号 : (探测.房号 || '');
+    }
   }
   return window._ai分析状态;
 }
 
-window.打开AI数据分析 = async function(月份) {
-  const st = 确保AI分析状态(月份);
-  let wrap = document.getElementById('ai分析遮罩');
-  if (!wrap) {
-    wrap = document.createElement('div');
-    wrap.id = 'ai分析遮罩';
-    wrap.className = 'ai分析遮罩';
-    document.body.appendChild(wrap);
-  }
-  const cfg = await api('/api/ai/providers').catch(() => ({ providers: [] }));
-  st.渠道列表 = (cfg.providers || []).filter(p => p.enabled && p.hasKey && p.model);
-  渲染AI数据分析内容();
-};
+function 确保AI分析抽屉DOM() {
+  if (typeof document === 'undefined' || !document.body) return null;
+  let 罩 = document.getElementById('ai分析遮罩');
+  let 抽 = document.getElementById('ai分析抽屉');
+  if (罩 && 抽) return { 罩, 抽, 刚创建: false };
+  document.body.insertAdjacentHTML('beforeend', `
+    <div class="ai分析遮罩" id="ai分析遮罩" onclick="关闭AI数据分析()"></div>
+    <aside class="ai分析抽屉" id="ai分析抽屉" role="dialog" aria-label="全站经营与账务智能助手" aria-hidden="true">
+      <div class="ai分析顶">
+        <div class="ai分析头主">
+          <div>
+            <h2 class="ai分析标题">✨ 全站智能经营助手</h2>
+            <div class="ai分析副标" id="ai分析副标">基于全模块脱敏账务数据实时穿透分析</div>
+          </div>
+          <button type="button" class="ai黑关钮" onclick="关闭AI数据分析()" aria-label="关闭">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <span>关闭</span>
+          </button>
+        </div>
+        <div class="ai分析控栏">
+          <div class="ai月选胶囊" title="切换分析基准月份">
+            <button type="button" class="ai月步钮" onclick="步进AI分析月份(-1)" aria-label="上一月">‹</button>
+            <span class="ai月选核">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span id="ai分析月字">—</span>
+              <input type="month" id="ai分析月输" onchange="切换AI分析月份(this.value)">
+            </span>
+            <button type="button" class="ai月步钮" onclick="步进AI分析月份(1)" aria-label="下一月">›</button>
+          </div>
+          <div id="ai分析聚焦盒" class="ai聚焦壳"></div>
+          <div id="ai分析渠道盒" class="ai分析渠道盒"></div>
+          <button type="button" class="ai轻清钮" id="ai分析清空钮" onclick="清空AI分析对话()" hidden>清空对话</button>
+        </div>
+      </div>
+      <div class="ai快捷区" id="ai分析快捷区"></div>
+      <div class="ai聊滚动" id="ai分析消息区"></div>
+      <div class="ai分析底">
+        <div class="ai输入舱" id="ai分析输入舱">
+          <textarea id="ai分析输入框" rows="1" placeholder="输入任何房号、账单、日租、水电或收支问题，按 Enter 发送…" oninput="自适应AI分析输入(this)" onkeydown="处理AI分析按键(event)"></textarea>
+          <div class="ai输入底标">
+            <span class="ai回车提示"><kbd>↵ Enter</kbd> 发送 · <kbd>Shift + ↵</kbd> 换行 · <kbd>Ctrl/⌘ + K</kbd> 呼出</span>
+          </div>
+        </div>
+      </div>
+    </aside>`);
+  return { 罩: document.getElementById('ai分析遮罩'), 抽: document.getElementById('ai分析抽屉'), 刚创建: true };
+}
 
-window.关闭AI数据分析 = function() {
-  const wrap = document.getElementById('ai分析遮罩');
-  if (wrap) wrap.remove();
-};
+function 渲染AI快捷卡片区() {
+  const st = 确保AI分析状态('');
+  const 快捷区 = document.getElementById('ai分析快捷区');
+  if (!快捷区) return;
+  const 列表 = 生成当前AI快捷列表(st.当前场景, st.焦点房号);
+  window._当前AI快捷项 = 列表;
+  快捷区.innerHTML = 列表.map((x, idx) => `<button type="button" class="ai快捷卡" ${st.加载中 ? 'disabled' : ''} onclick="发送AI快捷分析(${idx})" title="${转义(x.问题)}"><span class="ai快卡图">${x.图标}</span><span class="ai快卡字">${转义(x.标题)}</span><span class="ai快卡箭">→</span></button>`).join('');
+}
+
+function 更新AI分析头部控件() {
+  const st = 确保AI分析状态('');
+  const 副标 = document.getElementById('ai分析副标');
+  if (副标) {
+    const 场景名 = AI场景标签映射[st.当前场景] || '全局综合视角';
+    副标.textContent = st.焦点房号
+      ? `当前感知：聚焦 ${st.焦点房号} 房档案与历史账务 · 全模块脱敏实时穿透`
+      : `当前感知：${场景名} · 全模块脱敏数据实时穿透（可直接提问任意房号）`;
+  }
+  const 月字 = document.getElementById('ai分析月字');
+  const 月输 = document.getElementById('ai分析月输');
+  if (月字) 月字.textContent = st.月份 ? 中文年月(st.月份) : '选择月份';
+  if (月输 && st.月份) 月输.value = st.月份;
+
+  const 聚焦盒 = document.getElementById('ai分析聚焦盒');
+  if (聚焦盒) {
+    const 场景名 = AI场景标签映射[st.当前场景] || '全局';
+    const 房号表 = [...(全局.房源 || [])]
+      .sort((a, b) => String(a.房号 || '').localeCompare(String(b.房号 || ''), 'zh-CN', { numeric: true }));
+    聚焦盒.innerHTML = `<div class="ai渠选壳" title="切换分析范围（默认自动感知当前页面，也可指定单房穿透）">
+      <select id="ai分析聚焦选" class="ai渠选精修" onchange="切换AI焦点房号(this.value)">
+        <option value="" ${!st.焦点房号 ? 'selected' : ''}>全盘 · ${转义(场景名)}</option>
+        ${房号表.map(h => `<option value="${转义(h.房号)}" ${st.焦点房号 === h.房号 ? 'selected' : ''}>聚焦：${转义(h.房号)}（${转义(h.房型 || '月租')}）</option>`).join('')}
+      </select>
+      <svg class="ai渠选箭" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </div>`;
+  }
+
+  const 渠道盒 = document.getElementById('ai分析渠道盒');
+  const 可用 = st.渠道列表 || [];
+  if (渠道盒) {
+    if (可用.length) {
+      渠道盒.innerHTML = `<div class="ai渠选壳">
+        <select id="ai分析渠道选" class="ai渠选精修" onchange="切换AI分析渠道(this.value)">
+          <option value="" ${!st.选渠道 ? 'selected' : ''}>${可用.length > 1 ? '自动（主用优先容灾）' : `${可用[0].name} · ${可用[0].model}`}</option>
+          ${可用.length > 1 ? 可用.map(p => `<option value="${转义(p.id)}" ${st.选渠道 === p.id ? 'selected' : ''}>${转义(p.name)}${p.isPrimary ? ' [首选]' : ''} · ${转义(p.model)}</option>`).join('') : ''}
+        </select>
+        <svg class="ai渠选箭" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>`;
+    } else if (st.已拉取渠道) {
+      渠道盒.innerHTML = `<button type="button" class="ai轻清钮" onclick="关闭AI数据分析();跳转AI接口设置()">前往配置 API</button>`;
+    } else {
+      渠道盒.innerHTML = `<span class="ai渠道载标">加载模型节点…</span>`;
+    }
+  }
+
+  const 清空钮 = document.getElementById('ai分析清空钮');
+  if (清空钮) 清空钮.hidden = !(st.对话 && st.对话.length);
+
+  渲染AI快捷卡片区();
+  const inp = document.getElementById('ai分析输入框');
+  if (inp) {
+    inp.disabled = Boolean(st.加载中);
+    inp.placeholder = (!st.已拉取渠道 || 可用.length)
+      ? (st.焦点房号
+        ? `针对 ${st.焦点房号} 房或全盘提问，按 Enter 发送（Shift+Enter 换行）…`
+        : '输入任何房号、账单、日租、退房、水电或收支问题，按 Enter 发送…')
+      : '请先在「设置 → 安全设置 → API 设置」中配置至少一个可用的模型端点';
+  }
+  同步顶栏AI按钮状态();
+}
 
 function 渲染AI数据分析内容() {
-  const wrap = document.getElementById('ai分析遮罩');
-  if (!wrap) return;
+  确保AI分析抽屉DOM();
+  更新AI分析头部控件();
   const st = 确保AI分析状态('');
-  const 可用 = st.渠道列表 || [];
-  const 渠道选HTML = 可用.length
-    ? `<select id="ai分析渠道选" class="ai渠道小选" onchange="切换AI分析渠道(this.value)">
-        <option value="" ${!st.选渠道 ? 'selected' : ''}>${可用.length > 1 ? '自动（主用优先容灾）' : 转义(可用[0].name)}</option>
-        ${可用.length > 1 ? 可用.map(p => `<option value="${转义(p.id)}" ${st.选渠道 === p.id ? 'selected' : ''}>${转义(p.name)}${p.isPrimary ? ' [首选]' : ''} · ${转义(p.model)}</option>`).join('') : ''}
-      </select>`
-    : `<button type="button" class="btn 次 小" onclick="关闭AI数据分析();跳转AI接口设置()">前往 API 设置</button>`;
+  const sc = document.getElementById('ai分析消息区');
+  if (!sc) return;
 
   const 消息HTML = st.对话.length
     ? st.对话.map((m, idx) => {
@@ -617,43 +887,90 @@ function 渲染AI数据分析内容() {
           <div class="ai诊断正文">${m.isErr ? 转义(m.content) : 渲染AI文本HTML(m.content)}</div>
         </div>`;
       }).join('')
-    : `<div class="ai空引导" style="margin:8px 0">
-        <b>你可以直接点击上方快捷问题，或在下方自由提问</b>（例如：“哪个房水电偏高？”、“本月实际盈利多少？”、“哪些房还没结清？”）。<br>
-        <span style="font-size:12px;color:var(--次文字)">所有发往大模型的数据均已自动剔除租客姓名、手机号与身份证号，且 AI 仅做只读分析、不会改账。</span>
+    : `<div class="ai空引导">
+        <b>全站任意页面均可随时呼出：点上方快捷卡片，或直接按 Enter 自由提问</b>（例如：“713 退房倒补和现在新租客冲突吗？”、“哪些日租房最近预订多/收益高？”、“哪几间合约快到期了？”）。<br>
+        <span>出站数据包已自动剥离租客姓名、手机号与身份证号，AI 仅只读分析、绝不改账。</span>
       </div>`;
 
-  wrap.innerHTML = `<div class="ai分析抽屉" role="dialog" aria-label="经营数据智能分析">
-    <div class="ai分析顶">
-      <div>
-        <h2 style="margin:0;font-size:17px">✨ 经营数据智能分析</h2>
-        <div style="font-size:12px;color:var(--次文字);margin-top:2px">基于脱敏账务快照、日租、支出与近 12 个月走势推演</div>
-      </div>
-      <div class="ai分析顶操">
-        <input type="month" value="${转义(st.月份)}" onchange="切换AI分析月份(this.value)" style="width:136px;padding:4px 8px;font-size:12.5px">
-        ${渠道选HTML}
-        ${st.对话.length ? `<button type="button" class="btn 次 小" onclick="清空AI分析对话()">清空</button>` : ''}
-        <button type="button" class="btn 次 小" onclick="关闭AI数据分析()">关闭</button>
-      </div>
-    </div>
-    <div class="ai快捷列">
-      ${AI经营快捷提示.map((x, idx) => `<button type="button" class="ai快捷钮" ${st.加载中 ? 'disabled' : ''} onclick="发送AI快捷分析(${idx})">${转义(x.标题)}</button>`).join('')}
-    </div>
-    <div class="ai聊滚动" id="ai分析消息区">
-      ${消息HTML}
-      ${st.加载中 ? '<div class="ai聊泡 助手 加载"><span>⏳ 正在分析账务数据，请稍候…</span></div>' : ''}
-    </div>
-    <div class="ai分析底">
-      <textarea id="ai分析输入框" rows="2" placeholder="${可用.length ? '输入你想了解的经营数据问题（Enter 发送，Shift+Enter 换行）…' : '请先在「设置 → 安全设置 → API 设置」中配置至少一个可用的模型端点'}" ${st.加载中 ? 'disabled' : ''} onkeydown="处理AI分析按键(event)"></textarea>
-      <button type="button" class="btn" ${st.加载中 ? 'disabled' : ''} onclick="提交AI分析问题()">发送</button>
-    </div>
-  </div>`;
-  const sc = document.getElementById('ai分析消息区');
-  if (sc) sc.scrollTop = sc.scrollHeight;
+  sc.innerHTML = `${消息HTML}${st.加载中 ? '<div class="ai聊泡 助手 加载"><span>⏳ 正在分析全站账务数据，请稍候…</span></div>' : ''}`;
+  sc.scrollTop = sc.scrollHeight;
+  同步顶栏AI按钮状态();
 }
+
+window.预挂载AI助手抽屉 = function() {
+  确保AI分析抽屉DOM();
+};
+
+window.切换AI数据分析 = function() {
+  const 抽 = document.getElementById('ai分析抽屉');
+  if (抽 && 抽.classList.contains('开')) window.关闭AI数据分析();
+  else window.打开AI数据分析();
+};
+
+window.打开AI数据分析 = function(月份, 选项 = {}) {
+  const st = 确保AI分析状态(月份, 选项);
+  const res = 确保AI分析抽屉DOM();
+  if (!res) return;
+  const { 罩, 抽, 刚创建 } = res;
+  渲染AI数据分析内容();
+  if (刚创建 && 抽) void 抽.offsetWidth; // 确保首次即时创建时先提交初始 translate3d 帧
+  requestAnimationFrame(() => {
+    罩.classList.add('开');
+    抽.classList.add('开');
+    抽.setAttribute('aria-hidden', 'false');
+    同步顶栏AI按钮状态();
+  });
+  // 异步刷新节点列表，返回后仅局部更新下拉框与输入提示，不整块重绘消息区打断动画
+  api('/api/ai/providers').then(cfg => {
+    st.已拉取渠道 = true;
+    st.渠道列表 = ((cfg && cfg.providers) || []).filter(p => p.enabled && p.hasKey && p.model);
+    更新AI分析头部控件();
+  }).catch(() => {
+    st.已拉取渠道 = true;
+    更新AI分析头部控件();
+  });
+};
+
+window.关闭AI数据分析 = function() {
+  const 罩 = document.getElementById('ai分析遮罩');
+  const 抽 = document.getElementById('ai分析抽屉');
+  if (罩) 罩.classList.remove('开');
+  if (抽) {
+    抽.classList.remove('开');
+    抽.setAttribute('aria-hidden', 'true');
+  }
+  同步顶栏AI按钮状态();
+};
+
+window.步进AI分析月份 = function(差) {
+  const st = 确保AI分析状态('');
+  const 基 = st.月份 || (全局.settings && 全局.settings.当前月份) || '';
+  if (!基 || typeof 加月 !== 'function') return;
+  st.手工选月 = true;
+  st.月份 = 加月(基, 差);
+  更新AI分析头部控件();
+};
+
+window.自适应AI分析输入 = function(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(132, Math.max(36, el.scrollHeight))}px`;
+};
 
 window.切换AI分析月份 = function(v) {
   const st = 确保AI分析状态('');
-  if (v) st.月份 = v;
+  if (v) {
+    st.手工选月 = true;
+    st.月份 = v;
+    更新AI分析头部控件();
+  }
+};
+
+window.切换AI焦点房号 = function(房号) {
+  const st = 确保AI分析状态('');
+  st.手工聚焦 = Boolean(房号);
+  st.焦点房号 = 房号 || '';
+  更新AI分析头部控件();
 };
 
 window.切换AI分析渠道 = function(v) {
@@ -664,11 +981,14 @@ window.切换AI分析渠道 = function(v) {
 window.清空AI分析对话 = function() {
   const st = 确保AI分析状态('');
   st.对话 = [];
+  st.手工选月 = false;
+  st.手工聚焦 = false;
   渲染AI数据分析内容();
 };
 
 window.发送AI快捷分析 = function(idx) {
-  const item = AI经营快捷提示[idx];
+  const 列表 = window._当前AI快捷项 || 生成当前AI快捷列表('', '');
+  const item = 列表[idx];
   if (!item) return;
   const inp = document.getElementById('ai分析输入框');
   if (inp) inp.value = item.问题;
@@ -695,12 +1015,20 @@ window.提交AI分析问题 = async function() {
   const 历史对话 = st.对话.filter(m => !m.isErr).slice(-6).map(m => ({ role: m.role, content: m.content }));
   st.对话.push({ role: 'user', content: 问题 });
   st.加载中 = true;
+  if (inp) { inp.value = ''; 自适应AI分析输入(inp); }
   渲染AI数据分析内容();
 
   try {
     const r = await api('/api/ai/analyze-data', {
       method: 'POST',
-      body: { 月份: st.月份, 问题, 历史对话, providerId: st.选渠道 || '' },
+      body: {
+        月份: st.月份,
+        场景: st.当前场景 || '总览',
+        房号: st.焦点房号 || '',
+        问题,
+        历史对话,
+        providerId: st.选渠道 || '',
+      },
     });
     if (r && r.ok) {
       st.对话.push({
@@ -719,6 +1047,8 @@ window.提交AI分析问题 = async function() {
   } finally {
     st.加载中 = false;
     渲染AI数据分析内容();
+    const ta = document.getElementById('ai分析输入框');
+    if (ta) ta.focus();
   }
 };
 

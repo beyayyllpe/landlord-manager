@@ -1435,7 +1435,7 @@ async function 设置_安全() {
     </div>
     <div class="高设页签栏">
       <button type="button" class="高设页签${当前页签 === 'auth' ? ' 激活' : ''}" data-安全页签="auth" onclick="切安全页签('auth')">凭据与验证${备份已解锁 ? '' : ' · 密钥未解锁'}</button>
-      <button type="button" class="高设页签${当前页签 === 'ai' ? ' 激活' : ''}" data-安全页签="ai" onclick="切安全页签('ai')">API 设置${ai可用数 ? ' · ' + ai可用数 : ''}</button>
+      <button type="button" class="高设页签${当前页签 === 'ai' ? ' 激活' : ''}" data-安全页签="ai" onclick="切安全页签('ai')">API 设置</button>
       <button type="button" class="高设页签${当前页签 === 'test' ? ' 激活' : ''}" data-安全页签="test" onclick="切安全页签('test')">系统回归测试</button>
     </div>
     <div class="安全凭据栈" data-安全面板="auth" ${当前页签 === 'auth' ? '' : 'hidden'}>
@@ -2367,10 +2367,17 @@ window.保存设置 = async function() {
   if (!s || s.错误) { 提示((s && s.错误) || '保存失败'); return; }
   全局.settings = s; 提示('已保存'); 渲染();
 };
-// 一键切到下月（命令行终端式 5 步核验 → 全部通过后固化切月）
+// 一键切到下月（进入前确认 + 命令行 5 步核验 + 核验全通后再二次确认才正式固化切月）
 window.切下月 = async function(选项 = {}) {
   const 当前月 = 全局.settings.当前月份;
   const 下月 = 加月(当前月, 1);
+  if (!选项.已确认启动 && !选项.忽略未抄表 && !选项.忽略风控) {
+    const 确认启动 = await 询问确认(
+      '确认开始切月核验？',
+      `即将对 <b>${中文年月(当前月)}（${转义(当前月)}）</b> 执行全部账务与水电核验。<br><span style="color:var(--次文字);font-size:13px">前 5 步核验全部通过后，还会向您展示待锁定汇总并请您再次确认，确认后才会正式锁定本月并切至 ${中文年月(下月)}。</span>`
+    );
+    if (!确认启动) return;
+  }
   打开模态(`
     <h2>切月自动化核验：${转义(当前月)} → ${转义(下月)}</h2>
     <div id="切月终端" class="核验终端"></div>
@@ -2407,7 +2414,7 @@ window.切下月 = async function(选项 = {}) {
   if (未抄.length && !选项.忽略未抄表) {
     打行('err', `✕ 发现 ${未抄.length} 间在租房本月未抄表（${未抄.map(x => 转义(x.房号)).join('、')}），直接切月会导致本月实收 0 被锁死！`);
     底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button>
-      <button type="button" class="btn 次" onclick="切下月({忽略未抄表:true,忽略风控:${!!选项.忽略风控}})">确认忽略未抄表并继续</button>
+      <button type="button" class="btn 次" onclick="切下月({已确认启动:true,忽略未抄表:true,忽略风控:${!!选项.忽略风控}})">确认忽略未抄表并继续</button>
       <button type="button" class="btn" onclick="关闭模态();前往修改月份('抄表','${转义(当前月)}')">去抄表</button>`;
     return;
   }
@@ -2442,7 +2449,7 @@ window.切下月 = async function(选项 = {}) {
     for (const w of 风控项) 打行('warn', `  · ${w}`);
     底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button>
       <button type="button" class="btn 次" onclick="核算月('${转义(当前月)}')">打开核算处理</button>
-      <button type="button" class="btn" onclick="切下月({忽略未抄表:${!!选项.忽略未抄表},忽略风控:true})">已知晓，继续切月 →</button>`;
+      <button type="button" class="btn" onclick="切下月({已确认启动:true,忽略未抄表:${!!选项.忽略未抄表},忽略风控:true})">已知晓，继续切月 →</button>`;
     return;
   }
   打行('ok', `✓ [4/6] 综合风控与总账单核对通过（月租 ¥${核.新汇总.月租} / 日租 ¥${核.新汇总.日租} / 支出 ¥${核.新汇总.支出}）`);
@@ -2461,24 +2468,45 @@ window.切下月 = async function(选项 = {}) {
   }
   打行('ok', `✓ [5/6] 独立影子审计 ${影.通过数 || 8} 项全部通过`);
 
+  // 第二道保护：核验全部通过后暂停，展示待锁定总账请用户最终确认后再执行固化与切月
+  打行('info', `--------------------------------`);
+  打行('ok', `★ 前 5 步核验与 ${影.通过数 || 8} 项影子审计全部通过！`);
+  打行('info', `  待固化汇总：月租 ¥${核.新汇总.月租} · 日租 ¥${核.新汇总.日租} · 支出 ¥${核.新汇总.支出}`);
+  打行('warn', `⚠ 请最后核对无误后点击下方「确认无误，锁定并切至 ${转义(下月)}」，切月后 ${转义(当前月)} 将自动锁定。`);
+  底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">取消（暂不切月）</button>
+    <button type="button" class="btn" id="确认切月固化钮" onclick="确认执行切月固化('${转义(当前月)}','${转义(下月)}',${!!选项.忽略未抄表},${!!选项.忽略风控})">确认无误，锁定并切至 ${转义(下月)} →</button>`;
+};
+
+window.确认执行切月固化 = async function(当前月, 下月, 忽略未抄表, 忽略风控) {
+  const 终端 = document.getElementById('切月终端');
+  const 底栏 = document.getElementById('切月终端底栏');
+  const 打行 = (级别, 文) => {
+    if (!终端) return;
+    const t = new Date().toTimeString().slice(0, 8);
+    终端.insertAdjacentHTML('beforeend', `<div class="行"><span class="时">[${t}]</span><span class="${级别}">${文}</span></div>`);
+    终端.scrollTop = 终端.scrollHeight;
+  };
+  const 按钮 = document.getElementById('确认切月固化钮');
+  if (按钮) { 按钮.disabled = true; 按钮.textContent = '正在固化切月...'; }
+
   // [6/6] 执行固化与自检，确认自检 100% 一致后再切到下月
   打行('info', `[6/6] 正在固化 ${转义(当前月)} 至历史总账单与月度快照并执行自检...`);
-  const r = await api('/api/settle', { method: 'POST', body: { 月份: 当前月, 忽略未抄表: !!选项.忽略未抄表, 忽略重复流水: !!选项.忽略风控 } });
+  const r = await api('/api/settle', { method: 'POST', body: { 月份: 当前月, 忽略未抄表: !!忽略未抄表, 忽略重复流水: !!忽略风控 } });
   if (r && r.错误) {
     打行('err', `✕ 固化失败（未切月）：${转义(r.错误)}`);
-    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
+    if (底栏) 底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
     return;
   }
   if (r.自检 && !r.自检.通过) {
     打行('err', `✕ 自检发现差异（已拦截切月）：${r.自检.差异列表.map(转义).join('；')}`);
-    底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
+    if (底栏) 底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
     return;
   }
   await api('/api/settings', { method: 'POST', body: { 当前月份: 下月 } });
   全局 = await api('/api/all');
   打行('ok', `✓ [6/6] 固化完成，数据自检 100% 一致！`);
   打行('ok', `★ 已成功切换至 ${转义(下月)}，${转义(当前月)} 已锁定。`);
-  底栏.innerHTML = `<button type="button" class="btn" onclick="关闭模态();渲染()">完成</button>`;
+  if (底栏) 底栏.innerHTML = `<button type="button" class="btn" onclick="关闭模态();渲染()">完成</button>`;
 };
 // 解锁某月：只删掉快照，不重算历史总账单；改完后需先「核算」再「锁定」
 window.解锁月 = async function(月份) {
@@ -2975,7 +3003,10 @@ window.核算详改布尔 = async function(房号, 月份, 字段, 值) {
   return 核算房详情(房号, 月份);
 };
 window.核算标记倒补已结清 = async function(id, 月份) {
-  const r = await api(`/api/checkouts/${id}/settled`, { method: 'POST' });
+  if (typeof window.打开退房补缴弹窗 === 'function') {
+    return window.打开退房补缴弹窗(id, 月份, () => 核算月(月份));
+  }
+  const r = await api(`/api/checkouts/${id}/settled`, { method: 'POST', body: { 方式: '平账', 月份 } });
   if (r && r.错误) { 提示(r.错误); return; }
   提示('已标记结清，不再提示');
   return 核算月(月份);
@@ -3369,7 +3400,7 @@ window.核算月 = async function(月份, 预设结果) {
   const 平账段 = 平账列表.length ? `<div class="核算段"><div class="核算段题">平账抹平提示（${平账列表.length} 户，仅供财务复核）</div>${平账列表.map(p => `<div class="核算差项 可点" data-room="${转义(p.房号)}" onclick="核算房详情(this.dataset.room,'${月}')"><b>${转义(p.房号)}</b> ${转义(p.说明)}<span class="核算小">应付 ${核算元(p.应付)} / 已收 ${核算元(p.已收)}</span></div>`).join('')}</div>` : '';
 
   const 倒补列表 = 核.退房倒补 || [];
-  const 倒补段 = 倒补列表.length ? `<div class="核算段"><div class="核算段题">本月退房需租客倒补（${倒补列表.length} 户，供核对是否已追回）</div>${倒补列表.map(t => `<div class="核算差项"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>${转义(t.房号)}</b> 退房日 ${转义(t.日期)}，押金不足抵扣，租客应补 <b>${核算元(t.应补)}</b></span><button type="button" class="btn 次 小" onclick="核算标记倒补已结清(${Number(t.id)},'${月}')">已结清（不再提示）</button></div></div>`).join('')}</div>` : '';
+  const 倒补段 = 倒补列表.length ? `<div class="核算段"><div class="核算段题">退房待补缴（${倒补列表.length} 户 · 未处理将持续在总览「待处理」提醒）</div>${倒补列表.map(t => `<div class="核算差项"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>${转义(t.房号)}</b>${t.租客 ? `（前任 ${转义(t.租客)}）` : ''} 退房日 ${转义(t.日期)}，租客应补 <b>${核算元(t.应补)}</b></span><button type="button" class="btn 次 小" onclick="打开退房补缴弹窗(${Number(t.id)},'${月}',()=>核算月('${月}'))">核收 / 平账</button></div></div>`).join('')}</div>` : '';
 
   const 状态差 = (核.房间差异 || []).filter(f => Math.abs(Number(f.差额) || 0) <= 0.005 && f.旧状态 !== f.新状态);
   const 状态段 = 状态差.length ? `<div class="核算段"><div class="核算段题">解锁后状态变动房间（${状态差.length} 间 · 金额未变化）</div>${状态差.map(f => `<div class="核算差简"><b>${转义(f.房号)}</b><span>${转义(f.旧状态)} → ${转义(f.新状态)}</span><span class="核算小">收款合计保持 ${核算元(f.新合计)}</span></div>`).join('')}</div>` : '';
@@ -3741,24 +3772,25 @@ function 是AI主力模型(name) {
   return true;
 }
 
-function 计算AI模型权重(name) {
-  const s = String(name || '').toLowerCase();
-  if (/(^|-)latest$/.test(s)) return 0;
-  if (/^(gemini-(3|2\.5)-(pro|flash)(-lite)?|deepseek-(chat|reasoner)|claude-(sonnet|opus|haiku)-4|gpt-4o|qwen-(max|plus|turbo))$/.test(s)) return 1;
-  if (/preview|exp|argon|carbon|hydrogen|neon|customtools/i.test(s)) return 3;
-  return 2;
+function 是AI推荐模型(name) {
+  const s = String(name || '').trim().toLowerCase();
+  return /(^|-)latest$/.test(s) || /^(gemini-4-neon|deepseek-(chat|reasoner)|claude-(sonnet|opus)-4[-0-9]*|gpt-(4o|4\.1|5)|qwen-max)$/.test(s);
 }
 
-function 渲染AI模型选择区HTML() {
-  const pool = Array.isArray(window._ai编辑器模型池) ? window._ai编辑器模型池 : [];
-  if (!pool.length) {
-    return '<div style="font-size:12px;color:var(--次文字);margin-top:6px">填入服务端点与密钥后可同步远端模型列表，亦支持直接输入模型 ID。</div>';
-  }
-  const kw = String(window._ai模型筛选词 || '').trim().toLowerCase();
-  const curModel = String(document.getElementById('ai编_模型')?.value || (window._ai编辑态 && window._ai编辑态.model) || '').trim();
+function 计算AI模型权重(name) {
+  const s = String(name || '').toLowerCase();
+  if (/^gemini-4-neon$/.test(s)) return -1;
+  if (/(^|-)latest$/.test(s)) return 0;
+  if (/^(gemini-4-|deepseek-(chat|reasoner)|claude-(sonnet|opus)-4|gpt-(4o|4\.1|5)|qwen-(max|plus|turbo))/.test(s)) return 1;
+  if (/^gemini-3/.test(s)) return 2;
+  if (/preview|exp|argon|carbon|hydrogen|customtools/i.test(s)) return 3;
+  return 4;
+}
 
-  const sorted = pool
-    .map((name, idx) => ({ idx, name }))
+function 构建AI模型分类数据(pool) {
+  const sorted = (Array.isArray(pool) ? pool : [])
+    .map((name, idx) => ({ idx, name: String(name || '') }))
+    .filter(x => x.name)
     .sort((a, b) => {
       const wa = 计算AI模型权重(a.name);
       const wb = 计算AI模型权重(b.name);
@@ -3767,34 +3799,93 @@ function 渲染AI模型选择区HTML() {
     });
 
   const featured = sorted.filter(x => 是AI主力模型(x.name));
-  const hasCollapsed = featured.length >= 3 && featured.length < sorted.length;
-  const showAll = Boolean(window._ai显示全部模型);
-  const baseList = kw ? sorted : ((hasCollapsed && !showAll) ? featured : sorted);
-  const matched = kw ? baseList.filter(x => x.name.toLowerCase().includes(kw)) : baseList;
-  const shown = matched.slice(0, 80);
+  const core = (featured.length ? featured : sorted).slice(0, 8);
+  const isGeminiPool = sorted.some(x => /gemini|gemma|imagen|veo/i.test(x.name));
+  const tabs = [{ key: 'core', label: `主力推荐 (${core.length})`, items: core }];
 
-  const 统计文 = kw
-    ? `匹配 ${matched.length} / 共 ${pool.length} 个模型`
-    : (hasCollapsed && !showAll
-      ? `推荐主力 ${featured.length} 个（已折叠 ${pool.length - featured.length} 个图像/音频/实验模型）`
-      : `共 ${pool.length} 个可用模型`);
+  if (isGeminiPool) {
+    const gen4 = sorted.filter(x => /^gemini-(4|omni)|-(pro|flash)(-lite)?-latest$/i.test(x.name));
+    const gen3 = sorted.filter(x => /^gemini-3/i.test(x.name));
+    if (gen4.length) tabs.push({ key: '4.x', label: '4.x 系列', items: gen4 });
+    if (gen3.length) tabs.push({ key: '3.x', label: '3.x 系列', items: gen3 });
+  } else {
+    const reasoning = sorted.filter(x => /reasoner|r1|o1|o3|o4|qwq|thinking/i.test(x.name));
+    const chat = sorted.filter(x => 是AI主力模型(x.name) && !/reasoner|r1|o1|o3|o4|qwq|thinking/i.test(x.name));
+    if (reasoning.length && chat.length) {
+      tabs.push({ key: 'chat', label: '对话系列', items: chat });
+      tabs.push({ key: 'reasoning', label: '推理思考', items: reasoning });
+    }
+  }
+  tabs.push({ key: 'all', label: `历史/全部 (${sorted.length})`, items: sorted });
+  return { sorted, core, tabs };
+}
 
-  return `<div class="ai模型挑区">
-    <div class="ai模型挑头">
-      <span style="font-size:12px;color:var(--次文字)">${统计文}</span>
-      <div class="ai模型挑右">
-        ${(!kw && hasCollapsed) ? `<button type="button" class="ai模型全显钮" onclick="切换AI模型全显()">${showAll ? '仅看推荐主力' : `展开全部 ${pool.length} 个`}</button>` : ''}
-        <input type="text" id="ai模型筛选框" class="ai模型筛输" placeholder="按模型 ID 筛选…" value="${转义(window._ai模型筛选词 || '')}" oninput="筛选AI模型列表(this.value)">
+function 渲染AI模型选择区HTML() {
+  const pool = Array.isArray(window._ai编辑器模型池) ? window._ai编辑器模型池 : [];
+  if (!pool.length) {
+    return `<div class="ai模型面板 空"><div class="ai模空提示">填入服务端点与访问密钥后，点击右上角「同步模型列表」即可加载分组模型卡片；亦支持直接在上方输入模型 ID。</div></div>`;
+  }
+  const kw = String(window._ai模型筛选词 || '').trim().toLowerCase();
+  const curModel = String(document.getElementById('ai编_模型')?.value || (window._ai编辑态 && window._ai编辑态.model) || '').trim();
+  const { sorted, tabs } = 构建AI模型分类数据(pool);
+
+  let activeTab = window._ai模型当前分类 || 'core';
+  if (!tabs.some(t => t.key === activeTab)) activeTab = 'core';
+  window._ai模型当前分类 = activeTab;
+
+  const activeObj = tabs.find(t => t.key === activeTab) || tabs[0];
+  const matched = kw ? sorted.filter(x => x.name.toLowerCase().includes(kw)) : activeObj.items;
+  const shown = matched.slice(0, 120);
+  const 需限高 = !kw && activeTab !== 'core' && shown.length > 8 || (kw && shown.length > 10);
+
+  let 提示文 = '';
+  if (kw) {
+    提示文 = `全库匹配到 ${matched.length} 个包含 “${转义(window._ai模型筛选词)}” 的模型`;
+  } else if (activeTab === 'core') {
+    提示文 = `默认仅展示 ${activeObj.items.length} 个高频主力模型，点击分类标签可查看完整列表`;
+  } else if (activeTab === 'all') {
+    提示文 = `全部可用模型（含历史与多模态实验模型，共 ${matched.length} 个）`;
+  } else {
+    提示文 = `${转义(activeObj.label)} 共 ${matched.length} 个模型`;
+  }
+
+  return `<div class="ai模型面板">
+    <div class="ai模工栏">
+      <div class="ai模分签" role="tablist">
+        ${tabs.map(t => {
+          const isAct = !kw && activeTab === t.key;
+          return `<button type="button" class="ai模签钮${isAct ? ' 激活' : ''}" data-tab="${转义(t.key)}" onclick="切AI模型分类(this.dataset.tab)">${转义(t.label)}</button>`;
+        }).join('')}
+      </div>
+      <div class="ai模搜盒">
+        <svg class="ai模搜镜" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="ai模型筛选框" class="ai模型筛输" placeholder="按模型 ID 筛选..." value="${转义(window._ai模型筛选词 || '')}" oninput="筛选AI模型列表(this.value)">
+        ${kw ? `<button type="button" class="ai模清筛钮" title="清除筛选" onclick="清除AI模型筛选()">×</button>` : ''}
       </div>
     </div>
-    <div class="ai模型网格">
+    <div class="ai模状态行">
+      <span class="ai模状态字">${提示文}</span>
+      <span class="ai当前模标" id="ai当前模标">当前: ${转义(curModel || '未选择')}</span>
+    </div>
+    ${shown.length ? `<div class="ai模型新格${需限高 ? ' 限高' : ''}">
       ${shown.map(item => {
         const 是选中 = item.name === curModel;
-        const 是推荐 = /(^|-)latest$/i.test(item.name);
-        return `<button type="button" class="ai模型项${是选中 ? ' 选中' : ''}" title="${转义(item.name)}" onclick="选AI列表模型(${item.idx})"><span class="ai模型点"></span><span class="ai模型名">${转义(item.name)}</span>${是推荐 ? '<em class="ai荐标">推荐</em>' : ''}</button>`;
-      }).join('') || '<span style="font-size:12px;color:var(--次文字);grid-column:1 / -1">没有匹配的模型，可清空关键词或手动输入模型 ID</span>'}
-    </div>
-    ${matched.length > 80 ? `<div style="font-size:11.5px;color:var(--次文字);margin-top:6px">仅展示前 80 项，可输入关键词进一步缩小范围</div>` : ''}
+        const 是推荐 = 是AI推荐模型(item.name);
+        return `<button type="button" class="ai模型胶囊${是选中 ? ' 选中' : ''}" data-model="${转义(item.name)}" title="${转义(item.name)}" onclick="选AI模型ID(this.dataset.model)">
+          <span class="ai模囊左">
+            ${是选中
+              ? `<svg class="ai模对勾" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
+              : '<span class="ai模型点"></span>'}
+            <span class="ai模型名">${转义(item.name)}</span>
+          </span>
+          ${是推荐 ? '<em class="ai荐标">推荐</em>' : ''}
+        </button>`;
+      }).join('')}
+    </div>` : `<div class="ai模空态">
+      <p>未找到匹配的模型 ID</p>
+      <button type="button" class="ai模重置链" onclick="重置AI模型筛选()">重置筛选条件</button>
+    </div>`}
+    ${matched.length > 120 ? `<div style="font-size:11.5px;color:var(--次文字);margin-top:8px">仅展示前 120 项，可输入关键词进一步缩小范围</div>` : ''}
   </div>`;
 }
 
@@ -3902,24 +3993,35 @@ function 渲染AI设置面板HTML() {
           <input id="ai编_代理" value="" placeholder="${代理占位}" oninput="输入AI代理框()" autocomplete="off">
         </div>
         <div class="字段" style="grid-column:1 / -1">
-          <label>默认模型</label>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <input id="ai编_模型" value="${转义(编辑.model || '')}" placeholder="输入模型 ID 或点右侧同步列表" oninput="预览AI端点()" style="flex:1;min-width:200px">
-            <button type="button" class="btn 次" id="ai拉模型钮" onclick="拉取AI表单模型()">同步模型列表</button>
+          <div class="ai模标头行">
+            <label for="ai编_模型" style="margin:0">默认模型</label>
+            <span id="ai模型同步提示" class="ai同步提示"></span>
+          </div>
+          <div class="ai模输行">
+            <div class="ai模输包">
+              <input id="ai编_模型" class="ai模主输" value="${转义(编辑.model || '')}" placeholder="输入或从下方选择模型 ID..." oninput="输入AI模型框(this.value)">
+              <button type="button" class="ai清模钮" onclick="清空AI模型输入()" title="清空模型输入" aria-label="清空模型输入">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+            <button type="button" class="ai同步模钮" id="ai拉模型钮" onclick="拉取AI表单模型()">
+              <svg class="ai同步标" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              <span id="ai拉模型字">同步模型列表</span>
+            </button>
           </div>
           <div id="ai模型选择容器">${渲染AI模型选择区HTML()}</div>
         </div>
       </div>
-      <div class="工具栏" style="margin-top:12px;justify-content:space-between;flex-wrap:wrap">
+      <div class="ai编底栏">
         <label class="ai小开关">
           <input type="checkbox" id="ai编_主用" ${编辑.isPrimary ? 'checked' : ''}>
           <span class="ai拨杆轨"></span>
           <span>设为首选主节点</span>
         </label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn 次" id="ai表单测试钮" onclick="测试AI表单连接()">连通测试</button>
-          <button type="button" class="btn 次" onclick="取消AI渠道编辑()">取消</button>
-          <button type="button" class="btn" onclick="保存AI渠道表单()">保存配置</button>
+        <div class="ai编底钮组">
+          <button type="button" class="ai精次钮" id="ai表单测试钮" onclick="测试AI表单连接()">连通测试</button>
+          <button type="button" class="ai精次钮 淡" onclick="取消AI渠道编辑()">取消</button>
+          <button type="button" class="ai精主钮" onclick="保存AI渠道表单()">保存配置</button>
         </div>
       </div>
       <div id="ai表单测试结果" style="margin-top:10px"></div>
@@ -3949,11 +4051,7 @@ function 刷新AI设置区DOM() {
   const panel = document.querySelector('[data-安全面板="ai"]');
   if (panel) panel.innerHTML = 渲染AI设置面板HTML();
   const tabBtn = document.querySelector('[data-安全页签="ai"]');
-  if (tabBtn) {
-    const list = (window._ai设置缓存 && window._ai设置缓存.providers) || [];
-    const n = list.filter(p => p.enabled && p.hasKey && p.model).length;
-    tabBtn.textContent = 'API 设置' + (n ? ` · ${n}` : '');
-  }
+  if (tabBtn) tabBtn.textContent = 'API 设置';
 }
 
 window.套用AI预设 = function(键) {
@@ -3981,7 +4079,7 @@ window.预览AI端点 = function() {
 window.打开AI渠道编辑 = function(id) {
   const list = (window._ai设置缓存 && window._ai设置缓存.providers) || [];
   window._ai模型筛选词 = '';
-  window._ai显示全部模型 = false;
+  window._ai模型当前分类 = 'core';
   if (id) {
     const item = list.find(x => x.id === id);
     if (!item) return;
@@ -4011,7 +4109,7 @@ window.取消AI渠道编辑 = function() {
   window._ai编辑态 = null;
   window._ai编辑器模型池 = [];
   window._ai模型筛选词 = '';
-  window._ai显示全部模型 = false;
+  window._ai模型当前分类 = 'core';
   刷新AI设置区DOM();
 };
 
@@ -4067,18 +4165,51 @@ function 读取AI编辑表单数据() {
   };
 }
 
-window.切换AI模型全显 = function() {
-  window._ai显示全部模型 = !window._ai显示全部模型;
+window.切AI模型分类 = function(tab) {
+  window._ai模型当前分类 = tab || 'core';
+  window._ai模型筛选词 = '';
+  const box = document.getElementById('ai模型选择容器');
+  if (box) box.innerHTML = 渲染AI模型选择区HTML();
+};
+
+window.输入AI模型框 = function(val) {
+  if (window._ai编辑态) window._ai编辑态.model = String(val || '').trim();
+  window.预览AI端点();
+  const box = document.getElementById('ai模型选择容器');
+  if (box && Array.isArray(window._ai编辑器模型池) && window._ai编辑器模型池.length) {
+    box.innerHTML = 渲染AI模型选择区HTML();
+  }
+};
+
+window.清空AI模型输入 = function() {
+  const 模框 = document.getElementById('ai编_模型');
+  if (模框) { 模框.value = ''; 模框.focus(); }
+  window.输入AI模型框('');
+};
+
+window.清除AI模型筛选 = function() {
+  window._ai模型筛选词 = '';
+  const box = document.getElementById('ai模型选择容器');
+  if (box) box.innerHTML = 渲染AI模型选择区HTML();
+  document.getElementById('ai模型筛选框')?.focus();
+};
+
+window.重置AI模型筛选 = function() {
+  window._ai模型筛选词 = '';
+  window._ai模型当前分类 = 'core';
   const box = document.getElementById('ai模型选择容器');
   if (box) box.innerHTML = 渲染AI模型选择区HTML();
 };
 
 window.拉取AI表单模型 = async function() {
   const btn = document.getElementById('ai拉模型钮');
+  const txt = document.getElementById('ai拉模型字');
+  const tip = document.getElementById('ai模型同步提示');
   const form = 读取AI编辑表单数据();
   if (!form.baseUrl) { 提示('请先填写服务端点（Base URL）'); return; }
   if (!form.apiKey && !form.id) { 提示('请先填写访问密钥（API Key）'); return; }
-  if (btn) { btn.disabled = true; btn.textContent = '同步中...'; }
+  if (btn) { btn.disabled = true; btn.classList.add('同步中'); }
+  if (txt) txt.textContent = '同步中...';
   try {
     const r = await api('/api/ai/models', {
       method: 'POST',
@@ -4091,20 +4222,28 @@ window.拉取AI表单模型 = async function() {
     window._ai编辑器模型池 = Array.isArray(r.models) ? r.models : [];
     if (window._ai编辑态) window._ai编辑态.models = [...window._ai编辑器模型池];
     window._ai模型筛选词 = '';
-    window._ai显示全部模型 = false;
+    if (!window._ai模型当前分类) window._ai模型当前分类 = 'core';
     const box = document.getElementById('ai模型选择容器');
     if (box) box.innerHTML = 渲染AI模型选择区HTML();
     const 模框 = document.getElementById('ai编_模型');
     if (模框 && !模框.value.trim() && window._ai编辑器模型池.length) {
       模框.value = window._ai编辑器模型池[0];
+      if (window._ai编辑态) window._ai编辑态.model = 模框.value;
       window.预览AI端点();
       if (box) box.innerHTML = 渲染AI模型选择区HTML();
+    }
+    if (tip) {
+      tip.textContent = `已刷新 · 共 ${window._ai编辑器模型池.length} 个模型`;
+      tip.classList.add('显');
+      clearTimeout(tip._t);
+      tip._t = setTimeout(() => tip.classList.remove('显'), 3200);
     }
     提示(r.提示 || `已同步 ${window._ai编辑器模型池.length} 个模型`);
   } catch (e) {
     提示('同步模型失败：' + e.message);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '同步模型列表'; }
+    if (btn) { btn.disabled = false; btn.classList.remove('同步中'); }
+    if (txt) txt.textContent = '同步模型列表';
   }
 };
 
@@ -4121,9 +4260,7 @@ window.筛选AI模型列表 = function(val) {
   }
 };
 
-window.选AI列表模型 = function(idx) {
-  const pool = Array.isArray(window._ai编辑器模型池) ? window._ai编辑器模型池 : [];
-  const model = pool[idx];
+window.选AI模型ID = function(model) {
   if (!model) return;
   const 模框 = document.getElementById('ai编_模型');
   if (模框) 模框.value = model;

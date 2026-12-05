@@ -77,28 +77,33 @@
     const 总支出 = Math.round((日常支出 + 工资) * 100) / 100;
     const 净收支 = Math.round((总收入 - 总支出) * 100) / 100;
 
-    const 月租清理 = (账单 || []).filter(b => b.状态 !== '未出租').map(b => ({
-      房号: b.房号,
-      租客: 隐藏隐私 ? '' : (b.租客 || ''),
-      状态: b.状态 || '未交',
-      房租: Number(b.房租) || 0,
-      管理费: Number(b.管理费) || 0,
-      水费: Number(b.水费) || 0,
-      电费: Number(b.电费) || 0,
-      用水量: b.用水量 ?? '',
-      用电量: b.用电量 ?? '',
-      房间损耗: Number(b.房间损耗) || 0,
-      损耗说明: b.损耗说明 || '',
-      结转: Number(b.结转) || 0,
-      应付: b.应付租金 == null ? null : Number(b.应付租金),
-      实收: Number(b.实收) || 0,
-      补缴: Number(b.补缴) || 0,
-      新收押金: Number(b.新收押金) || 0,
-      预缴: Number(b.预缴) || 0,
-      已收: Math.round(((Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0)) * 100) / 100,
-      欠款: Number(b.欠款) || 0,
-      交租日期: b.交租日期 || '',
-    }));
+    const 月租清理 = (账单 || []).filter(b => b.状态 !== '未出租').map(b => {
+      const 前任分收 = Array.isArray(b.前任退房)
+        ? b.前任退房.reduce((s, p) => s + (Number(p.实收) || 0) + (Number(p.补缴) || 0) + (Number(p.新收押金) || 0) + (Number(p.预缴) || 0), 0)
+        : 0;
+      return {
+        房号: b.房号,
+        租客: 隐藏隐私 ? '' : (b.租客 || ''),
+        状态: b.状态 || '未交',
+        房租: Number(b.房租) || 0,
+        管理费: Number(b.管理费) || 0,
+        水费: Number(b.水费) || 0,
+        电费: Number(b.电费) || 0,
+        用水量: b.用水量 ?? '',
+        用电量: b.用电量 ?? '',
+        房间损耗: Number(b.房间损耗) || 0,
+        损耗说明: b.损耗说明 || '',
+        结转: Number(b.结转) || 0,
+        应付: b.应付租金 == null ? null : Number(b.应付租金),
+        实收: Number(b.实收) || 0,
+        补缴: Number(b.补缴) || 0,
+        新收押金: Number(b.新收押金) || 0,
+        预缴: Number(b.预缴) || 0,
+        已收: Math.round(((Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0) + 前任分收) * 100) / 100,
+        欠款: Number(b.欠款) || 0,
+        交租日期: b.交租日期 || '',
+      };
+    });
     const 日租清理 = 含日租 ? (daily || []).map(d => ({
       日期: d.日期 || '',
       房号: d.房号 || '',
@@ -300,6 +305,15 @@ function switchTab(t){
     刷新分享弹窗();
   };
 
+  window.切换分享选芯 = function(键, btn) {
+    分享态[键] = !分享态[键];
+    if (btn) {
+      btn.classList.toggle('开', 分享态[键]);
+      btn.setAttribute('aria-pressed', 分享态[键] ? 'true' : 'false');
+    }
+    刷新分享弹窗();
+  };
+
   window.复制微信快报 = async function() {
     const text = 生成微信快报();
     if (!text) return;
@@ -355,23 +369,33 @@ function switchTab(t){
       api(`/api/transactions?month=${月}`),
     ]);
     分享态.数据 = { s, 账单, daily, 支出 };
+    const 选芯HTML = (键, 文案) => {
+      const 开 = !!分享态[键];
+      return `<button type="button" class="分享选芯${开 ? ' 开' : ''}" data-key="${转义H(键)}" onclick="切换分享选芯(this.dataset.key,this)" aria-pressed="${开 ? 'true' : 'false'}">
+        <span class="分享勾" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+        <span>${文案}</span>
+      </button>`;
+    };
     打开模态(`
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
         <h2 style="margin:0">分享 ${转义H(月)} 月度账单</h2>
-        <button type="button" class="btn 小 次" onclick="关闭模态()">关闭</button>
+        <button type="button" class="ai黑关钮" onclick="关闭模态()" aria-label="关闭">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <span>关闭</span>
+        </button>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:12px 18px;padding:10px 12px;border-radius:10px;background:var(--surface-muted);border:1px solid var(--border);margin-bottom:12px;font-size:13px">
-        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" ${分享态.隐藏隐私 ? 'checked' : ''} onchange="切换分享选项('隐藏隐私',this.checked)"><span>隐藏租客姓名（保护隐私）</span></label>
-        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" ${分享态.含工资 ? 'checked' : ''} onchange="切换分享选项('含工资',this.checked)"><span>包含工资项</span></label>
-        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" ${分享态.含日租 ? 'checked' : ''} onchange="切换分享选项('含日租',this.checked)"><span>包含日租明细</span></label>
-        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" ${分享态.含支出 ? 'checked' : ''} onchange="切换分享选项('含支出',this.checked)"><span>包含支出明细</span></label>
+      <div class="分享选项栏">
+        ${选芯HTML('隐藏隐私', '隐藏租客姓名（保护隐私）')}
+        ${选芯HTML('含工资', '包含工资项')}
+        ${选芯HTML('含日租', '包含日租明细')}
+        ${选芯HTML('含支出', '包含支出明细')}
       </div>
       <div style="margin-bottom:12px">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
           <b style="font-size:13px">微信文字快报预览</b>
           <button type="button" class="btn 小 次" onclick="复制微信快报()">复制微信快报</button>
         </div>
-        <pre id="分享快报预览" style="margin:0;padding:12px;border-radius:10px;background:#FAF9F6;border:1px solid var(--border);font-size:12.5px;line-height:1.6;max-height:220px;overflow:auto;white-space:pre-wrap;font-family:inherit;color:#1C1917"></pre>
+        <pre id="分享快报预览" class="分享快报框"></pre>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border)">
         <span style="font-size:12px;color:var(--ink-3)">单文件手机互动账单约 30KB，发微信直接竖屏点开、搜房号，支持打印/存竖版 PDF</span>

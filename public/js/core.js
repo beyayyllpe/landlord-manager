@@ -828,6 +828,27 @@ function 渲染AI文本HTML(raw) {
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/`([^`]+)`/g, '<code>$1</code>');
 
+  const 是表格行 = s => {
+    const t = String(s || '').trim();
+    if (!t.startsWith('|')) return false;
+    const 竖线数 = (t.match(/\|/g) || []).length;
+    return 竖线数 >= 2;
+  };
+  const 是分隔行 = s => /^\|?\s*:?-{2,}:?(?:\s*\|\s*:?-{2,}:?)+\s*\|?$/.test(String(s || '').trim());
+  const 切列 = s => {
+    let t = String(s || '').trim();
+    if (t.startsWith('|')) t = t.slice(1);
+    if (t.endsWith('|')) t = t.slice(0, -1);
+    return t.split('|').map(c => c.trim());
+  };
+  const 析对齐 = seg => {
+    const t = seg.trim();
+    if (t.startsWith(':') && t.endsWith(':')) return 'center';
+    if (t.endsWith(':')) return 'right';
+    return 'left';
+  };
+  const 像数值 = s => /^[+-]?¥?\s*\d+(?:,\d{3})*(?:\.\d+)?%?$/.test(String(s || '').replace(/\*\*/g, '').trim());
+
   const lines = 文本.split('\n');
   const out = [];
   let inCode = false;
@@ -838,7 +859,8 @@ function 渲染AI文本HTML(raw) {
     if (listType) { out.push(`</${listType}>`); listType = ''; }
   };
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const trimmed = line.trim();
     if (trimmed.startsWith('```')) {
       flushList();
@@ -860,6 +882,47 @@ function 渲染AI文本HTML(raw) {
       flushList();
       out.push('<div class="ai空行"></div>');
       continue;
+    }
+    // GFM 管道表格解析（兼容行间夹杂单个空行）
+    if (是表格行(trimmed)) {
+      let sepIdx = i + 1;
+      while (sepIdx < lines.length && !lines[sepIdx].trim()) sepIdx++;
+      if (sepIdx < lines.length && 是分隔行(lines[sepIdx])) {
+        flushList();
+        const headers = 切列(trimmed);
+        const aligns = 切列(lines[sepIdx]).map(析对齐);
+        const rows = [];
+        let k = sepIdx + 1;
+        while (k < lines.length) {
+          const cur = lines[k].trim();
+          if (!cur) {
+            let nxt = k + 1;
+            while (nxt < lines.length && !lines[nxt].trim()) nxt++;
+            if (nxt < lines.length && 是表格行(lines[nxt]) && !是分隔行(lines[nxt])) {
+              k = nxt;
+              continue;
+            }
+            break;
+          }
+          if (!是表格行(cur) || 是分隔行(cur)) break;
+          rows.push(切列(cur));
+          k++;
+        }
+        const thead = `<tr>${headers.map((h, ci) => {
+          const al = aligns[ci] || 'left';
+          const cls = al === 'right' ? ' class="右"' : (al === 'center' ? ' class="中"' : '');
+          return `<th${cls}>${行内(h)}</th>`;
+        }).join('')}</tr>`;
+        const tbody = rows.map(r => `<tr>${headers.map((_, ci) => {
+          const val = r[ci] ?? '';
+          const al = aligns[ci] || (像数值(val) ? 'right' : 'left');
+          const cls = al === 'right' ? ' class="右"' : (al === 'center' ? ' class="中"' : '');
+          return `<td${cls}>${行内(val)}</td>`;
+        }).join('')}</tr>`).join('');
+        out.push(`<div class="ai表框"><table class="ai表"><thead>${thead}</thead><tbody>${tbody}</tbody></table></div>`);
+        i = k - 1;
+        continue;
+      }
     }
     if (/^[-*_]{3,}$/.test(trimmed)) {
       flushList();

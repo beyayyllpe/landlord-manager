@@ -201,10 +201,17 @@ function 渲染楼层工作台HTML(卡片列表) {
       </div>`;
   };
 
-  const 待收合计 = 欠款总额 + 未交总额;
-  const 待收间数 = 欠款们.length + 未交们.length;
+  // 退房需补缴（退入金额 < 0 且尚未倒补结清）：独立存于退房记录，即使房间已新租给下一任租客也不冲突
+  const 待补退房们 = ((typeof 全局 !== 'undefined' && 全局 && Array.isArray(全局.退房记录)) ? 全局.退房记录 : [])
+    .filter(r => (Number(r.退入金额) || 0) < 0 && !r.倒补已结清)
+    .sort((a, b) => String(b.日期 || '').localeCompare(String(a.日期 || '')) || (Number(b.id) || 0) - (Number(a.id) || 0));
+  const 退房待补总额 = 待补退房们.reduce((s, r) => s + Math.abs(Math.round(Number(r.退入金额) || 0)), 0);
+
+  const 待收合计 = 欠款总额 + 未交总额 + 退房待补总额;
+  const 待收间数 = 欠款们.length + 未交们.length + 待补退房们.length;
   const 欠款比 = 待收合计 > 0 ? Math.round((欠款总额 / 待收合计) * 100) : 0;
-  const 未交比 = 待收合计 > 0 ? Math.max(0, 100 - 欠款比) : 0;
+  const 未交比 = 待收合计 > 0 ? Math.round((未交总额 / 待收合计) * 100) : 0;
+  const 倒补比 = 待收合计 > 0 ? Math.max(0, 100 - 欠款比 - 未交比) : 0;
 
   // 仅欠押金（房租已核收、不在欠款/未交里，但仍有押金未结清）也在待处理清单标注，不遗漏
   const 仅欠押们 = 卡片列表.filter(c => {
@@ -215,6 +222,27 @@ function 渲染楼层工作台HTML(卡片列表) {
     if (欠款们.some(x => x.房号 === c.房号) || 未交们.some(x => x.房号 === c.房号)) return false;
     return true;
   });
+  const 渲染退房待补组 = () => {
+    if (!待补退房们.length) return '';
+    return `
+      <div class="待办组">
+        <div class="待办组头">
+          <span class="待办组名"><i class="橙"></i>退房待补缴</span>
+          <span class="待办组数">${待补退房们.length} 笔 · ¥${千分位(退房待补总额)}</span>
+        </div>
+        ${待补退房们.map(r => {
+          const 应补 = Math.abs(Math.round(Number(r.退入金额) || 0));
+          const 已重租 = 卡片列表.some(c => c.房号 === r.房号 && c.分类 === '月租');
+          const 客名 = (r.租客 || (r.房间快照 && r.房间快照.租客姓名) || '').trim() || '前任租客';
+          return `<div class="待办行" onclick="打开退房补缴弹窗(${Number(r.id)})" onmouseenter="高亮全景房('${转义(r.房号)}')" onmouseleave="高亮全景房('')">
+            <b class="待办房">${转义(r.房号)}</b>
+            <span class="待办副">前任 ${转义(客名)} · ${转义(r.日期 || '')} 退${已重租 ? ' <em style="font-style:normal;color:var(--次文字)">(已重租·互不冲突)</em>' : ''}</span>
+            <span class="待办钱 红">¥${千分位(应补)}</span>
+            <button type="button" class="待办钮 待发送钮" onclick="event.stopPropagation();打开退房补缴弹窗(${Number(r.id)})">处理</button>
+          </div>`;
+        }).join('')}
+      </div>`;
+  };
   const 渲染仅欠押组 = () => {
     if (!仅欠押们.length) return '';
     const 总 = 仅欠押们.reduce((s, c) => s + (Number(c.房.待补押金) || 0) + (Number(c.房.待补房卡押金) || 0), 0);
@@ -237,6 +265,7 @@ function 渲染楼层工作台HTML(卡片列表) {
   };
 
   const 待处理内容 =
+    渲染退房待补组() +
     渲染待处理组('欠款', '红', 欠款们, 欠款总额) +
     渲染待处理组('未交', '浅红', 未交们, 未交总额) +
     渲染仅欠押组() +
@@ -296,15 +325,16 @@ function 渲染楼层工作台HTML(卡片列表) {
       <div class="卡片 待处理卡">
         <div class="全景卡头">
           <h3>待处理</h3>
-          <span>${待收间数} 间待收</span>
+          <span>${待收间数} 项待收</span>
         </div>
         <div class="待收汇总">
           <div class="待收汇总标">待收合计</div>
           <div class="待收汇总数"><span class="币">¥</span><b>${千分位(待收合计)}</b></div>
-          <div class="待收比例条"><span class="段红" style="width:${欠款比}%"></span><span class="段浅红" style="width:${未交比}%"></span></div>
+          <div class="待收比例条"><span class="段红" style="width:${欠款比}%"></span><span class="段浅红" style="width:${未交比}%"></span>${倒补比 > 0 ? `<span class="段橙" style="width:${倒补比}%"></span>` : ''}</div>
           <div class="待收比例注">
             <span><i class="红"></i>欠款 ¥${千分位(欠款总额)}</span>
             <span><i class="浅红"></i>未交 ¥${千分位(未交总额)}</span>
+            ${退房待补总额 > 0 ? `<span><i class="橙"></i>退房补缴 ¥${千分位(退房待补总额)}</span>` : ''}
           </div>
         </div>
         <div class="待处理表">
@@ -1195,4 +1225,106 @@ function 校验手机号(号) {
   if (!/^1[3-9]\d{9}$/.test(s)) return { 有效: false, 原因: '应为 11 位有效手机号（1 开头）' };
   return { 有效: true };
 }
+
+// 退房需补缴（倒补）通用处理弹窗：核收计入指定/当前月份月租实收，或平账核销不计实收（与新租客账单完全隔离）
+let _退房补缴回调 = null;
+window.打开退房补缴弹窗 = async function(退房id, 指定月份 = '', 完成后回调 = null) {
+  let 列表 = (typeof 全局 !== 'undefined' && 全局 && Array.isArray(全局.退房记录)) ? 全局.退房记录 : [];
+  let r = 列表.find(x => Number(x.id) === Number(退房id));
+  if (!r && Array.isArray(window.退房数据)) r = window.退房数据.find(x => Number(x.id) === Number(退房id));
+  if (!r) {
+    const 远程 = await api('/api/checkouts').catch(() => []);
+    if (Array.isArray(远程)) r = 远程.find(x => Number(x.id) === Number(退房id));
+  }
+  if (!r) { 提示('未找到对应退房记录'); return; }
+  const 应补 = Math.abs(Math.round(Number(r.退入金额) || 0));
+  const 退月 = String(r.日期 || '').slice(0, 7);
+  const 当前月 = (typeof 全局 !== 'undefined' && 全局.settings && 全局.settings.当前月份) || 今天().slice(0, 7);
+  let 入账月 = String(指定月份 || '').slice(0, 7) || 当前月;
+  if (月份锁定(入账月) || (退月 && 入账月 < 退月)) 入账月 = 当前月;
+  const 锁了 = 月份锁定(入账月);
+  const 已重租房 = (typeof 全局 !== 'undefined' && Array.isArray(全局.rooms))
+    ? 全局.rooms.find(rm => rm.房号 === r.房号 && ((rm.租客姓名 && String(rm.租客姓名).trim()) || rm.入住日 || Number(rm.月租金) > 0))
+    : null;
+  const 押金和 = (Number(r.押金) || 0) + (Number(r.房卡押金) || 0) + (Number(r.留存金额) || 0);
+  const 扣除和 = (Number(r.水电总额) || 0) + (Number(r.退房卫生费) || 0) + (Number(r.房间损耗) || 0) + (Number(r.欠款对冲) || 0);
+  const 客名 = (r.租客 || (r.房间快照 && r.房间快照.租客姓名) || '').trim() || '前任租客';
+  _退房补缴回调 = typeof 完成后回调 === 'function' ? 完成后回调 : null;
+  const 有父窗 = Boolean(document.querySelector('.模态遮罩:not(.子模态遮罩)'));
+  const 开窗 = 有父窗 ? 打开子模态 : 打开模态;
+  开窗(`
+    <div class="划押壳">
+      <div class="划押头">
+        <div>
+          <div class="划押眉">CHECKOUT ARREARS</div>
+          <h2 class="划押题">退房补缴处理</h2>
+        </div>
+        <span class="划押徽">${转义(r.房号)} · 入账 ${转义(入账月)}</span>
+      </div>
+      <div class="追缴摘卡">
+        <div class="追缴摘行"><span>前任租客（${转义(r.日期 || '—')} 退房）</span><b>${转义(客名)}</b></div>
+        <div class="追缴摘行"><span>退租结算净差额</span><b class="红">需补缴 ¥${数字(应补)}</b></div>
+        <div class="追缴摘行" style="font-size:12px;color:var(--ink-3)"><span>押金等 ¥${数字(押金和)} − 水电卫生损耗对冲 ¥${数字(扣除和)} = −¥${数字(应补)}</span></div>
+      </div>
+      ${已重租房 ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:10px;background:var(--surface-subtle);color:var(--ink-2);font-size:12.5px;line-height:1.5">该房目前已由新租客「<b>${转义(已重租房.租客姓名 || '在租')}</b>」租住；本笔核收或平账仅记在<b>前任退房单</b>与「前任」子行，与现任租客账单互不冲突。</div>` : ''}
+      ${锁了 ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:10px;background:var(--danger-bg,rgba(220,38,38,.1));color:var(--danger-text);font-size:12.5px">入账月份 ${转义(入账月)} 已锁定，请先解锁或切换到未锁定的当前月份。</div>` : ''}
+      <label class="划押卡" for="退房补缴金额">
+        <div class="划押卡头"><b>实际收回金额（核收时生效）</b><span>计入 ${转义(入账月)} 月租实收</span></div>
+        <div class="划押输行">
+          <span class="划押币">¥</span>
+          <input type="number" id="退房补缴金额" class="划押输" value="${数字(应补)}" placeholder="0" step="any" autofocus>
+        </div>
+      </label>
+      <div class="划押底栏" style="flex-wrap:wrap;gap:8px">
+        <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
+        <button type="button" class="btn 危险 次" ${锁了 ? 'disabled' : ''} onclick="确认平账退房补缴(${Number(r.id)},'${转义(入账月)}')">平账（不计实收）</button>
+        <button type="button" class="btn" ${锁了 ? 'disabled' : ''} onclick="确认核收退房补缴(${Number(r.id)},'${转义(入账月)}')">确认核收</button>
+      </div>
+    </div>`, '窄');
+};
+
+async function 完成退房补缴后收尾(结果) {
+  try {
+    const 全 = await api('/api/all');
+    if (全 && 全.房源) 全局 = 全;
+  } catch (e) {}
+  if (Array.isArray(window.退房数据) && 结果 && 结果.记录) {
+    const idx = window.退房数据.findIndex(x => Number(x.id) === Number(结果.记录.id));
+    if (idx >= 0) window.退房数据[idx] = 结果.记录;
+  }
+  const cb = _退房补缴回调;
+  _退房补缴回调 = null;
+  const 子窗 = document.querySelector('.子模态遮罩');
+  if (子窗) 子窗.remove();
+  else 关闭模态();
+  if (typeof cb === 'function') await cb(结果);
+  else await 渲染();
+}
+
+window.确认核收退房补缴 = async function(退房id, 月份) {
+  const 额 = Number(document.getElementById('退房补缴金额')?.value);
+  if (!(额 > 0) || !Number.isFinite(额)) { 提示('核收金额必须大于 0'); return; }
+  if (!(await 询问确认('确认核收退房补缴？', `收回金额 ¥${数字(额)}，将计入「${转义(月份)}」月租实收并在「月租」表保持已退房状态。`))) return;
+  const r = await api(`/api/checkouts/${退房id}/settled`, { method: 'POST', body: { 方式: '核收', 金额: 额, 月份 } });
+  if (r && r.错误) { 提示(r.错误); return; }
+  提示(`已核收 ¥${数字(额)} 到 ${月份}`);
+  await 完成退房补缴后收尾(r);
+};
+
+window.确认平账退房补缴 = async function(退房id, 月份) {
+  if (!(await 询问确认('确认平账核销？', `将这笔退房补缴标记为已平账（要不回来了），实收记 ¥0，不再在待处理提示。`))) return;
+  const r = await api(`/api/checkouts/${退房id}/settled`, { method: 'POST', body: { 方式: '平账', 月份 } });
+  if (r && r.错误) { 提示(r.错误); return; }
+  提示('已平账核销（不计实收）');
+  await 完成退房补缴后收尾(r);
+};
+
+window.撤销退房补缴处理 = async function(退房id, 完成后回调 = null) {
+  if (!(await 询问确认('撤销退房补缴处理？', '撤销后将恢复为「待补缴」状态，原核收计入的月租实收也会一并扣回。'))) return;
+  const r = await api(`/api/checkouts/${退房id}/unsettle`, { method: 'POST' });
+  if (r && r.错误) { 提示(r.错误); return; }
+  提示('已撤销处理，恢复为待补缴');
+  _退房补缴回调 = typeof 完成后回调 === 'function' ? 完成后回调 : null;
+  await 完成退房补缴后收尾(r);
+};
 

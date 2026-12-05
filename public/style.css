@@ -109,7 +109,8 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
-html { scrollbar-gutter: stable; }
+html { scrollbar-gutter: stable; accent-color: var(--ink); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
   background: var(--背景);
@@ -359,6 +360,43 @@ body {
   transition: background .15s, color .15s, border-color .15s;
 }
 .主题切钮:hover { background: var(--surface-muted); color: var(--ink); border-color: var(--ink-3); }
+.顶栏AI钮 {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s, color .15s, border-color .15s, transform .1s;
+}
+.顶栏AI钮:hover { background: var(--surface-muted); color: var(--ink); border-color: var(--ink-3); }
+.顶栏AI钮:active { transform: scale(0.97); }
+.顶栏AI钮.激活 { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.顶栏AI点 {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--绿, #2D6A4F);
+  flex-shrink: 0;
+}
+.顶栏AI钮.激活 .顶栏AI点 { background: #6ee7b7; }
+.顶栏AI点.加载 { animation: ai点呼吸 1.1s ease-in-out infinite; }
+@keyframes ai点呼吸 { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.75); } }
+@media (max-width: 760px) {
+  .顶栏AI钮 { width: 32px; padding: 0; }
+  .顶栏AI字 { display: none; }
+  .顶栏AI点 { position: absolute; right: 5px; top: 5px; width: 5px; height: 5px; }
+  .顶栏AI钮 { position: relative; }
+}
 .菜单开关 {
   display: none;
   width: 38px;
@@ -444,8 +482,9 @@ main[data-page="总览"] {
 .卡片 h3 { font-size: 15px; font-weight: 600; margin: 12px 0 10px; color: var(--文字); }
 
 /* ============ 表格 ============ */
-.表格容器 { overflow-x: auto; border-radius: 10px; }
+.表格容器 { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.退房表 { width: 100%; min-width: 620px; table-layout: auto; }
 th, td {
   padding: 11px 16px;
   text-align: left;
@@ -661,6 +700,36 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
   cursor: pointer;
 }
 .前任折叠钮:hover { background: var(--surface-subtle); }
+.前任折叠钮.有待补 {
+  border-color: var(--danger-border, rgba(220, 38, 38, .35));
+  background: var(--unpaid-a, rgba(220, 38, 38, .08));
+  color: var(--danger-text);
+  font-weight: 600;
+}
+.前任折叠钮.待补钮 {
+  border-color: var(--danger-border, rgba(220, 38, 38, .35));
+  color: var(--danger-text);
+  background: var(--surface);
+}
+.前任折叠钮.待补钮:hover { background: var(--unpaid-a, rgba(220, 38, 38, .12)); }
+.退租补缴栏 {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+.退租补缴栏 > div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.退租补缴栏 > div span { font-size: 12px; color: var(--次文字); }
+.退租补缴栏.待补 { border-color: var(--danger-border, rgba(220, 38, 38, .32)); background: var(--unpaid-a, rgba(220, 38, 38, .07)); }
+.退租补缴栏.待补 b { color: var(--danger-text); }
+.退租补缴栏.已核收 { border-color: rgba(45, 106, 79, .28); background: rgba(45, 106, 79, .07); }
+.退租补缴栏.已核收 b { color: var(--绿); }
 tr.前任退房子行 td {
   background: var(--surface-muted);
   color: var(--ink-2);
@@ -983,7 +1052,7 @@ body:has(.模态遮罩, .确认遮罩) { overflow: hidden; }
 .抄表读数格 { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; max-width: 240px; font-variant-numeric: tabular-nums; }
 .抄表读数格 b { color: var(--ink); font-weight: var(--fw-medium); }
 th.抄表分组, td.抄表分组 { padding-left: 16px; }
-#抄表记录表 { table-layout: fixed; }
+#抄表记录表 { table-layout: fixed; min-width: 620px; }
 #抄表记录表 th:nth-child(1) { width: 9%; }
 #抄表记录表 th:nth-child(2) { width: 15%; }
 #抄表记录表 th:nth-child(3) { width: 19%; }
@@ -991,7 +1060,10 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 #抄表记录表 th:nth-child(5) { width: 19%; }
 #抄表记录表 th:nth-child(6) { width: 15%; }
 #抄表记录表 th:nth-child(7) { width: 8%; }
-@media (max-width: 760px) { #抄表记录表 { table-layout: auto; } }
+@media (max-width: 760px) {
+  #抄表记录表 { table-layout: auto; }
+  .表格容器 th, .表格容器 td { padding: 9px 10px; font-size: 13px; }
+}
 .详情项 { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; background: var(--灰); border-radius: 9px; }
 .详情键 { color: var(--次文字); font-size: 13px; white-space: nowrap; }
 .详情值 { font-weight: 600; text-align: right; }
@@ -1541,15 +1613,16 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 }
 .预订行高亮 { background: color-mix(in srgb, var(--warn-bg) 45%, transparent) !important; transition: background .3s; }
 
-.预订遮罩 { position: fixed; inset: 0; background: rgba(19, 20, 23, 0.45); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: calc(var(--z-modal) + 10); }
-.预订遮罩.开 { opacity: 1; pointer-events: auto; }
+.预订遮罩 { position: fixed; inset: 0; background: rgba(15, 18, 24, 0.45); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .22s ease, visibility .22s ease; z-index: calc(var(--z-modal) + 10); }
+.预订遮罩.开 { opacity: 1; visibility: visible; pointer-events: auto; }
 .预订抽屉 {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(500px, 100%);
   background: var(--surface); color: var(--ink); z-index: calc(var(--z-modal) + 20);
-  transform: translateX(100%); transition: transform .24s ease;
+  transform: translate3d(100%, 0, 0); will-change: transform; contain: layout paint;
+  transition: transform .26s cubic-bezier(0.22, 1, 0.36, 1);
   display: flex; flex-direction: column; box-shadow: var(--shadow-lg);
 }
-.预订抽屉.开 { transform: translateX(0); }
+.预订抽屉.开 { transform: translate3d(0, 0, 0); }
 .抽屉头 { padding: 14px 20px 11px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .抽屉头 h2 { margin: 0; font-size: 16px; font-weight: var(--fw-bold); }
 .抽屉头 p { margin: 2px 0 0; font-size: 12px; color: var(--ink-3); }
@@ -2812,11 +2885,13 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .待收比例条 { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-subtle); margin: 10px 0 8px; }
 .待收比例条 .段红 { background: var(--danger-text); opacity: .72; }
 .待收比例条 .段浅红 { background: var(--warn-text); opacity: .62; }
-.待收比例注 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.待收比例条 .段橙 { background: #d97706; opacity: .78; }
+.待收比例注 { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .待收比例注 span { display: inline-flex; align-items: center; gap: 5px; }
 .待收比例注 i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 .待收比例注 i.红 { background: var(--danger-text); opacity: .78; }
 .待收比例注 i.浅红 { background: var(--warn-text); opacity: .78; }
+.待收比例注 i.橙, .待办组名 i.橙 { background: #d97706; }
 .待办组头 { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: var(--fs-xs); }
 .待办组名 { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--fw-medium); color: var(--ink-2); }
 .待办组名 i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
@@ -3983,14 +4058,20 @@ body.有全站背景 .账单卡 {
   border-radius: var(--app-radius, 12px);
   box-shadow: var(--glass-edge), var(--glass-shadow);
 }
-/* 浮层：弹窗、抽屉、下拉菜单使用更高不透明度 */
+/* 浮层：弹窗、下拉菜单保持毛玻璃；侧边滑出抽屉走纯合成层表面防动画掉帧 */
 body.有全站背景 .模态框,
-body.有全站背景 .预订抽屉,
 body.有全站背景 .日志菜单 {
   background: color-mix(in srgb, var(--surface) var(--glass-elevated), transparent);
   backdrop-filter: blur(22px) saturate(1.3);
   -webkit-backdrop-filter: blur(22px) saturate(1.3);
   box-shadow: var(--glass-edge), var(--阴影浮);
+}
+body.有全站背景 .预订抽屉,
+body.有全站背景 .ai分析抽屉 {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.22);
 }
 /* 卡片内部子块 */
 body.有全站背景 .汇总项,
@@ -5565,21 +5646,75 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 .ai微链钮 { border: 1px solid var(--border); background: var(--surface-muted); color: var(--ink); border-radius: 6px; padding: 3px 9px; font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; }
 .ai微链钮:hover { border-color: var(--ink-3); background: var(--surface); }
 
-.ai模型挑区 { margin-top: 8px; padding: 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
-.ai模型挑头 { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.ai模型挑右 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ai模型全显钮 { border: 1px solid var(--border); background: var(--surface-muted); color: var(--ink-2); border-radius: 7px; padding: 4px 10px; font-size: 12px; cursor: pointer; font-family: inherit; white-space: nowrap; }
-.ai模型全显钮:hover { color: var(--ink); border-color: var(--ink-3); }
-.ai模型筛输 { width: 185px; padding: 4px 10px; font-size: 12.5px; }
-.ai模型网格 { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; max-height: 216px; overflow-y: auto; padding-right: 2px; }
-.ai模型项 { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-muted); color: var(--ink); font-size: 12px; cursor: pointer; text-align: left; font-family: ui-monospace, monospace; transition: border-color .14s, background .14s; min-width: 0; }
-.ai模型项:hover { border-color: var(--ink-3); background: var(--surface); }
-.ai模型项.选中 { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+/* 默认模型输入行与新版模型选择器（暖纸极简卡片风，兼容明暗双主题） */
+.ai模标头行 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.ai同步提示 { font-size: 12px; color: var(--ok-text); font-weight: 500; opacity: 0; transition: opacity .25s ease; }
+.ai同步提示.显 { opacity: 1; }
+.ai模输行 { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+.ai模输包 { position: relative; flex: 1; min-width: 220px; display: flex; align-items: center; }
+.ai模主输 { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 36px 10px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; color: var(--ink); transition: border-color .15s, box-shadow .15s; }
+.ai模主输:hover { border-color: var(--ink-3); }
+.ai模主输:focus { outline: none; border-color: var(--ink); box-shadow: var(--focus-ring); }
+.ai清模钮 { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border: none; border-radius: 8px; background: transparent; color: var(--ink-3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background .14s, color .14s; }
+.ai清模钮:hover { background: var(--surface-muted); color: var(--ink); }
+.ai同步模钮 { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 16px; min-height: 40px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); font-family: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s, transform .1s; }
+.ai同步模钮:hover:not(:disabled) { background: var(--surface-muted); border-color: var(--ink-3); }
+.ai同步模钮:active:not(:disabled) { transform: scale(0.99); }
+.ai同步模钮:disabled { opacity: .6; cursor: wait; }
+.ai同步模钮.同步中 .ai同步标 { animation: aiSpin .9s linear infinite; }
+@keyframes aiSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+.ai模型面板 { margin-top: 12px; padding: 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
+.ai模型面板.空 { padding: 14px 16px; background: var(--surface); }
+.ai模空提示 { font-size: 12.5px; color: var(--ink-3); line-height: 1.6; }
+.ai模工栏 { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
+.ai模分签 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ai模签钮 { border: 1px solid var(--border); background: var(--surface-muted); color: var(--ink-2); border-radius: 999px; padding: 5px 12px; font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; transition: all .15s ease; }
+.ai模签钮:hover { color: var(--ink); border-color: var(--ink-3); }
+.ai模签钮.激活 { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.ai模搜盒 { position: relative; width: 215px; max-width: 100%; display: flex; align-items: center; }
+.ai模搜镜 { position: absolute; left: 10px; color: var(--ink-3); pointer-events: none; }
+.ai模型筛输 { width: 100%; background: var(--surface-muted); border: 1px solid var(--border); border-radius: 10px; padding: 6px 26px 6px 28px; font-size: 12px; color: var(--ink); font-family: inherit; transition: border-color .15s, background .15s; }
+.ai模型筛输:focus { outline: none; border-color: var(--ink); background: var(--surface); }
+.ai模清筛钮 { position: absolute; right: 6px; border: none; background: transparent; color: var(--ink-3); font-size: 14px; cursor: pointer; padding: 2px 5px; line-height: 1; }
+.ai模清筛钮:hover { color: var(--ink); }
+
+.ai模状态行 { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.ai模状态字 { font-size: 12px; color: var(--ink-3); }
+.ai当前模标 { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--ink-2); background: var(--surface-muted); border: 1px solid var(--border); border-radius: 8px; padding: 3px 9px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ai模型新格 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ai模型新格.限高 { max-height: 224px; overflow-y: auto; padding-right: 4px; }
+.ai模型新格.限高::-webkit-scrollbar { width: 6px; }
+.ai模型新格.限高::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink-3) 35%, transparent); border-radius: 999px; }
+.ai模型胶囊 { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-muted); color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.ai模型胶囊:hover { border-color: var(--ink-3); background: var(--surface); }
+.ai模型胶囊.选中 { background: var(--ink); border-color: var(--ink); color: var(--surface); box-shadow: 0 2px 6px rgba(0,0,0,.1); }
+.ai模囊左 { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.ai模对勾 { flex-shrink: 0; color: var(--surface); }
 .ai模型点 { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); opacity: 0.45; flex-shrink: 0; }
-.ai模型项.选中 .ai模型点 { background: var(--accent-fg); opacity: 1; }
-.ai模型名 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai荐标 { font-style: normal; font-family: inherit; font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--ok-bg); color: var(--ok-text); flex-shrink: 0; }
-.ai模型项.选中 .ai荐标 { background: rgba(255,255,255,.22); color: var(--accent-fg); }
+.ai模型名 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+.ai荐标 { font-style: normal; font-family: inherit; font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 7px; background: var(--ok-bg); color: var(--ok-text); flex-shrink: 0; }
+.ai模型胶囊.选中 .ai荐标 { background: rgba(255,255,255,.16); color: var(--surface); }
+.ai模空态 { padding: 26px 12px; text-align: center; }
+.ai模空态 p { margin: 0 0 6px; font-size: 13px; color: var(--ink-3); }
+.ai模重置链 { border: none; background: transparent; color: var(--ink); font-size: 12.5px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+
+.ai编底栏 { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 4px; }
+.ai编底钮组 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai精次钮 { background: var(--surface); border: 1px solid var(--border); color: var(--ink); border-radius: 11px; padding: 8px 16px; font-family: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s; }
+.ai精次钮:hover:not(:disabled) { background: var(--surface-muted); border-color: var(--ink-3); }
+.ai精次钮.淡 { color: var(--ink-2); }
+.ai精次钮:disabled, .ai精主钮:disabled { opacity: .6; cursor: not-allowed; }
+.ai精主钮 { background: var(--ink); border: 1px solid var(--ink); color: var(--surface); border-radius: 11px; padding: 8px 18px; font-family: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: opacity .15s, transform .1s; }
+.ai精主钮:hover:not(:disabled) { opacity: .9; }
+.ai精主钮:active:not(:disabled) { transform: scale(0.99); }
+@media (max-width: 600px) {
+  .ai模型新格 { grid-template-columns: 1fr; }
+  .ai模搜盒 { width: 100%; }
+  .ai编底栏 { flex-direction: column; align-items: stretch; }
+  .ai编底钮组 { justify-content: flex-end; }
+}
 
 .ai测果 { padding: 8px 12px; border-radius: 8px; font-size: 13px; line-height: 1.6; }
 .ai测果.对 { background: var(--ok-bg); color: var(--ok-text); }
@@ -5607,6 +5742,17 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 .ai诊断正文 .ai列表 { margin: 4px 0; padding-left: 18px; }
 .ai诊断正文 .ai代码块 { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--surface-muted); border: 1px solid var(--border); overflow-x: auto; font-size: 12px; }
 .ai诊断正文 .ai分割线 { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
+.ai诊断正文 .ai表框 { margin: 10px 0; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.ai诊断正文 .ai表 { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ai诊断正文 .ai表 th,
+.ai诊断正文 .ai表 td { position: static; padding: 8px 11px; border-bottom: 1px solid var(--border); white-space: nowrap; text-align: left; }
+.ai诊断正文 .ai表 th { background: var(--surface-muted); color: var(--ink-2); font-weight: 600; font-size: 12px; }
+.ai诊断正文 .ai表 tr:last-child td { border-bottom: none; }
+.ai诊断正文 .ai表 tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-muted) 45%, transparent); }
+.ai诊断正文 .ai表 th.右,
+.ai诊断正文 .ai表 td.右 { text-align: right; }
+.ai诊断正文 .ai表 th.中,
+.ai诊断正文 .ai表 td.中 { text-align: center; }
 
 /* 顶层可拖拽、可自由拉伸、可最小化独立诊断悬浮窗（无遮罩，随时对照底层账单与跨页保留） */
 .ai诊窗 { position: fixed; right: 28px; top: 72px; z-index: 360; width: 640px; height: 560px; min-width: 360px; min-height: 260px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); background: var(--surface); color: var(--ink); border: 1px solid color-mix(in srgb, var(--ink) 16%, var(--border)); border-radius: 14px; box-shadow: 0 22px 50px -12px rgba(0, 0, 0, 0.28), 0 4px 14px rgba(0, 0, 0, 0.08); overflow: hidden; }
@@ -5661,21 +5807,140 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 .回归状态条 { font-size: 12.5px; color: var(--ink-2); margin-bottom: 10px; padding: 7px 11px; border-radius: 8px; background: var(--surface-muted); border: 1px solid var(--border); }
 .回归页终端 { max-height: 460px; min-height: 220px; margin-bottom: 0; }
 
-/* 汇总页 AI 数据分析独立抽屉 */
-.ai分析遮罩 { position: fixed; inset: 0; z-index: 260; background: rgba(15, 18, 24, 0.45); display: flex; justify-content: flex-end; backdrop-filter: blur(2px); }
-.ai分析抽屉 { width: min(640px, 100vw); height: 100%; background: var(--surface); color: var(--ink); border-left: 1px solid var(--border); display: flex; flex-direction: column; box-shadow: -12px 0 36px rgba(0,0,0,0.18); }
-.ai分析顶 { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--border); }
-.ai分析顶操 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ai快捷列 { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 18px; border-bottom: 1px solid var(--border); background: var(--surface-muted); }
-.ai快捷钮 { border: 1px solid var(--border); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 11px; font-size: 12.5px; cursor: pointer; }
-.ai快捷钮:hover:not(:disabled) { border-color: var(--ink-2); }
-.ai快捷钮:disabled { opacity: 0.55; cursor: not-allowed; }
-.ai聊滚动 { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
-.ai聊泡 { border-radius: 12px; padding: 10px 14px; font-size: 13.5px; }
-.ai聊泡.我 { align-self: flex-end; max-width: 85%; background: var(--accent); color: var(--accent-fg); }
+/* 汇总页 AI 数据分析独立抽屉（常驻外壳 GPU 合成层滑出，兼顾桌面质感与手机端单手操作） */
+.ai分析遮罩 { position: fixed; inset: 0; z-index: 260; background: rgba(15, 18, 24, 0.45); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .22s ease, visibility .22s ease; }
+.ai分析遮罩.开 { opacity: 1; visibility: visible; pointer-events: auto; }
+.ai分析抽屉 { position: fixed; top: 0; right: 0; bottom: 0; z-index: 265; width: min(650px, 100vw); height: 100vh; height: 100dvh; background: var(--surface); color: var(--ink); border-left: 1px solid var(--border); display: flex; flex-direction: column; box-shadow: -12px 0 36px rgba(0,0,0,0.2); transform: translate3d(100%, 0, 0); will-change: transform; contain: layout paint; transition: transform .26s cubic-bezier(0.22, 1, 0.36, 1); }
+.ai分析抽屉.开 { transform: translate3d(0, 0, 0); }
+
+.ai分析顶 { display: flex; flex-direction: column; gap: 11px; padding: 16px 20px 14px; border-bottom: 1px solid var(--border); background: var(--surface); flex-shrink: 0; }
+.ai分析头主 { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ai分析标题 { margin: 0; font-size: 17px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+.ai分析副标 { font-size: 12px; color: var(--ink-3); margin-top: 3px; }
+.ai黑关钮 { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--ink); background: var(--ink); color: var(--surface); font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; flex-shrink: 0; transition: opacity .15s, transform .1s; }
+.ai黑关钮:hover { opacity: .88; }
+.ai黑关钮:active { transform: scale(0.97); }
+
+.ai分析控栏 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai月选胶囊 { display: inline-flex; align-items: center; gap: 2px; height: 34px; padding: 0 5px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-muted); font-variant-numeric: tabular-nums; }
+.ai月步钮 { width: 24px; height: 24px; border: none; border-radius: 7px; background: transparent; color: var(--ink-2); font-size: 15px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background .14s, color .14s; }
+.ai月步钮:hover { background: var(--surface); color: var(--ink); }
+.ai月选核 { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; height: 26px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.ai月选核 svg { color: var(--ink-3); flex-shrink: 0; }
+.ai月选核 input[type="month"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+.ai分析渠道盒 { flex: 1; min-width: 150px; max-width: 260px; display: flex; align-items: center; }
+.ai聚焦壳 { flex: 0 1 180px; min-width: 132px; position: relative; display: flex; align-items: center; }
+.ai渠选壳 { position: relative; width: 100%; display: flex; align-items: center; }
+.ai渠选精修 { width: 100%; height: 34px; appearance: none; -webkit-appearance: none; background: var(--surface-muted); border: 1px solid var(--border); border-radius: 10px; padding: 0 30px 0 11px; font-family: inherit; font-size: 12.5px; font-weight: 500; color: var(--ink); cursor: pointer; text-overflow: ellipsis; transition: border-color .15s, background .15s; }
+.ai渠选精修:hover { border-color: var(--ink-3); background: var(--surface); }
+.ai渠选精修:focus { outline: none; border-color: var(--ink); }
+.ai渠选箭 { position: absolute; right: 10px; color: var(--ink-3); pointer-events: none; }
+.ai渠道载标 { font-size: 12px; color: var(--ink-3); }
+.ai轻清钮 { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); font-family: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; margin-left: auto; transition: background .14s, color .14s, border-color .14s; }
+.ai轻清钮:hover { background: var(--surface-muted); color: var(--ink); border-color: var(--ink-3); }
+
+/* 分享月度账单：克制胶囊多选芯片 & 深浅色自适应快报预览 */
+.分享选项栏 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+.分享选芯 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .14s, background .14s, color .14s, transform .08s;
+}
+.分享选芯:hover { border-color: var(--ink-3); color: var(--ink); }
+.分享选芯:active { transform: scale(0.98); }
+.分享选芯 .分享勾 {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 26%, var(--border));
+  background: var(--surface-subtle);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background .14s, border-color .14s, color .14s;
+}
+.分享选芯.开 {
+  border-color: color-mix(in srgb, var(--ink) 32%, var(--border));
+  color: var(--ink);
+  font-weight: 600;
+}
+.分享选芯.开 .分享勾 {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+.分享快报框 {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.65;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: inherit;
+  color: var(--ink);
+}
+
+.ai快捷区 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 11px 20px; border-bottom: 1px solid var(--border); background: var(--surface-muted); flex-shrink: 0; }
+.ai快捷卡 { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); color: var(--ink); font-family: inherit; font-size: 12.5px; font-weight: 500; text-align: left; cursor: pointer; min-width: 0; transition: border-color .14s, background .14s, transform .1s; }
+.ai快捷卡:hover:not(:disabled) { border-color: var(--ink-2); transform: translateY(-1px); }
+.ai快捷卡:disabled { opacity: 0.55; cursor: not-allowed; }
+.ai快卡图 { width: 24px; height: 24px; border-radius: 7px; background: var(--surface-muted); color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ai快卡字 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai快卡箭 { color: var(--ink-3); font-size: 12px; flex-shrink: 0; opacity: .65; transition: transform .15s, opacity .15s; }
+.ai快捷卡:hover:not(:disabled) .ai快卡箭 { opacity: 1; transform: translateX(2px); }
+
+.ai聊滚动 { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 20px; display: flex; flex-direction: column; gap: 12px; }
+.ai聊泡 { border-radius: 14px; padding: 11px 15px; font-size: 13.5px; }
+.ai聊泡.我 { align-self: flex-end; max-width: 85%; background: var(--ink); color: var(--surface); border-bottom-right-radius: 4px; }
 .ai聊泡.助手 { align-self: stretch; background: var(--surface-muted); border: 1px solid var(--border); color: var(--ink); }
 .ai聊泡.助手.错 { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
 .ai聊头 { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--ink-3); }
-.ai分析底 { display: flex; gap: 8px; align-items: flex-end; padding: 12px 18px; border-top: 1px solid var(--border); background: var(--surface); }
-.ai分析底 textarea { flex: 1; resize: none; border-radius: 10px; padding: 8px 10px; font-size: 13.5px; line-height: 1.5; }
+.ai空引导 { margin: 4px 0; padding: 14px 16px; border-radius: 12px; border: 1px dashed var(--border); background: var(--surface-muted); color: var(--ink-2); font-size: 13px; line-height: 1.7; }
+.ai空引导 span { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+
+.ai分析底 { padding: 12px 20px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); flex-shrink: 0; }
+.ai输入舱 { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-muted); padding: 10px 14px 8px; transition: border-color .15s, background .15s, box-shadow .15s; }
+.ai输入舱:focus-within { border-color: var(--ink); background: var(--surface); box-shadow: var(--focus-ring); }
+.ai输入舱 textarea { width: 100%; border: none !important; outline: none !important; box-shadow: none !important; background: transparent !important; padding: 0 !important; resize: none; font-family: inherit; font-size: 13.5px; line-height: 1.55; color: var(--ink); min-height: 38px; max-height: 132px; }
+.ai输入底标 { display: flex; align-items: center; justify-content: flex-end; margin-top: 6px; }
+.ai回车提示 { font-size: 11px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 4px; }
+.ai回车提示 kbd { font-family: inherit; font-size: 10.5px; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); }
+
+@media (max-width: 640px) {
+  .ai分析抽屉 { width: 100vw; border-left: none; }
+  .ai分析顶 { padding: 13px 14px 11px; gap: 9px; }
+  .ai分析标题 { font-size: 16px; }
+  .ai快捷区 { grid-template-columns: 1fr; padding: 10px 14px; gap: 6px; }
+  .ai聊滚动 { padding: 12px 14px; }
+  .ai分析底 { padding: 10px 14px max(12px, env(safe-area-inset-bottom)); }
+  .ai分析渠道盒 { min-width: 140px; max-width: none; }
+}
 

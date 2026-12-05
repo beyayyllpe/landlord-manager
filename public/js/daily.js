@@ -52,6 +52,10 @@ async function 渲染日租(容器) {
       </div>
     </div>`;
 
+  (window.requestIdleCallback || (fn => setTimeout(fn, 120)))(() => {
+    if (typeof 确保预订抽屉 === 'function') 确保预订抽屉();
+  });
+
   if (日租页视图 === '预订') {
     容器.innerHTML = 顶栏 + 渲染日租预订HTML(d);
     requestAnimationFrame(() => 绑定预订交互(d));
@@ -1189,7 +1193,7 @@ function 确保预订抽屉() {
           <h2>新增预订</h2>
           <p>登记未来订房，日期与在住或已有预订冲突时自动拦截</p>
         </div>
-        <button type="button" class="btn 次 小" onclick="关闭预订抽屉()">关闭</button>
+        <button type="button" class="ai黑关钮" onclick="关闭预订抽屉()" aria-label="关闭"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>关闭</span></button>
       </div>
       <div class="抽屉正文">
         <div class="抽屉节">住宿信息</div>
@@ -1230,6 +1234,7 @@ function 确保预订抽屉() {
 }
 
 window.打开预订抽屉 = function(预设房号 = '', 预设入住 = '', 预设天数 = 1) {
+  const 刚挂载 = !document.getElementById('预订抽屉');
   确保预订抽屉();
   const 房下拉 = document.getElementById('订房号');
   const 房们 = (房态数据 && 房态数据.房间) ? 房态数据.房间.map(r => r.房号) : [];
@@ -1247,10 +1252,13 @@ window.打开预订抽屉 = function(预设房号 = '', 预设入住 = '', 预�
   const 错 = document.getElementById('订错误');
   错.textContent = ''; 错.classList.remove('开');
   重算预订();
-  document.getElementById('预订遮罩').classList.add('开');
+  const 罩 = document.getElementById('预订遮罩');
   const 抽 = document.getElementById('预订抽屉');
-  抽.classList.add('开');
-  抽.setAttribute('aria-hidden', 'false');
+  if (刚挂载 && 抽) void 抽.offsetWidth; // 首次即时挂载先提交初始 translate3d 合成层
+  requestAnimationFrame(() => {
+    罩?.classList.add('开');
+    if (抽) { 抽.classList.add('开'); 抽.setAttribute('aria-hidden', 'false'); }
+  });
 };
 window.关闭预订抽屉 = function() {
   document.getElementById('预订遮罩')?.classList.remove('开');

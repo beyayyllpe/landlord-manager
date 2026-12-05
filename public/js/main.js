@@ -172,6 +172,11 @@ function 更新备案底栏() {
   if (typeof 应用全局外观 === 'function') 应用全局外观();
   更新备案底栏();
   渲染();
+  if (typeof window !== 'undefined') {
+    (window.requestIdleCallback || (fn => setTimeout(fn, 150)))(() => {
+      if (typeof window.预挂载AI助手抽屉 === 'function') window.预挂载AI助手抽屉();
+    });
+  }
   if (全局 && 全局.settings && !全局.settings.自动备份已启用 && typeof 弹出备份密钥解锁 === 'function') {
     弹出备份密钥解锁(false);
   }
@@ -210,5 +215,25 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof w
   };
   window.刷新顶钮 = 刷新顶钮;
   window.addEventListener('scroll', 刷新顶钮, { passive: true });
+  // 全局快捷键：Ctrl+K / ⌘K 开关智能助手，Esc 在抽屉打开且无更高层级确认框时仅收起 AI 抽屉
+  window.addEventListener('keydown', e => {
+    const key = String(e.key || '').toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && key === 'k') {
+      if (typeof window.切换AI数据分析 === 'function') {
+        e.preventDefault();
+        window.切换AI数据分析();
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      const 抽 = document.getElementById('ai分析抽屉');
+      const 有确认 = Boolean(document.querySelector('.确认遮罩'));
+      if (抽 && 抽.classList.contains('开') && !有确认 && typeof window.关闭AI数据分析 === 'function') {
+        e.preventDefault();
+        e.stopPropagation();
+        window.关闭AI数据分析();
+      }
+    }
+  });
 }
 

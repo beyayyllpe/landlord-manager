@@ -1244,6 +1244,201 @@ async function main() {
         const afterLogout = await req('GET', '/api/account', undefined, { Cookie: tokCookie });
         assert.strictEqual(afterLogout.status, 401, 'SEC-05: 已登出吊销的 Cookie 必须立即失效');
       });
+
+      await test('AUDIT-UI-01: AI GFM 表格解析（含跨空行）、API 设置去角标、切月双确认及移动端防重叠', async () => {
+        const vm = require('vm');
+        const coreCode = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'core.js'), 'utf8');
+        const sbWindow = { addEventListener: () => {} };
+        const sbDoc = { addEventListener: () => {}, getElementById: () => null, querySelectorAll: () => [] };
+        const ctx = { window: sbWindow, document: sbDoc, localStorage: { getItem: () => null, setItem: () => {} }, navigator: {}, location: {}, setTimeout, clearTimeout };
+        vm.runInNewContext(coreCode, ctx);
+        const renderAI = ctx.window.渲染AI文本HTML;
+        assert.strictEqual(typeof renderAI, 'function');
+
+        const mdTbl = [
+          '二、各房号收益表现',
+          '',
+          '| 房号 | 笔数 | 收入 |',
+          '',
+          '|---|---|---:|',
+          '',
+          '| **803** | 8 | 1356 |',
+          '',
+          '| 合计 | 8 | 1356 |',
+        ].join('\n');
+        const htmlTbl = renderAI(mdTbl);
+        assert.ok(htmlTbl.includes('<div class="ai表框"><table class="ai表">'), 'GFM 管道表格应渲染为 .ai表');
+        assert.ok(htmlTbl.includes('<th>房号</th>') && htmlTbl.includes('<th class="右">收入</th>'), '表头与右对齐列必须正确解析');
+        assert.ok(htmlTbl.includes('<td><b>803</b></td>') && htmlTbl.includes('<td class="右">1356</td>'), '表格单元格与内联加粗必须正确渲染');
+
+        const settingsSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'settings.js'), 'utf8');
+        assert.ok(!/API 设置\$\{/.test(settingsSrc) && !/'API 设置'\s*\+/.test(settingsSrc), 'API 设置页签不应再拼接数字角标');
+        assert.ok(settingsSrc.includes('确认开始切月核验') && settingsSrc.includes('window.确认执行切月固化'), '切下月必须具备入口确认与固化前二次确认双保险');
+
+        const summarySrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'summary.js'), 'utf8');
+        assert.ok(summarySrc.includes('class="ai黑关钮"') && summarySrc.includes('class="ai输入舱"') && !summarySrc.includes('>发送</button>'), '智能分析抽屉应使用右上角黑底关闭钮并移除右下角发送按钮');
+
+        const checkoutsSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'checkouts.js'), 'utf8');
+        assert.ok(!checkoutsSrc.includes('table-layout:fixed') && checkoutsSrc.includes('class="退房表"'), '退房记录表必须移除内联 table-layout:fixed 防手机端列重叠');
+      });
+
+      await test('AUDIT-CO-SUPP-01: 退房需补缴（总览/核收进当月/平账不计实收/已重租前任不冲突/跨月核收与锁月还原/S1~S8）', async () => {
+        const { 运行影子审计 } = require('./财务影子审计');
+        // 切换到一个独立月 2034-01，启用三间新房 711(空置核收), 712(平账+撤销), 713(重租零冲突)
+        for (const rm of ['711', '712', '713']) {
+          assert.strictEqual((await req('POST', '/api/houses', { 房号: rm, 房型: '月租' })).status, 200);
+        }
+        assert.strictEqual((await req('POST', '/api/settings', { 当前月份: '2034-01' })).status, 200);
+
+        // 场景1：711 退房倒补 -598（房间保持空置）→ 未处理时出现在核算退房倒补 → 核收进 2034-01
+        await req('POST', '/api/rooms', {
+          房号: '711', 租客姓名: '711退补客', 月租金: 900, 管理费: 20, 押金: 725, 房卡押金: 0,
+          水费单价: 5, 电费单价: 1, 入住日: '2034-01-01', 押金不计入入住月: true, 水表底度: 10, 电表底度: 100,
+        });
+        const co711 = await req('POST', '/api/checkout', {
+          房号: '711', 日期: '2034-01-10', 上月水底: 0, 上月电底: 0, 退房水底: 0, 退房电底: 1323,
+          退房卫生费: 0, 房间损耗: 0, 欠款对冲: 0,
+        });
+        assert.strictEqual(co711.status, 200);
+        assert.strictEqual(co711.json.退入金额, -598, '711 应为退还金额 -598');
+        const auditPre711 = (await req('POST', '/api/audit-month', { 月份: '2034-01' })).json;
+        assert.ok((auditPre711.退房倒补 || []).some(x => x.id === co711.json.id && x.应补 === 598), '未结清负退房必须在核算.退房倒补中');
+
+        const sumBefore711 = (await req('GET', '/api/summary?month=2034-01')).json;
+        const col711 = await req('POST', `/api/checkouts/${co711.json.id}/settled`, { 方式: '核收', 金额: 598, 月份: '2034-01' });
+        assert.strictEqual(col711.status, 200);
+        assert.strictEqual(col711.json.记录.倒补处理方式, '核收');
+        assert.strictEqual(col711.json.记录.倒补实收, 598);
+
+        const bills711 = (await req('GET', '/api/bills?month=2034-01')).json;
+        const row711 = bills711.find(b => b.房号 === '711');
+        assert.ok(row711 && row711.状态 === '已退房' && row711.倒补状态 === '已核收', '711 核收后仍必须保持已退房状态');
+        assert.strictEqual(row711.实收, 598, '711 已退房行实收必须计入核收 598');
+        const sumAfter711 = (await req('GET', '/api/summary?month=2034-01')).json;
+        assert.strictEqual(Math.round((sumAfter711.月租已收 - sumBefore711.月租已收) * 100), 59800, '核收后当月月租已收应精确增加 598');
+
+        // 场景2：712 退房倒补 -320 → 平账不计实收 → 撤销恢复待补缴 → 再平账
+        await req('POST', '/api/rooms', {
+          房号: '712', 租客姓名: '712赖账客', 月租金: 800, 管理费: 20, 押金: 500, 房卡押金: 0,
+          水费单价: 5, 电费单价: 1, 入住日: '2034-01-01', 押金不计入入住月: true, 水表底度: 0, 电表底度: 0,
+        });
+        const co712 = await req('POST', '/api/checkout', {
+          房号: '712', 日期: '2034-01-12', 上月水底: 0, 上月电底: 0, 退房水底: 0, 退房电底: 820,
+          退房卫生费: 0, 房间损耗: 0, 欠款对冲: 0,
+        });
+        assert.strictEqual(co712.status, 200);
+        assert.strictEqual(co712.json.退入金额, -320);
+
+        const sumBefore712 = (await req('GET', '/api/summary?month=2034-01')).json;
+        const wo712 = await req('POST', `/api/checkouts/${co712.json.id}/settled`, { 方式: '平账', 月份: '2034-01' });
+        assert.strictEqual(wo712.status, 200);
+        assert.strictEqual(wo712.json.记录.倒补处理方式, '平账');
+        assert.strictEqual(wo712.json.记录.倒补实收, 0, '平账后倒补实收必须严格为 0');
+        const sumAfter712 = (await req('GET', '/api/summary?month=2034-01')).json;
+        assert.strictEqual(sumAfter712.月租已收, sumBefore712.月租已收, '平账款项严禁计入当月月租实收');
+
+        const row712Wo = (await req('GET', '/api/bills?month=2034-01')).json.find(b => b.房号 === '712');
+        assert.ok(row712Wo && row712Wo.状态 === '已退房' && row712Wo.倒补状态 === '已平账' && row712Wo.实收 === 0);
+
+        // 撤销平账后回到待补缴，再平账
+        assert.strictEqual((await req('POST', `/api/checkouts/${co712.json.id}/unsettle`)).status, 200);
+        const row712Pend = (await req('GET', '/api/bills?month=2034-01')).json.find(b => b.房号 === '712');
+        assert.strictEqual(row712Pend.倒补状态, '待补缴', '撤销处理后应回到待补缴状态');
+        assert.strictEqual((await req('POST', `/api/checkouts/${co712.json.id}/settled`, { 方式: '平账', 月份: '2034-01' })).status, 200);
+
+        // 场景3：713 最复杂冲突场景 —— 前任退房欠 -450 未给钱时，同一房立即新租给新租客；切到下月 2034-02 后前任跨月核收 450
+        await req('POST', '/api/rooms', {
+          房号: '713', 租客姓名: '713前任', 月租金: 1000, 管理费: 20, 押金: 600, 房卡押金: 0,
+          水费单价: 5, 电费单价: 1, 入住日: '2034-01-01', 押金不计入入住月: true, 水表底度: 0, 电表底度: 0,
+        });
+        const co713 = await req('POST', '/api/checkout', {
+          房号: '713', 日期: '2034-01-05', 上月水底: 0, 上月电底: 0, 退房水底: 0, 退房电底: 1050,
+          退房卫生费: 0, 房间损耗: 0, 欠款对冲: 0,
+        });
+        assert.strictEqual(co713.status, 200);
+        assert.strictEqual(co713.json.退入金额, -450);
+
+        // 同月立即出租给新租客（完全独立）
+        const new713 = await req('POST', '/api/rooms', {
+          房号: '713', 租客姓名: '713现任新客', 月租金: 1100, 管理费: 20, 押金: 1100, 房卡押金: 0,
+          水费单价: 5, 电费单价: 1, 入住日: '2034-01-10', 水表底度: 20, 电表底度: 200,
+        });
+        assert.strictEqual(new713.status, 200);
+        await req('POST', '/api/bills/collect', { 房号: '713', 月份: '2034-01', 实收: 1120, 强制: true });
+
+        const bill713_01 = (await req('GET', '/api/bills?month=2034-01')).json.find(b => b.房号 === '713');
+        assert.strictEqual(bill713_01.租客, '713现任新客', '主行租客必须为现任新客');
+        assert.strictEqual(bill713_01.实收, 1120, '新客实收 1120 严禁混入前任退房欠款');
+        assert.strictEqual(bill713_01.新收押金, 1100, '新客押金 1100 严禁受前任影响');
+        assert.ok(Array.isArray(bill713_01.前任退房) && bill713_01.前任退房.some(p => p.退房id === co713.json.id && p.倒补状态 === '待补缴' && p.倒补应补 === 450 && p.实收 === 0),
+          '前任待补缴必须安全挂接在 前任退房 折叠子行中');
+
+        // 切月固化 2034-01（此时前任 -450 仍未收回，不影响切月与自检）
+        const settle01 = await req('POST', '/api/settle', { 月份: '2034-01', 忽略未抄表: true });
+        assert.strictEqual(settle01.status, 200, `2034-01 切月失败: ${JSON.stringify(settle01.json)}`);
+        assert.strictEqual((await req('POST', '/api/settings', { 当前月份: '2034-02' })).status, 200);
+
+        // 下月（2034-02）：现任新客正常抄表核收
+        await req('POST', '/api/meters', { 房号: '713', 日期: '2034-02-10', 水表: 22, 电表: 210 });
+        await req('POST', '/api/bills/collect', { 房号: '713', 月份: '2034-02', 实收: 1140, 强制: true });
+        const sum02Pre = (await req('GET', '/api/summary?month=2034-02')).json;
+
+        // 2034-02 时 713 前任把 450 给钱了 → 核收进 2034-02（绝对不改动已锁定的 2034-01）
+        const col713_02 = await req('POST', `/api/checkouts/${co713.json.id}/settled`, { 方式: '核收', 金额: 450, 月份: '2034-02' });
+        assert.strictEqual(col713_02.status, 200);
+        const sum02Post = (await req('GET', '/api/summary?month=2034-02')).json;
+        assert.strictEqual(Math.round((sum02Post.月租已收 - sum02Pre.月租已收) * 100), 45000, '跨月核收必须精确加到 2034-02 月租已收');
+
+        const bill713_02 = (await req('GET', '/api/bills?month=2034-02')).json.find(b => b.房号 === '713');
+        assert.strictEqual(bill713_02.实收, 1140, '713 现任 2034-02 实收 1140 不得改变');
+        const sub713 = (bill713_02.前任退房 || []).find(p => p.退房id === co713.json.id);
+        assert.ok(sub713 && sub713.跨月倒补 === true && sub713.倒补状态 === '已核收' && sub713.实收 === 450,
+          '2034-02 713 前任折叠子行必须显示跨月倒补已核收 450');
+
+        // 切月固化 2034-02（触发 切月数据自检 + 8 项影子审计）
+        const settle02 = await req('POST', '/api/settle', { 月份: '2034-02', 忽略未抄表: true });
+        assert.strictEqual(settle02.status, 200, `2034-02 切月失败: ${JSON.stringify(settle02.json)}`);
+        assert.ok(settle02.json.自检 && settle02.json.自检.通过, '2034-02 切月数据自检必须通过');
+
+        // 场景4：已锁定核收月防撤销 + 解锁与 restore-lock 原样还原
+        const lockedUnsettle = await req('POST', `/api/checkouts/${co713.json.id}/unsettle`);
+        assert.strictEqual(lockedUnsettle.status, 400, '归属月已锁定时必须拒绝撤销退房倒补');
+        assert.strictEqual((await req('POST', '/api/unlock', { 月份: '2034-02' })).status, 200);
+        assert.strictEqual((await req('POST', `/api/checkouts/${co713.json.id}/unsettle`)).status, 200);
+        assert.strictEqual((await req('POST', '/api/audit-month/restore-lock', { 月份: '2034-02' })).status, 200);
+
+        const finalAll = (await req('GET', '/api/all')).json;
+        const co713Restored = (finalAll.退房记录 || []).find(x => x.id === co713.json.id);
+        assert.ok(co713Restored && co713Restored.倒补已结清 === true && co713Restored.倒补处理方式 === '核收' && co713Restored.倒补实收 === 450,
+          '解锁撤销后点原样恢复锁定必须完整还原倒补字段');
+        const shadowRes = 运行影子审计(finalAll);
+        assert.ok(shadowRes.ok, `独立影子审计必须全部通过: ${JSON.stringify(shadowRes.异常)}`);
+      });
+
+      await test('AUDIT-AI-CTX-01: 全站上下文感知AI助手、自动单房穿透脱敏、分享选芯与顶栏统一入口', async () => {
+        const prevLen = capturedBodies.length;
+        const anaCtx = await req('POST', '/api/ai/analyze-data', {
+          月份: '2034-02',
+          场景: '日租',
+          问题: '请帮我核查 713 房的近期账单、前任退房倒补情况以及本月日租预订概况',
+        });
+        assert.strictEqual(anaCtx.status, 200);
+        assert.strictEqual(anaCtx.json.ok, true);
+        const cap = capturedBodies.slice(prevLen).find(x => String(x.body || '').includes('聚焦单房深度档案'));
+        assert.ok(cap, '出站 AI 请求必须附带聚焦单房深度档案');
+        const bodyStr = String(cap.body || '');
+        for (const k of ['当前用户视图', '在租房间合约概况', '有效预缴池', '基准月抄表进度', '日租实时房态与预订', '退房与倒补概况']) {
+          assert.ok(bodyStr.includes(k), `全模块数据包应包含字段: ${k}`);
+        }
+        assert.ok(!bodyStr.includes('713现任新客') && !bodyStr.includes('713前任'), '单房深度穿透严禁泄露任何真实租客姓名');
+
+        const shareSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'share-bill.js'), 'utf8');
+        assert.ok(shareSrc.includes('class="分享选芯') && !shareSrc.includes('type="checkbox"'), '分享月度账单必须使用自定义胶囊选芯并移除原生 checkbox');
+        const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+        assert.ok(htmlSrc.includes('id="顶栏AI钮"'), '顶栏必须挂载统一智能助手入口 #顶栏AI钮');
+        const summarySrc2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'summary.js'), 'utf8');
+        assert.ok(!summarySrc2.includes('>✨ 智能分析</button>') && summarySrc2.includes('探测AI当前上下文'), '汇总页不应保留冗余智能分析按钮，且应实现上下文动态感知');
+      });
     } finally {
       await new Promise(resolve => mockAiServer.close(resolve));
     }

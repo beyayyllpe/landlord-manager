@@ -6,8 +6,7 @@ async function 渲染退房(容器) {
     <div class="卡片">
       <h2>退房记录</h2>
       <div class="工具栏"><input id="退房搜房号" placeholder="按房号或姓名搜索" value="${转义(退房搜索词)}" style="width:170px"><span id="退房计数" style="color:var(--次文字);font-size:13px"></span></div>
-      <div class="表格容器"><table id="退房记录表" style="table-layout:fixed">
-        <colgroup><col style="width:14%"><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:14%"><col style="width:7%"></colgroup>
+      <div class="表格容器"><table id="退房记录表" class="退房表">
         <tr><th>日期</th><th>房号</th><th>姓名</th><th>总押金</th><th>水电总额</th><th>卫生费</th><th>退还金额</th><th></th></tr>
       </table></div>
     </div>`;
@@ -26,17 +25,27 @@ window.过滤退房 = function() {
   const 关键词 = 退房搜索词.trim().toLowerCase();
   const 列表 = (window.退房数据 || []).filter(r => (!关键词 || String(r.房号 || '').toLowerCase().includes(关键词) || String(r.租客 || '').toLowerCase().includes(关键词)));
   const 表 = document.getElementById('退房记录表');
-  表.innerHTML = `<colgroup><col style="width:14%"><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:14%"><col style="width:7%"></colgroup>` +
-    `<tr><th>日期</th><th>房号</th><th>姓名</th><th>总押金</th><th>水电总额</th><th>卫生费</th><th>退还金额</th><th></th></tr>` +
-    (列表.length ? 列表.map(r => `<tr${归档已到期(r) ? ' class="归档过期行"' : ''}>
+  表.innerHTML =
+    `<tr><th>日期</th><th>房号</th><th>姓名</th><th>总押金</th><th>水电总额</th><th>卫生费</th><th>退还金额</th><th class="操作列"></th></tr>` +
+    (列表.length ? 列表.map(r => {
+      const 退数 = Number(r.退入金额) || 0;
+      const 倒补标 = 退数 < 0
+        ? (!r.倒补已结清
+          ? ' <span class="徽章 欠款" style="margin-left:4px">待补缴</span>'
+          : (r.倒补处理方式 === '核收'
+            ? ` <span class="徽章 已核收" style="margin-left:4px">已核收 ¥${数字(r.倒补实收)}</span>`
+            : ' <span class="徽章" style="margin-left:4px">已平账</span>'))
+        : '';
+      return `<tr${归档已到期(r) ? ' class="归档过期行"' : ''}>
       <td>${转义(r.日期)}${归档已到期(r) ? ' <span class="归档过期标" title="已超过资料保留期限，可按需人工清理">已到期</span>' : ''}</td><td><b>${转义(r.房号)}</b></td>
       <td>${转义(r.租客 || '—')}</td>
       <td>¥${数字((Number(r.押金)||0)+(Number(r.房卡押金)||0))}</td>
       <td>¥${数字(r.水电总额)}</td>
       <td>¥${数字(r.退房卫生费)}</td>
-      <td style="color:var(--红);font-weight:var(--fw-semibold)">¥${数字(r.退入金额)}</td>
+      <td style="color:var(--红);font-weight:var(--fw-semibold)">¥${数字(r.退入金额)}${倒补标}</td>
       <td class="操作列"><button class="文字链 主" onclick="打开退房详情(${r.id})">详细</button></td>
-    </tr>`).join('') : '<tr><td colspan="8" class="空">暂无退房记录</td></tr>');
+    </tr>`;
+    }).join('') : '<tr><td colspan="8" class="空">暂无退房记录</td></tr>');
   const 计数 = document.getElementById('退房计数');
   if (计数) 计数.textContent = 关键词 ? `匹配 ${列表.length} 条` : '';
 };
@@ -129,6 +138,23 @@ window.打开退房详情 = function(id) {
           : `<div class="退租总额"><span>实退</span><b>¥${数字(r.退入金额)}</b></div>`}
       </div>
       ${对不上 ? `<div class="退租警告">提示：退还金额 ¥${数字(r.退入金额)} 与「应退 − 应扣」= ¥${数字(应退还)} 对不上，这是旧版本漏减水电费留下的老记录</div>` : ''}
+      ${数(r.退入金额) < 0 ? (() => {
+        const 涉月 = String(r.倒补核收月份 || r.倒补平账月份 || r.日期 || '').slice(0, 7);
+        const 可撤 = Boolean(r.倒补已结清 && (!涉月 || !月份锁定(涉月)));
+        if (!r.倒补已结清) {
+          return `<div class="退租补缴栏 待补">
+            <div><b>待租客补缴 ¥${数字(Math.abs(数(r.退入金额)))}</b><span>可核收到当月实收，或点平账核销（不计实收）</span></div>
+            <button type="button" class="btn 小" onclick="打开退房补缴弹窗(${Number(r.id)},'',()=>{过滤退房();打开退房详情(${Number(r.id)})})">核收 / 平账</button>
+          </div>`;
+        }
+        const 文 = r.倒补处理方式 === '核收'
+          ? `已核收补缴 ¥${数字(r.倒补实收)}（已计入 ${转义(r.倒补核收月份 || '当前月')} 月租实收${r.倒补处理日期 ? ' · ' + 转义(r.倒补处理日期) : ''}）`
+          : `已平账核销（未收回款项，实收计 ¥0${r.倒补平账月份 ? ' · ' + 转义(r.倒补平账月份) : ''}）`;
+        return `<div class="退租补缴栏 ${r.倒补处理方式 === '核收' ? '已核收' : '已平账'}">
+          <div><b>${r.倒补处理方式 === '核收' ? '补缴已核收' : '补缴已平账'}</b><span>${文}</span></div>
+          ${可撤 ? `<button type="button" class="btn 次 小" onclick="撤销退房补缴处理(${Number(r.id)},()=>{过滤退房();打开退房详情(${Number(r.id)})})">撤销处理</button>` : ''}
+        </div>`;
+      })() : ''}
     </div>
     ${归档条HTML(r)}
     <div style="margin-top:14px;display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap">
