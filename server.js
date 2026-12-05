@@ -1257,6 +1257,15 @@ function 记录价格变更(房, 旧, 当前月) {
 // 未抄表：所有追缴都算早补。无日期的老数据：已抄表时按晚补处理（保持已确认的历史口径）。
 function 补缴拆分(data, 房, 月份, 记录) {
   const 补 = Number(记录.补缴) || 0;
+  // 新口径：以「发送账单」为界——账单未发送时所有追缴都算早补（会体现在发出的账单里）；
+  // 发送那一刻已累计的追缴算早补，发送之后新增的追缴算晚补（只在下方状态栏显示）。
+  if (记录.已发送 === false) return { 早补: 补, 晚补: 0 };
+  const 标记 = 记录.发送时补缴;
+  if (标记 !== undefined && 标记 !== null && Number.isFinite(Number(标记))) {
+    const 早 = Math.min(Math.max(0, 舍入(Number(标记))), 补);
+    return { 早补: 早, 晚补: 舍入(补 - 早) };
+  }
+  // 兜底：没有发送标记的老数据，保持原来按首次抄表日划分的历史口径
   const 首抄 = (data.meters || []).filter(m => m.房号 === 房.房号 && String(m.日期 || '').startsWith(月份)).map(m => String(m.日期)).sort()[0] || null;
   if (!首抄) return { 早补: 补, 晚补: 0 };
   const 明细 = Array.isArray(记录.补缴明细) ? 记录.补缴明细 : [];
@@ -2899,6 +2908,8 @@ app.post('/api/bills/adjust', (req, res) => {
       记财务(本月, '追缴修正', 差, 有效日期);
     }
     本月.补缴 = 新补;
+    // 核算里设定的「发送前追缴」整体算早补：已发送的账单把发送分界点同步到新值
+    if (抄表前 && 本月.发送时补缴 !== undefined) 本月.发送时补缴 = 新补;
   }
   if (要改结转) {
     const 新结 = Math.max(0, 舍入(Number(结转) || 0));
@@ -2934,7 +2945,12 @@ app.post('/api/bills/sent', (req, res) => {
   let 记录 = data.bills.find(b => b.房号 === 房号 && b.月份 === 月份);
   if (!记录) { 记录 = { id: 新id(data.bills), 房号, 月份, 房间损耗: 0, 损耗说明: '', 实收: 0, 强制: false, 平账: false, 收款日期: '' }; data.bills.push(记录); }
   // 发送即定格：把这一刻的账单完整内容存成快照，之后追缴/核收不再改写这张单子的显示（月度/总账单仍用实时）
-  if (房) 记录.发送快照 = 生成账单(data, 房, 月份);
+  if (房) {
+    // 先回到「未发送」口径生成快照：发送这一刻之前的追缴全部算早补
+    记录.已发送 = false; delete 记录.发送快照; delete 记录.发送时补缴;
+    记录.发送快照 = 生成账单(data, 房, 月份);
+  }
+  记录.发送时补缴 = 舍入(Number(记录.补缴) || 0); // 发送分界点：此后新增的追缴为晚补
   记录.已发送 = true;
   记操作日志(data, 当前操作人(), '发送账单', `${房号} (${月份})`, '');
   写数据(data);
@@ -2946,7 +2962,7 @@ app.post('/api/bills/unsent', (req, res) => {
   const { 房号, 月份 } = req.body;
   if (月份已锁定(data, 月份)) return res.status(400).json({ 错误: `该月（${String(月份).slice(0, 7)}）已锁定，如需修改请先在设置里解锁` });
   const 记录 = data.bills.find(b => b.房号 === 房号 && b.月份 === 月份);
-  if (记录) { 记录.已发送 = false; delete 记录.发送快照; }
+  if (记录) { 记录.已发送 = false; delete 记录.发送快照; delete 记录.发送时补缴; }
   记操作日志(data, 当前操作人(), '撤销发送账单', `${房号} (${月份})`, '');
   写数据(data);
   res.json({ 房号, 月份, 已发送: false });

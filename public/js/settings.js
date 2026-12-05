@@ -1,4 +1,4 @@
-// ============ 设置（左侧目录树 + 右侧详情） ============
+﻿// ============ 设置（左侧目录树 + 右侧详情） ============
 let 设置节点 = '主题';   // 当前选中的目录项，本次会话内保留（刷新页面回到主题模式）
 let 高级设置页签 = '账单与月份';
 let 安全设置页签 = 读状态('安全设置页签', 'pwd');
@@ -2671,7 +2671,7 @@ window.核算房详情 = async function(房号, 月份) {
         <div class="房详原左">
           <span class="房详原标">原应付金额</span>
           <b class="房详原额">${原.应付租金 == null ? '—' : 核算元(原.应付租金)}</b>
-          <div class="房详原副">抄表后实收 <b>${核算元(原.实收 || 0)}</b> · 抄表前追缴 <b>${核算元(原.补缴 || 0)}</b></div>
+          <div class="房详原副">发送后实收 <b>${核算元(原.实收 || 0)}</b> · 发送前追缴 <b>${核算元(原.补缴 || 0)}</b></div>
         </div>
         <div class="房详原右">
           <div class="房详原格">
@@ -2760,8 +2760,8 @@ window.核算房详情 = async function(房号, 月份) {
         </div>
         <div class="房详网格3">
           <label class="房详项"><span>本月交租日（1–31号）${账单记.交租日覆盖 ? ' *' : ''}</span><input class="房详框" type="number" min="1" max="31" value="${b.交租日 || (b.交租日期 ? Number(String(b.交租日期).slice(8, 10)) : '')}" placeholder="如 15" oninput="核算草稿改('交租日',this.value)"></label>
-          <label class="房详项"><span>本月实收（抄表后）</span><input class="房详框 强" type="number" step="0.01" value="${b.实收 || ''}" placeholder="0" oninput="核算草稿改('实收',this.value)"></label>
-          <label class="房详项"><span>结转补缴（抄表前/追缴）</span><input class="房详框 强" type="number" step="0.01" value="${账单记.补缴 || ''}" placeholder="0" oninput="核算草稿改('补缴',this.value)"></label>
+          <label class="房详项"><span>本月实收（发送后）</span><input class="房详框 强" type="number" step="0.01" value="${b.实收 || ''}" placeholder="0" oninput="核算草稿改('实收',this.value)"></label>
+          <label class="房详项"><span>结转补缴（发送前/追缴）</span><input class="房详框 强" type="number" step="0.01" value="${账单记.补缴 || ''}" placeholder="0" oninput="核算草稿改('补缴',this.value)"></label>
         </div>
         <div class="房详开关行">
           ${Number(b.补收押金) > 0 ? `<button type="button" class="btn 次 小" style="margin-right:auto" onclick="撤销划转押金('${房}','${月}',()=>核算房详情('${房}','${月}'))">撤销划入押金（¥${数字(b.补收押金)}）</button>` : ''}

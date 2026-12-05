@@ -998,8 +998,8 @@ async function main() {
       assert.strictEqual(apr882.水费, 50, '换新租客后历史月水费必须保持 50');
     });
 
-    await test('28. 追缴按抄表日自动拆分早补/晚补（抄表前冲应付、抄表后不减应付）', async () => {
-      // 883 在 2027-05 欠款滚存 300 到 2027-06；2027-06 抄表日 06-12，06-08 早补 100，06-15 晚补 200
+    await test('28. 追缴按「发送账单」自动拆分早补/晚补（发送前冲应付、发送后不减应付）', async () => {
+      // 883 在 2027-05 欠款滚存 300 到 2027-06；2027-06 先追缴 100，再抄表并发送账单，发送后追缴 200
       await req('POST', '/api/houses', { 房号: '883', 房型: '月租' });
       const r883 = await req('POST', '/api/rooms', {
         房号: '883', 租客姓名: '追缴拆分测', 月租金: 900, 管理费: 20,
@@ -1012,11 +1012,21 @@ async function main() {
       await req('POST', '/api/settings', { 当前月份: '2027-06' });
       await req('POST', '/api/bills/arrears', { 房号: '883', 月份: '2027-06', 金额: 100, 日期: '2027-06-08' });
       await req('POST', '/api/meters', { 房号: '883', 日期: '2027-06-12', 水表: 22, 电表: 210 });
+      // 已抄表但还没发送：仍是发送前，追缴 100 全部算早补
+      const bPre = (await req('GET', '/api/bills?month=2027-06&房号=883')).json.find(x => x.房号 === '883');
+      assert.strictEqual(bPre.早补结转, 100, '未发送账单时追缴应全部算早补（不再以抄表为界）');
+      assert.strictEqual(bPre.晚补结转, 0);
+      await req('POST', '/api/bills/sent', { 房号: '883', 月份: '2027-06' });
       await req('POST', '/api/bills/arrears', { 房号: '883', 月份: '2027-06', 金额: 200, 日期: '2027-06-15' });
       const bJun = (await req('GET', '/api/bills?month=2027-06&房号=883')).json.find(x => x.房号 === '883');
       assert.strictEqual(bJun.结转, 300);
-      assert.strictEqual(bJun.早补结转, 100, '抄表前 06-08 追缴 100 应计入早补结转');
-      assert.strictEqual(bJun.晚补结转, 200, '抄表后 06-15 追缴 200 应计入晚补结转');
+      assert.strictEqual(bJun.早补结转, 100, '发送账单前追缴的 100 应计入早补结转');
+      assert.strictEqual(bJun.晚补结转, 200, '发送账单后追缴的 200 应计入晚补结转');
+      // 撤销发送后回到发送前口径：全部算早补
+      await req('POST', '/api/bills/unsent', { 房号: '883', 月份: '2027-06' });
+      const bUn = (await req('GET', '/api/bills?month=2027-06&房号=883')).json.find(x => x.房号 === '883');
+      assert.strictEqual(bUn.早补结转, 300, '撤销发送后追缴应全部回到早补');
+      assert.strictEqual(bUn.晚补结转, 0);
     });
 
     await test('29. 同月前任退房+新任入住优先匹配新任 & 跨租客水电底度隔离（602 场景）', async () => {
