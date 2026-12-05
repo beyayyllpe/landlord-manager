@@ -4995,10 +4995,11 @@ app.post('/api/ai/test', async (req, res) => {
   try {
     const r = await AI客户端.单渠道对话(临时, {
       system: '你是一个连通性测试助手，请只回复简短中文确认。',
-      messages: [{ role: 'user', content: '请只回复「连接正常」四个字。' }],
+      messages: [{ role: 'user', content: '连通性自检：无需思考推理，请直接回复「连接正常」四个字。' }],
       temperature: 0,
-      maxTokens: 64,
-      timeoutMs: 25000,
+      maxTokens: 2048,
+      timeoutMs: 35000,
+      isProbe: true,
     }, 服务端口);
     if (已有) {
       已有.lastTest = { ok: true, latencyMs: r.latencyMs, time: nowStr, message: '连接正常' };
@@ -5034,8 +5035,8 @@ app.post('/api/ai/diagnose-audit', async (req, res) => {
       system: systemPrompt,
       messages: [{ role: 'user', content: userPrompt }],
       temperature: 0.2,
-      maxTokens: 2048,
-      timeoutMs: 65000,
+      maxTokens: 4096,
+      timeoutMs: 90000,
     }, { providerId, 当前服务端口: 服务端口 });
 
     if (!aiRes.ok) return res.status(502).json({ ok: false, 错误: aiRes.错误 });
@@ -5100,8 +5101,8 @@ app.post('/api/ai/analyze-data', async (req, res) => {
       system: systemPrompt,
       messages,
       temperature: 0.25,
-      maxTokens: 2048,
-      timeoutMs: 65000,
+      maxTokens: 4096,
+      timeoutMs: 90000,
     }, { providerId, 当前服务端口: 服务端口 });
 
     if (!aiRes.ok) return res.status(502).json({ ok: false, 错误: aiRes.错误 });

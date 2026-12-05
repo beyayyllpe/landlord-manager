@@ -3580,8 +3580,8 @@ const AI服务预设表 = {
   openai: { 名: 'OpenAI 兼容网关', 协议: 'openai', 地址: 'https://api.openai.com/v1', 默认模型: 'gpt-4o-mini' },
   siliconflow: { 名: 'SiliconFlow（硅基流动）', 协议: 'openai', 地址: 'https://api.siliconflow.cn/v1', 默认模型: 'deepseek-ai/DeepSeek-V3' },
   dashscope: { 名: '阿里云百炼（通义千问）', 协议: 'openai', 地址: 'https://dashscope.aliyuncs.com/compatible-mode/v1', 默认模型: 'qwen-plus' },
-  gemini: { 名: 'Google Gemini', 协议: 'gemini', 地址: 'https://generativelanguage.googleapis.com', 默认模型: 'gemini-2.5-flash' },
-  claude: { 名: 'Anthropic Claude', 协议: 'anthropic', 地址: 'https://api.anthropic.com', 默认模型: 'claude-3-5-sonnet-latest' },
+  gemini: { 名: 'Google Gemini', 协议: 'gemini', 地址: 'https://generativelanguage.googleapis.com', 默认模型: 'gemini-flash-latest' },
+  claude: { 名: 'Anthropic Claude', 协议: 'anthropic', 地址: 'https://api.anthropic.com', 默认模型: 'claude-sonnet-4-5' },
 };
 
 function AI协议标签名(proto) {
@@ -3597,7 +3597,7 @@ function 推断AI端点预览(proto, baseUrl, model) {
     if (proto === 'gemini') {
       if (p.endsWith('/v1beta/models')) p = p.slice(0, -'/v1beta/models'.length);
       else if (p.endsWith('/v1beta')) p = p.slice(0, -'/v1beta'.length);
-      const m = String(model || 'gemini-2.5-flash').trim().replace(/^models\//, '') || 'gemini-2.5-flash';
+      const m = String(model || 'gemini-flash-latest').trim().replace(/^models\//, '') || 'gemini-flash-latest';
       return `请求端点：${u.origin}${p}/v1beta/models/${m}:generateContent`;
     }
     if (proto === 'anthropic') {

@@ -794,6 +794,68 @@ async function main() {
           await new Promise(resolve => mockHttpsServer.close(resolve));
         }
       });
+
+      await test('AI-09: Gemini 深度思考模型探针 maxOutputTokens 放宽与纯思考响应兼容', async () => {
+        const seenMaxTokens = [];
+        const thinkingMock = http.createServer((req2, res2) => {
+          let raw = '';
+          req2.on('data', c => raw += c);
+          req2.on('end', () => {
+            try {
+              const payload = JSON.parse(raw || '{}');
+              seenMaxTokens.push(payload.generationConfig && payload.generationConfig.maxOutputTokens);
+            } catch (e) {}
+            res2.writeHead(200, { 'Content-Type': 'application/json' });
+            res2.end(JSON.stringify({
+              candidates: [{
+                content: { parts: [{ thought: true, thoughtSignature: 'sig_test_123' }] },
+                finishReason: 'MAX_TOKENS',
+              }],
+              usageMetadata: { thoughtsTokenCount: 2048 },
+            }));
+          });
+        });
+        await new Promise(resolve => thinkingMock.listen(0, '127.0.0.1', resolve));
+        const tPort = thinkingMock.address().port;
+        let createdId = '';
+        try {
+          const probeRes = await req('POST', '/api/ai/test', {
+            protocol: 'gemini',
+            baseUrl: `http://127.0.0.1:${tPort}`,
+            apiKey: 'gm-thinking-probe',
+            model: 'gemini-4-neon',
+          });
+          assert.strictEqual(probeRes.status, 200, '纯思考响应的连通探针应判定连通成功');
+          assert.strictEqual(probeRes.json.ok, true);
+          assert.ok(seenMaxTokens[0] >= 2048, `探针 maxOutputTokens 应 >= 2048，实际 ${seenMaxTokens[0]}`);
+
+          const addRes = await req('POST', '/api/ai/providers', {
+            name: '思考模型测试节点',
+            protocol: 'gemini',
+            baseUrl: `http://127.0.0.1:${tPort}`,
+            apiKey: 'gm-thinking-probe',
+            model: 'gemini-4-neon',
+          });
+          assert.strictEqual(addRes.status, 200);
+          createdId = addRes.json.providers.find(p => p.name === '思考模型测试节点').id;
+          await req('PUT', '/api/ai/providers/settings', { autoFallback: false });
+
+          const diagRes = await req('POST', '/api/ai/diagnose-audit', {
+            月份: '2026-11',
+            房号: '606',
+            providerId: createdId,
+          });
+          assert.strictEqual(diagRes.status, 502);
+          assert.ok(seenMaxTokens[1] >= 8192, `正式分析 maxOutputTokens 应 >= 8192，实际 ${seenMaxTokens[1]}`);
+          assert.ok(String(diagRes.json.错误 || '').includes('思考耗尽了输出长度上限'), '正式诊断遇纯思考截断应给出明确中文原因');
+        } finally {
+          await req('PUT', '/api/ai/providers/settings', { autoFallback: true }).catch(() => {});
+          if (createdId) {
+            await req('DELETE', `/api/ai/providers/${createdId}`).catch(() => {});
+          }
+          await new Promise(resolve => thinkingMock.close(resolve));
+        }
+      });
     } finally {
       await new Promise(resolve => mockAiServer.close(resolve));
     }
