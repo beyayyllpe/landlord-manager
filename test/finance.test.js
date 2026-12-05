@@ -1188,6 +1188,43 @@ async function main() {
       assert.ok(!(aud.第一条异常 || []).some(x => x.房号 === '906'), '同月退房再新租的 906 必须通过核验第 1 条');
     });
 
+    await test('35. 708 场景：未发送时追缴不自动置已发送、早补本金扣减应付，发送后快照定格且核验自洽', async () => {
+      await req('POST', '/api/houses', { 房号: '907', 房型: '月租' });
+      await req('POST', '/api/settings', { 当前月份: '2028-03' });
+      await req('POST', '/api/rooms', {
+        房号: '907', 租客姓名: '预收测', 月租金: 1200, 管理费: 20, 押金: 1200, 房卡押金: 50,
+        入住日: '2028-02-01', 水表底度: 100, 电表底度: 1000
+      });
+      await req('POST', '/api/meters', { 房号: '907', 日期: '2028-03-01', 水表: 100, 电表: 1000 });
+      const bBefore = (await req('GET', '/api/bills?month=2028-03&房号=907')).json.find(x => x.房号 === '907');
+      assert.strictEqual(bBefore.已发送, false, '抄表后未点发送前应为未发送');
+
+      // 发送前追缴 1200（无上月结转）
+      const arr = await req('POST', '/api/bills/arrears', { 房号: '907', 月份: '2028-03', 金额: 1200, 日期: '2028-03-02' });
+      assert.strictEqual(arr.status, 200);
+      const bAfterArr = (await req('GET', '/api/bills?month=2028-03&房号=907')).json.find(x => x.房号 === '907');
+      assert.strictEqual(bAfterArr.已发送, false, '未点发送前追缴绝不得自动变成已发送');
+      assert.strictEqual(bAfterArr.早补本金, 1200, '发送前追缴应计入早补本金 1200');
+      assert.strictEqual(bAfterArr.欠款, 20, '应付 1220 扣减发送前追缴 1200 后，欠款应为 20');
+
+      // 点发送账单定格快照
+      const sent = await req('POST', '/api/bills/sent', { 房号: '907', 月份: '2028-03' });
+      assert.strictEqual(sent.status, 200);
+      const bSent = (await req('GET', '/api/bills?month=2028-03&房号=907')).json.find(x => x.房号 === '907');
+      assert.strictEqual(bSent.已发送, true);
+      assert.strictEqual(bSent.发送快照.早补本金, 1200, '发送快照应定格早补本金 1200');
+
+      // 发送后核收剩余 20：快照不变，实时状态已核收且核验通过
+      await req('POST', '/api/bills/collect', { 房号: '907', 月份: '2028-03', 实收: 20, 强制: true });
+      const bPaid = (await req('GET', '/api/bills?month=2028-03&房号=907')).json.find(x => x.房号 === '907');
+      assert.strictEqual(bPaid.状态, '已核收');
+      assert.strictEqual(bPaid.欠款, 0);
+      assert.strictEqual(bPaid.发送快照.早补本金, 1200, '发送后核收不得改写发送快照');
+      assert.strictEqual(bPaid.发送快照.欠款, 20, '发送后核收不得改写发送快照欠款');
+      const aud = (await req('POST', '/api/audit-month', { 月份: '2028-03' })).json;
+      assert.ok(!(aud.第一条异常 || []).some(x => x.房号 === '907'), `907 应通过核验第 1 条，实际异常: ${JSON.stringify(aud.第一条异常)}`);
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();

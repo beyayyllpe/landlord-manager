@@ -405,7 +405,7 @@ window.点工作台房间 = async function(房号) {
   const 早补结转 = Math.min(Number(b.结转) || 0, Number(b.早补结转) || 0);
   const 结转剩余 = Math.max(0, (Number(b.结转) || 0) - 早补结转);
   const 可操作 = b.可计算 || 有结转;
-  const 可追缴 = 可操作 || 押金未付 > 0;
+  const 可追缴 = !月份锁定(月份);
   const 水价 = (房.水费单价 !== '' && 房.水费单价 != null) ? 房.水费单价 : 全局.settings.水价;
   const 电价 = (房.电费单价 !== '' && 房.电费单价 != null) ? 房.电费单价 : 全局.settings.电价;
   const 交租号 = 房.入住日 ? `每月 ${Number(String(房.入住日).split('-')[2])} 号交租` : '';
