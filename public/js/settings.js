@@ -3772,42 +3772,89 @@ function 是AI主力模型(name) {
   return true;
 }
 
-function 是AI推荐模型(name) {
+function 提取AI模型代际(name) {
   const s = String(name || '').trim().toLowerCase();
-  return /(^|-)latest$/.test(s) || /^(gemini-4-neon|deepseek-(chat|reasoner)|claude-(sonnet|opus)-4[-0-9]*|gpt-(4o|4\.1|5)|qwen-max)$/.test(s);
+  if (!s) return null;
+  const patterns = [
+    /^gemini-(\d+)(?:[.-]|$)/,
+    /^gpt-(\d+)(?:[.-]|$)/,
+    /^claude-(?:(?:sonnet|opus|haiku)-)?(\d+)(?:[.-]|$)/,
+    /^qwen-?(\d+)(?:[.-]|$)/,
+    /^deepseek-(?:v|r)(\d+)(?:[.-]|$)/,
+  ];
+  for (const re of patterns) {
+    const m = re.exec(s);
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isInteger(n) && n >= 1) return n;
+    }
+  }
+  return null;
 }
 
-function 计算AI模型权重(name) {
+function 是AI推荐模型(name, highestGen = null) {
+  const s = String(name || '').trim().toLowerCase();
+  if (!s || !是AI主力模型(s)) return false;
+  if (/(^|-)latest$/.test(s)) return true;
+  if (/^(deepseek-(chat|reasoner)|qwen-max)$/.test(s)) return true;
+  const gen = 提取AI模型代际(s);
+  if (highestGen != null && gen === highestGen && !/(?:^|[-_.])(preview|exp|customtools|nano|mini)(?:$|[-_.])/i.test(s)) {
+    return true;
+  }
+  return /^(gemini-4-neon|claude-(sonnet|opus)-\d+[-0-9]*|gpt-(4o|4\.1|[5-9]))$/.test(s);
+}
+
+function 计算AI模型权重(name, highestGen = null) {
   const s = String(name || '').toLowerCase();
-  if (/^gemini-4-neon$/.test(s)) return -1;
-  if (/(^|-)latest$/.test(s)) return 0;
-  if (/^(gemini-4-|deepseek-(chat|reasoner)|claude-(sonnet|opus)-4|gpt-(4o|4\.1|5)|qwen-(max|plus|turbo))/.test(s)) return 1;
-  if (/^gemini-3/.test(s)) return 2;
-  if (/preview|exp|argon|carbon|hydrogen|customtools/i.test(s)) return 3;
-  return 4;
+  if (/^gemini-4-neon$/.test(s) && (!highestGen || highestGen <= 4)) return 0;
+  if (/(^|-)latest$/.test(s)) return 1;
+  const gen = 提取AI模型代际(s);
+  if (gen != null) {
+    const base = highestGen != null ? Math.max(0, highestGen - gen) * 10 : Math.max(0, 10 - gen) * 10;
+    const isExp = /(?:^|[-_.])(preview|exp|argon|carbon|hydrogen|customtools)(?:$|[-_.])/i.test(s);
+    return 10 + base + (isExp ? 4 : 0);
+  }
+  if (/^(deepseek-(chat|reasoner)|qwen-(max|plus|turbo))/.test(s)) return 15;
+  if (/preview|exp|argon|carbon|hydrogen|customtools/i.test(s)) return 90;
+  return 95;
 }
 
 function 构建AI模型分类数据(pool) {
-  const sorted = (Array.isArray(pool) ? pool : [])
+  const raw = (Array.isArray(pool) ? pool : [])
     .map((name, idx) => ({ idx, name: String(name || '') }))
-    .filter(x => x.name)
-    .sort((a, b) => {
-      const wa = 计算AI模型权重(a.name);
-      const wb = 计算AI模型权重(b.name);
-      if (wa !== wb) return wa - wb;
-      return b.name.localeCompare(a.name, undefined, { numeric: true });
-    });
+    .filter(x => x.name);
+
+  const gens = new Set();
+  for (const x of raw) {
+    if (!是AI主力模型(x.name)) continue;
+    const g = 提取AI模型代际(x.name);
+    if (g != null) gens.add(g);
+  }
+  const genList = [...gens].sort((a, b) => b - a);
+  const highestGen = genList.length ? genList[0] : null;
+
+  const sorted = [...raw].sort((a, b) => {
+    const wa = 计算AI模型权重(a.name, highestGen);
+    const wb = 计算AI模型权重(b.name, highestGen);
+    if (wa !== wb) return wa - wb;
+    return b.name.localeCompare(a.name, undefined, { numeric: true });
+  });
 
   const featured = sorted.filter(x => 是AI主力模型(x.name));
   const core = (featured.length ? featured : sorted).slice(0, 8);
-  const isGeminiPool = sorted.some(x => /gemini|gemma|imagen|veo/i.test(x.name));
   const tabs = [{ key: 'core', label: `主力推荐 (${core.length})`, items: core }];
 
-  if (isGeminiPool) {
-    const gen4 = sorted.filter(x => /^gemini-(4|omni)|-(pro|flash)(-lite)?-latest$/i.test(x.name));
-    const gen3 = sorted.filter(x => /^gemini-3/i.test(x.name));
-    if (gen4.length) tabs.push({ key: '4.x', label: '4.x 系列', items: gen4 });
-    if (gen3.length) tabs.push({ key: '3.x', label: '3.x 系列', items: gen3 });
+  if (genList.length >= 2) {
+    const topTwo = genList.slice(0, 2);
+    for (const g of topTwo) {
+      const items = sorted.filter(x => {
+        const xg = 提取AI模型代际(x.name);
+        if (xg === g) return true;
+        if (g === highestGen && (/^gemini-omni/i.test(x.name) || /-(pro|flash)(-lite)?-latest$/i.test(x.name))) return true;
+        return false;
+      });
+      if (items.length) tabs.push({ key: `${g}.x`, label: `${g}.x 系列`, items });
+    }
   } else {
     const reasoning = sorted.filter(x => /reasoner|r1|o1|o3|o4|qwq|thinking/i.test(x.name));
     const chat = sorted.filter(x => 是AI主力模型(x.name) && !/reasoner|r1|o1|o3|o4|qwq|thinking/i.test(x.name));
@@ -3817,7 +3864,7 @@ function 构建AI模型分类数据(pool) {
     }
   }
   tabs.push({ key: 'all', label: `历史/全部 (${sorted.length})`, items: sorted });
-  return { sorted, core, tabs };
+  return { sorted, core, tabs, highestGen };
 }
 
 function 渲染AI模型选择区HTML() {
@@ -3827,7 +3874,7 @@ function 渲染AI模型选择区HTML() {
   }
   const kw = String(window._ai模型筛选词 || '').trim().toLowerCase();
   const curModel = String(document.getElementById('ai编_模型')?.value || (window._ai编辑态 && window._ai编辑态.model) || '').trim();
-  const { sorted, tabs } = 构建AI模型分类数据(pool);
+  const { sorted, tabs, highestGen } = 构建AI模型分类数据(pool);
 
   let activeTab = window._ai模型当前分类 || 'core';
   if (!tabs.some(t => t.key === activeTab)) activeTab = 'core';
@@ -3870,7 +3917,7 @@ function 渲染AI模型选择区HTML() {
     ${shown.length ? `<div class="ai模型新格${需限高 ? ' 限高' : ''}">
       ${shown.map(item => {
         const 是选中 = item.name === curModel;
-        const 是推荐 = 是AI推荐模型(item.name);
+        const 是推荐 = 是AI推荐模型(item.name, highestGen);
         return `<button type="button" class="ai模型胶囊${是选中 ? ' 选中' : ''}" data-model="${转义(item.name)}" title="${转义(item.name)}" onclick="选AI模型ID(this.dataset.model)">
           <span class="ai模囊左">
             ${是选中
