@@ -218,6 +218,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof w
   // 全局快捷键：Ctrl+K / ⌘K 开关智能助手，Esc 在抽屉打开且无更高层级确认框时仅收起 AI 抽屉
   window.addEventListener('keydown', e => {
     const key = String(e.key || '').toLowerCase();
+    const tag = (e.target && e.target.tagName) ? String(e.target.tagName).toLowerCase() : '';
+    const 在输入中 = tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(e.target && e.target.isContentEditable);
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && key === 'k') {
       if (typeof window.切换AI数据分析 === 'function') {
         e.preventDefault();
@@ -225,7 +227,19 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof w
       }
       return;
     }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '/' && !在输入中) {
+      e.preventDefault();
+      window.打开全局秒搜();
+      return;
+    }
     if (e.key === 'Escape') {
+      const 搜层 = document.getElementById('全局秒搜层');
+      if (搜层 && 搜层.classList.contains('开')) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.关闭全局秒搜();
+        return;
+      }
       const 抽 = document.getElementById('ai分析抽屉');
       const 有确认 = Boolean(document.querySelector('.确认遮罩'));
       if (抽 && 抽.classList.contains('开') && !有确认 && typeof window.关闭AI数据分析 === 'function') {
@@ -236,4 +250,156 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof w
     }
   });
 }
+
+// ============ 顶栏跨模块全局秒搜（本地 0ms 瞬时检索房号/姓名/手机尾号/日租/退房/备忘） ============
+function 渲染全局秒搜结果HTML(词) {
+  const q = String(词 || '').trim().toLowerCase();
+  const d = (typeof 全局 !== 'undefined' && 全局) ? 全局 : {};
+  const rooms = Array.isArray(d.rooms) ? d.rooms : [];
+  const 日租态 = Array.isArray(d.日租房态) ? d.日租房态 : [];
+  const 退房 = Array.isArray(d.退房记录) ? d.退房记录 : [];
+  const 备忘 = Array.isArray(d.备忘录) ? d.备忘录 : [];
+  const 项 = [];
+
+  if (!q) {
+    return `<div class="秒搜空示">输入<b>房号</b>（如 708）、<b>租客姓名</b>、<b>手机尾号</b>或<b>备忘关键词</b>即时定位直达；按 <code>Esc</code> 关闭</div>`;
+  }
+
+  for (const r of rooms) {
+    if (r.月租金 === '' || r.月租金 == null) continue;
+    const 随从 = Array.isArray(r.随从人员) ? r.随从人员 : [];
+    const 文本 = [r.房号, r.租客姓名, r.电话, ...随从.map(p => `${p.姓名 || ''} ${p.电话 || ''}`)].join(' ').toLowerCase();
+    if (!文本.includes(q)) continue;
+    const 房号 = String(r.房号 || '');
+    项.push(`<div class="秒搜行">
+      <div class="秒搜左">
+        <span class="秒搜徽 绿">在租</span>
+        <b>${转义(房号)}</b>
+        <span>${转义(r.租客姓名 || '—')}</span>
+        ${r.电话 ? `<span class="秒搜副">${转义(r.电话)}</span>` : ''}
+      </div>
+      <div class="秒搜右">
+        <button type="button" class="秒搜跳" data-room="${转义(房号)}" onclick="跳到全局搜索目标('房间',this.dataset.room,'详情')">档案详情</button>
+        <button type="button" class="秒搜跳" data-room="${转义(房号)}" onclick="跳到全局搜索目标('抄表',this.dataset.room,'')">水电抄表</button>
+        <button type="button" class="秒搜跳" data-room="${转义(房号)}" onclick="跳到全局搜索目标('账单',this.dataset.room,'')">租客账单</button>
+      </div>
+    </div>`);
+    if (项.length >= 12) break;
+  }
+
+  if (项.length < 12) {
+    for (const s of 日租态) {
+      const 文本 = [s.房号, s.客人, s.电话, s.状态].join(' ').toLowerCase();
+      if (!文本.includes(q)) continue;
+      项.push(`<div class="秒搜行">
+        <div class="秒搜左">
+          <span class="秒搜徽 紫">日租·${转义(s.状态 || '空闲')}</span>
+          <b>${转义(s.房号 || '—')}</b>
+          <span>${转义(s.客人 || '空闲中')}</span>
+          ${s.电话 ? `<span class="秒搜副">${转义(s.电话)}</span>` : ''}
+        </div>
+        <div class="秒搜右">
+          <button type="button" class="秒搜跳" onclick="跳到全局搜索目标('日租','','')">前往日租房态</button>
+        </div>
+      </div>`);
+      if (项.length >= 12) break;
+    }
+  }
+
+  if (项.length < 12) {
+    const 退房倒 = [...退房].sort((a, b) => String(b.日期 || '').localeCompare(String(a.日期 || '')));
+    for (const c of 退房倒) {
+      const 文本 = [c.房号, c.租客, c.电话, c.日期].join(' ').toLowerCase();
+      if (!文本.includes(q)) continue;
+      const 房 = String(c.房号 || '');
+      项.push(`<div class="秒搜行">
+        <div class="秒搜左">
+          <span class="秒搜徽">已退房</span>
+          <b>${转义(房)}</b>
+          <span>${转义(c.租客 || '—')}</span>
+          <span class="秒搜副">${转义(c.日期 || '')}</span>
+        </div>
+        <div class="秒搜右">
+          <button type="button" class="秒搜跳" data-room="${转义(房)}" onclick="跳到全局搜索目标('退房',this.dataset.room,'')">查看退房单</button>
+        </div>
+      </div>`);
+      if (项.length >= 12) break;
+    }
+  }
+
+  if (项.length < 12) {
+    for (const m of 备忘) {
+      if (!String(m.内容 || '').toLowerCase().includes(q)) continue;
+      项.push(`<div class="秒搜行">
+        <div class="秒搜左">
+          <span class="秒搜徽 黄">${m.完成 ? '已办' : '备忘'}</span>
+          <span style="word-break:break-word">${转义(String(m.内容 || '').slice(0, 48))}</span>
+        </div>
+        <div class="秒搜右">
+          <button type="button" class="秒搜跳" onclick="跳到全局搜索目标('总览','','')">总览备忘</button>
+        </div>
+      </div>`);
+      if (项.length >= 12) break;
+    }
+  }
+
+  return 项.length ? 项.join('') : `<div class="秒搜空示">未找到包含「${转义(词)}」的房号、租客或记录</div>`;
+}
+
+window.打开全局秒搜 = function() {
+  if (typeof document === 'undefined' || !document.body) return;
+  let 遮 = document.getElementById('全局秒搜层');
+  if (!遮) {
+    遮 = document.createElement('div');
+    遮.id = '全局秒搜层';
+    遮.className = '全局秒搜层';
+    遮.innerHTML = `<div class="全局秒搜框" onclick="event.stopPropagation()">
+      <div class="全局秒搜头">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="全局秒搜输入" placeholder="搜房号 / 租客姓名 / 手机尾号 / 备忘…" oninput="输入全局秒搜(this.value)">
+        <button type="button" class="秒搜关" onclick="关闭全局秒搜()">✕</button>
+      </div>
+      <div class="全局秒搜结果" id="全局秒搜结果"></div>
+    </div>`;
+    遮.addEventListener('click', () => window.关闭全局秒搜());
+    document.body.appendChild(遮);
+  }
+  const 输入 = document.getElementById('全局秒搜输入');
+  const 结果 = document.getElementById('全局秒搜结果');
+  if (结果) 结果.innerHTML = 渲染全局秒搜结果HTML(输入 ? 输入.value : '');
+  遮.classList.add('开');
+  setTimeout(() => { if (输入) { 输入.focus(); 输入.select(); } }, 20);
+};
+window.关闭全局秒搜 = function() {
+  const 遮 = document.getElementById('全局秒搜层');
+  if (遮) 遮.classList.remove('开');
+};
+window.输入全局秒搜 = function(val) {
+  const 结果 = document.getElementById('全局秒搜结果');
+  if (结果) 结果.innerHTML = 渲染全局秒搜结果HTML(val);
+};
+window.跳到全局搜索目标 = async function(页, 关键词, 动作) {
+  window.关闭全局秒搜();
+  const 词 = String(关键词 || '').trim();
+  if (页 === '账单') {
+    账单搜索房号 = 词;
+    if (typeof 写状态 === 'function') 写状态('账单搜索房号', 词);
+  } else if (页 === '抄表') {
+    抄表房号筛选 = 词;
+    if (typeof 写状态 === 'function') 写状态('抄表房号筛选', 词);
+  } else if (页 === '退房') {
+    退房搜索词 = 词;
+    if (typeof 写状态 === 'function') 写状态('退房搜索词', 词);
+  }
+  当前页 = 页;
+  写入当前路由();
+  同步导航高亮();
+  更新当前页标题();
+  if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
+  await 渲染();
+  window.scrollTo(0, 0);
+  if (页 === '房间' && 动作 === '详情' && 词 && typeof window.打开详情 === 'function') {
+    setTimeout(() => window.打开详情(词), 40);
+  }
+};
 

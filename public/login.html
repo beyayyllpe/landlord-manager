@@ -428,21 +428,39 @@
     <form id="登录表单" autocomplete="on">
       <div class="错误条" id="错误条" role="alert"></div>
 
-      <div class="表单组">
-        <label for="用户名">用户名</label>
-        <div class="输入盒">
-          <input id="用户名" name="username" type="text" autocomplete="username" placeholder="账号 / Account" required autofocus>
+      <div id="账号密码区">
+        <div class="表单组">
+          <label for="用户名">用户名</label>
+          <div class="输入盒">
+            <input id="用户名" name="username" type="text" autocomplete="username" placeholder="账号 / Account" required autofocus>
+          </div>
         </div>
+
+        <div class="表单组">
+          <label for="密码">密码</label>
+          <div class="输入盒">
+            <input id="密码" name="password" type="password" autocomplete="current-password" placeholder="密码 / Password" required>
+          </div>
+        </div>
+
+        <div id="turnstile-wrap" style="display:none;margin:10px -16px 6px;justify-content:center"></div>
       </div>
 
-      <div class="表单组">
-        <label for="密码">密码</label>
-        <div class="输入盒">
-          <input id="密码" name="password" type="password" autocomplete="current-password" placeholder="密码 / Password" required>
+      <div id="两步验证组" style="display:none">
+        <div class="表单组">
+          <label for="两步验证码">两步验证码（或 8 位恢复码）</label>
+          <div class="输入盒">
+            <input id="两步验证码" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="输入认证器 6 位数字或恢复码" maxlength="16">
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 14px;font-size:12.5px;color:var(--次文字)">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0">
+            <input type="checkbox" id="信任设备勾" checked style="width:15px;height:15px;accent-color:var(--ink)">
+            <span>信任此设备 30 天</span>
+          </label>
+          <a href="javascript:void(0)" id="返回重输密码" style="color:inherit;text-decoration:underline">返回重输密码</a>
         </div>
       </div>
-
-      <div id="turnstile-wrap" style="display:none;margin:10px -16px 6px;justify-content:center"></div>
 
       <button type="submit" class="登录钮" id="登录钮">登 录</button>
     </form>
@@ -869,6 +887,35 @@
     const 错误条 = document.getElementById('错误条');
     const 登录钮 = document.getElementById('登录钮');
     const 密码框 = document.getElementById('密码');
+    const 账号密码区 = document.getElementById('账号密码区');
+    const 两步验证组 = document.getElementById('两步验证组');
+    const 两步验证码框 = document.getElementById('两步验证码');
+    const 信任设备勾 = document.getElementById('信任设备勾');
+    const 返回重输密码 = document.getElementById('返回重输密码');
+    let 待验证二步票据 = '';
+
+    function 切换二步模式(开启, ticket = '') {
+      待验证二步票据 = 开启 ? String(ticket || '') : '';
+      if (账号密码区) 账号密码区.style.display = 开启 ? 'none' : '';
+      if (两步验证组) 两步验证组.style.display = 开启 ? '' : 'none';
+      const 用户名框 = document.getElementById('用户名');
+      if (用户名框) 用户名框.required = !开启;
+      if (密码框) 密码框.required = !开启;
+      登录钮.textContent = 开启 ? '验证并登录' : '登 录';
+      if (开启 && 两步验证码框) {
+        两步验证码框.value = '';
+        setTimeout(() => 两步验证码框.focus(), 30);
+      } else if (!开启 && 密码框) {
+        密码框.focus();
+      }
+    }
+    if (返回重输密码) {
+      返回重输密码.addEventListener('click', () => {
+        错误条.classList.remove('显示');
+        切换二步模式(false);
+        if (tsWidgetId !== null && window.turnstile) { tsToken = ''; window.turnstile.reset(tsWidgetId); }
+      });
+    }
 
     function 报错(msg) {
       错误条.textContent = msg;
@@ -880,6 +927,43 @@
     表单.addEventListener('submit', async (e) => {
       e.preventDefault();
       错误条.classList.remove('显示');
+      if (待验证二步票据) {
+        const totpCode = (两步验证码框 && 两步验证码框.value || '').trim();
+        if (!totpCode) { 报错('请输入 6 位动态验证码或恢复码'); return; }
+        登录钮.disabled = true;
+        登录钮.textContent = '正在验证...';
+        try {
+          const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              totpTicket: 待验证二步票据,
+              totpCode,
+              信任设备: Boolean(信任设备勾 && 信任设备勾.checked),
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.错误) {
+            报错(data.错误 || '验证码无效，请重试');
+            登录钮.disabled = false;
+            登录钮.textContent = '验证并登录';
+            if (res.status === 401 && /超时/.test(data.错误 || '')) {
+              切换二步模式(false);
+            } else if (两步验证码框) {
+              两步验证码框.focus();
+              两步验证码框.select();
+            }
+            return;
+          }
+          location.replace('/');
+        } catch (err) {
+          报错('网络异常，请检查连接后重试');
+          登录钮.disabled = false;
+          登录钮.textContent = '验证并登录';
+        }
+        return;
+      }
+
       const 用户名 = document.getElementById('用户名').value.trim();
       const 密码 = 密码框.value;
       if (!用户名 || !密码) { 报错('请填写用户名和密码'); return; }
@@ -915,6 +999,11 @@
           body: JSON.stringify({ 用户名, 密码, turnstileToken: tsToken })
         });
         const data = await res.json().catch(() => ({}));
+        if (res.ok && data && data.需要两步验证 && data.totpTicket) {
+          登录钮.disabled = false;
+          切换二步模式(true, data.totpTicket);
+          return;
+        }
         if (!res.ok || data.错误) {
           报错(data.错误 || '登录失败，请重试');
           登录钮.disabled = false;

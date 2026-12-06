@@ -1,4 +1,8 @@
 {
+  "version": "2.2.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "start": "node server.js",
     "test": "node \"test/核心回归测试.js\""

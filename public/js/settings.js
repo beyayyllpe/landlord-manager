@@ -8,8 +8,10 @@ let 安全设置页签 = 归一化安全页签(读状态('安全设置页签', '
 let 关于页签 = 读状态('关于页签', 'backup');
 let 日志筛选 = 读状态('日志筛选', '全部');
 let 日志搜索 = 读状态('日志搜索', '');
+let 日志月份 = 读状态('日志月份', '');
 let 日志每页 = Number(localStorage.getItem('日志每页')) || 50;
 let 日志页码 = 读状态('日志页码', 1);
+let 更新历史缓存 = null;
 const 日志展开集 = new Set();
 let 日志原始缓存 = { 操作日志: [], 系统错误日志: [], 用户名: '管理员' };
 let 主题 = localStorage.getItem('主题') || '跟随系统';   // 明亮 / 暗黑 / 跟随系统（每台设备各自记）
@@ -158,6 +160,7 @@ function 在线更新卡片() {
     <div class="工具栏">
       <button class="btn" ${更新执行中 || 更新检查中 ? 'disabled' : ''} onclick="检查更新()">检查更新</button>
       <button class="btn 次" ${更新执行中 ? 'disabled' : ''} onclick="看更新日志()">更新日志</button>
+      ${(更新历史缓存 && 更新历史缓存.可回退提交 && !更新执行中) ? `<button type="button" class="btn 次" onclick="回退上一版本()" title="回退代码到更新前提交 ${转义(更新历史缓存.可回退提交)}">回退上一版本 (${转义(更新历史缓存.可回退版本 || 更新历史缓存.可回退提交)})</button>` : ''}
     </div>
     ${状态区}
   </div>`;
@@ -1409,17 +1412,23 @@ if (typeof window !== 'undefined') {
 
 async function 设置_安全() {
   清理TS密钥定时();
-  const [账号, aiCfg] = await Promise.all([
-    api('/api/account').catch(() => ({ 用户名: '' })),
+  const [账号, aiCfg, 会话包, 摘要包] = await Promise.all([
+    api('/api/account').catch(() => ({ 用户名: '', totpEnabled: false, 恢复码剩余: 0 })),
     api('/api/ai/providers').catch(() => ({ autoFallback: true, providers: [] })),
+    api('/api/sessions').catch(() => ({ 列表: [] })),
+    api('/api/digest/config').catch(() => ({ enabled: false, hasToken: false, tokenMask: '' })),
   ]);
   window._ai设置缓存 = aiCfg || { autoFallback: true, providers: [] };
+  window._会话列表缓存 = Array.isArray(会话包 && 会话包.列表) ? 会话包.列表 : [];
+  window._摘要配置缓存 = 摘要包 || { enabled: false, hasToken: false, tokenMask: '' };
   const s = 全局.settings || {};
   const 密钥已配 = Boolean(s.TurnstileSecret已配置);
   const 站点由环境 = s.TurnstileSite来源 === 'env';
   const 密钥由环境 = s.TurnstileSecret来源 === 'env';
   const 已开 = Boolean(s.TurnstileSiteKey && 密钥已配);
   const 备份已解锁 = Boolean(s.自动备份已启用);
+  const 二步已开 = Boolean(账号 && 账号.totpEnabled);
+  const 二次验密开 = Boolean(s.敏感操作二次验密);
   const 密钥占位 = 密钥由环境
     ? '已通过服务端环境变量配置（TURNSTILE_SECRET_KEY）'
     : (密钥已配 ? '••••••••••••••••••••••••' : '0x4AAAAAAA...');
@@ -1486,6 +1495,51 @@ async function 设置_安全() {
           <button class="btn 次" id="测TS连接钮" onclick="测试Turnstile()">测试连接</button>
           ${(已开 && !(站点由环境 && 密钥由环境)) ? `<button class="btn 次" onclick="关闭Turnstile()">清空并关闭</button>` : ''}
         </div>
+      </div>
+      <div class="卡片">
+        <div class="高设卡头" style="margin-bottom:8px">
+          <div>
+            <h2>两步验证（TOTP 动态口令）${二步已开 ? ' <span class="徽章 已核收">已开启</span>' : ' <span class="徽章">可选 · 未开启</span>'}</h2>
+            <p style="margin:4px 0 0;color:var(--次文字);font-size:13px">${二步已开 ? `已绑定手机认证器；当前剩余 ${Number(账号.恢复码剩余 || 0)} 组一次性恢复码。登录可勾选「信任设备 30 天」免重复输入。` : '默认关闭。如需额外防护，可绑定 Google / 微软认证器 6 位动态密码（支持信任常用设备 30 天免输）。'}</p>
+          </div>
+          <div>
+            ${二步已开
+              ? `<button type="button" class="btn 次" onclick="打开停用TOTP弹窗()">停用两步验证</button>`
+              : `<button type="button" class="btn" onclick="打开绑定TOTP弹窗()">启用两步验证</button>`}
+          </div>
+        </div>
+      </div>
+      <div class="卡片">
+        <div class="高设卡头" style="margin-bottom:0">
+          <div>
+            <h2>高危操作二次验证密码${二次验密开 ? ' <span class="徽章 已核收">已开启</span>' : ' <span class="徽章">可选 · 未开启</span>'}</h2>
+            <p style="margin:4px 0 0;color:var(--次文字);font-size:13px">默认关闭。开启后，在「解锁已锁月份」「导入备份覆盖」「修改或删除 AI 密钥」「关闭此保护」前会弹窗要求再输一次登录密码。</p>
+          </div>
+          <label class="ai容灾胶囊" style="flex-shrink:0">
+            <input type="checkbox" ${二次验密开 ? 'checked' : ''} onchange="切换敏感二次验密(this.checked)">
+            <span class="ai拨杆轨"></span>
+            <span>${二次验密开 ? '已开启' : '未开启'}</span>
+          </label>
+        </div>
+      </div>
+      <div class="卡片">
+        <div class="高设卡头" style="margin-bottom:10px">
+          <div>
+            <h2>在线登录设备 <span style="color:var(--ink-3);font-weight:500">${(window._会话列表缓存 || []).length}</span></h2>
+            <p style="margin:4px 0 0;color:var(--次文字);font-size:13px">查看当前有效的登录会话，发现陌生设备可立即一键踢下线（服务端即刻作废 Cookie）。</p>
+          </div>
+          ${(window._会话列表缓存 || []).some(x => !x.当前设备) ? `<button type="button" class="btn 次 行内" onclick="踢出其它设备()">踢出其它全部设备</button>` : ''}
+        </div>
+        <div class="高设表框"><table>
+          <tr><th>设备</th><th>IP</th><th>登录时间</th><th>最后活跃</th><th class="高设操头">操作</th></tr>
+          ${(window._会话列表缓存 || []).length ? (window._会话列表缓存 || []).map(sess => `<tr>
+            <td><b>${转义(sess.设备 || '浏览器')}</b>${sess.当前设备 ? ' <span class="徽章 已核收">当前设备</span>' : ''}</td>
+            <td style="font-variant-numeric:tabular-nums;color:var(--次文字)">${转义(sess.ip || '—')}</td>
+            <td style="font-variant-numeric:tabular-nums;color:var(--次文字);font-size:12.5px">${转义(sess.登录时间 || '—')}</td>
+            <td style="font-variant-numeric:tabular-nums;color:var(--次文字);font-size:12.5px">${转义(sess.最后活跃 || '—')}</td>
+            <td class="高设操列"><button type="button" class="文字链 危" data-sid="${转义(sess.sid)}" data-cur="${sess.当前设备 ? '1' : '0'}" onclick="踢出登录设备(this.dataset.sid, this.dataset.cur === '1')">${sess.当前设备 ? '退出' : '踢下线'}</button></td>
+          </tr>`).join('') : '<tr><td colspan="5" class="空">暂无在线会话记录</td></tr>'}
+        </table></div>
       </div>
     </div>
     <div class="卡片" data-安全面板="ai" ${当前页签 === 'ai' ? '' : 'hidden'}>
@@ -1610,23 +1664,78 @@ window.关闭Turnstile = async function() {
   刷新设置详情();
 };
 // 导出：整库备份 / 迁移 + 按月按类型导 CSV
-function 设置_导出() {
-  const s = 全局.settings;
+function 设置_导出(附加 = {}) {
+  const s = 全局.settings || {};
+  const 异地 = 附加.异地 || s.异地备份 || {};
+  const 演练 = 附加.演练 || s.最近备份演练 || null;
+  const 回收站 = Array.isArray(附加.回收站) ? 附加.回收站 : (Array.isArray(全局.回收站) ? 全局.回收站 : []);
   const 上次 = s.上次手动备份 ? `上次手动下载：${转义(s.上次手动备份)}` : '尚未手动下载过完整备份';
   const 自动提示 = s.自动备份已启用
     ? '<span style="color:var(--绿)">每日自动备份已启用（密钥已加载到内存，加密存储）</span>'
     : '<span style="color:var(--warn-text)">未解锁自动备份密钥，每日自动与更新前备份已暂停（不影响任何其它功能）</span> <button type="button" class="btn 小" style="margin-left:6px" onclick="弹出备份密钥解锁(true)">输入密钥解锁</button>';
+  const 演练提示 = 演练
+    ? (演练.通过
+      ? `<span style="color:var(--绿)">最近恢复演练通过（${转义(演练.时间 || '')} · ${转义(演练.文件名 || '')} · 影子审计 ${演练.审计通过数}/${演练.审计总数} 项通过）</span>`
+      : `<span style="color:var(--红)">最近演练异常（${转义(演练.时间 || '')}）：${转义(演练.错误 || '校验未通过')}</span>`)
+    : '<span style="color:var(--次文字)">尚未执行过自动解密恢复演练（首次运行每日备份或点击下方按钮即可校验）</span>';
+  const 同步提示 = 异地.lastSyncAt
+    ? `<span style="color:${异地.lastSyncOk ? 'var(--绿)' : 'var(--红)'}">最近同步（${转义(异地.lastSyncAt)}）：${转义(异地.lastSyncMsg || (异地.lastSyncOk ? '成功' : '失败'))}</span>`
+    : '<span style="color:var(--次文字)">尚未同步过异地备份</span>';
+
   return `
     <div class="卡片">
       <h2>数据备份 / 迁移</h2>
       <p style="color:var(--次文字);font-size:13px;margin-bottom:8px">导出：输入 ≥12 位加密口令，生成密文完整备份（含账目、登录凭据与客人档案）；导入：自动识别加密/明文备份并还原。</p>
       <p style="color:var(--次文字);font-size:12.5px;margin-bottom:6px">${上次}</p>
-      <p style="font-size:12.5px;margin-bottom:12px">${自动提示}</p>
+      <p style="font-size:12.5px;margin-bottom:6px">${自动提示}</p>
+      <p style="font-size:12.5px;margin-bottom:12px">${演练提示}</p>
       <div class="工具栏">
         <button type="button" class="btn" onclick="导出加密备份弹窗()">导出加密备份</button>
         <input type="file" id="导入文件" accept=".json,application/json" style="display:none" onchange="导入数据(this.files[0]);this.value=''">
         <button class="btn 次" onclick="document.getElementById('导入文件').click()">导入数据备份</button>
+        <button type="button" class="btn 次" onclick="运行备份恢复演练()">立即恢复演练校验</button>
       </div>
+    </div>
+    <div class="卡片">
+      <div class="高设卡头" style="margin-bottom:10px">
+        <div>
+          <h2>自动异地加密备份（WebDAV）${异地.enabled ? ' <span class="徽章 已核收">已开启</span>' : ' <span class="徽章">可选</span>'}</h2>
+          <p style="margin:4px 0 0;color:var(--次文字);font-size:13px">每日自动备份完成后，自动把高强度加密密文包（<code>AES-256-GCM</code>）同步到坚果云 / Nextcloud / 自建 NAS，绝不传输明文。</p>
+        </div>
+        <label class="ai容灾胶囊" style="flex-shrink:0">
+          <input type="checkbox" id="异地启用" ${异地.enabled ? 'checked' : ''}>
+          <span class="ai拨杆轨"></span>
+          <span>开启同步</span>
+        </label>
+      </div>
+      <div class="表单 三列">
+        <div class="字段"><label>WebDAV 目录地址</label><input id="异地地址" placeholder="如：https://dav.jianguoyun.com/dav/租房管家备份" value="${转义(异地.url || '')}"></div>
+        <div class="字段"><label>账号</label><input id="异地用户" autocomplete="off" placeholder="WebDAV 用户名/邮箱" value="${转义(异地.username || '')}"></div>
+        <div class="字段"><label>应用密码${异地.hasPassword ? '（已配置，留空保持不变）' : ''}</label><input id="异地密码" type="password" autocomplete="new-password" placeholder="${异地.hasPassword ? '••••••••••••' : 'WebDAV 授权密码'}"></div>
+      </div>
+      <p style="font-size:12.5px;margin:10px 0 12px">${同步提示}</p>
+      <div class="工具栏">
+        <button type="button" class="btn" onclick="保存异地备份()">保存异地配置</button>
+        <button type="button" class="btn 次" onclick="测试异地备份()">测试并立即同步</button>
+      </div>
+    </div>
+    <div class="卡片">
+      <div class="高设卡头" style="margin-bottom:10px">
+        <div>
+          <h2>误删回收站 <span style="color:var(--ink-3);font-weight:500">${回收站.length}</span></h2>
+          <p style="margin:4px 0 0;color:var(--次文字);font-size:13px">误删的支出、抄表、月租/日租账单、预缴、退房记录与备忘会隔离暂存 30 天（不参与任何算账统计，恢复前先过账务自检）。</p>
+        </div>
+        ${回收站.length ? `<button type="button" class="btn 次 行内" onclick="清空回收站()">清空回收站</button>` : ''}
+      </div>
+      <div class="高设表框"><table>
+        <tr><th>类型</th><th>内容</th><th>删除时间</th><th class="高设操头">操作</th></tr>
+        ${回收站.length ? 回收站.slice(0, 30).map(item => `<tr>
+          <td><span class="徽章">${转义(item.类型 || '记录')}</span></td>
+          <td><b>${转义(item.标题 || '—')}</b>${item.摘要 ? `<div style="color:var(--次文字);font-size:12px;margin-top:2px">${转义(item.摘要)}</div>` : ''}</td>
+          <td style="color:var(--次文字);font-size:12.5px;white-space:nowrap">${转义(item.删除时间 || '')}</td>
+          <td class="高设操列"><button type="button" class="文字链 主" data-id="${Number(item.回收id)}" onclick="恢复回收站项(Number(this.dataset.id))">恢复</button></td>
+        </tr>`).join('') : '<tr><td colspan="4" class="空">回收站为空</td></tr>'}
+      </table></div>
     </div>
     <div class="卡片">
       <h2>账单导出</h2>
@@ -1692,15 +1801,18 @@ function 规范日志项() {
 }
 function 过滤后日志(all) {
   const q = 日志搜索.trim().toLowerCase();
+  const ym = String(日志月份 || '').trim();
   return all.filter(e => {
     if (日志筛选 === '操作日志' && e.type !== 'op') return false;
     if (日志筛选 === '系统报错' && e.type !== 'err') return false;
+    if (ym && !String(e.t || '').startsWith(ym)) return false;
     if (!q) return true;
     return [e.action, e.target, e.summary, e.t, ...(e.chips || []), ...Object.values(e.detail || {}), e.raw].join(' ').toLowerCase().includes(q);
   });
 }
 window.切日志筛选 = function(类) { 日志筛选 = 类; 日志页码 = 1; 写状态('日志筛选', 日志筛选); 写状态('日志页码', 日志页码); 重绘日志视图(); };
 window.搜日志 = function(val) { 日志搜索 = val || ''; 日志页码 = 1; 写状态('日志搜索', 日志搜索); 写状态('日志页码', 日志页码); 重绘日志视图(); };
+window.切日志月份 = function(val) { 日志月份 = String(val || '').slice(0, 7); 日志页码 = 1; 写状态('日志月份', 日志月份); 写状态('日志页码', 日志页码); 重绘日志视图(); };
 window.改日志每页 = function(sz) {
   const firstIdx = (日志页码 - 1) * 日志每页;
   日志每页 = Number(sz) || 50;
@@ -1864,10 +1976,16 @@ function 渲染日志HTML() {
             </div>
           </div>
         </div>
-        <label class="日志搜索盒">
-          <span style="color:var(--ink-3);font-size:13px">⌕</span>
-          <input id="日志搜框" placeholder="搜索房号、路径、动作、操作人或报错内容" value="${转义(日志搜索)}" oninput="搜日志(this.value)">
-        </label>
+        <div class="日志筛拼">
+          <label class="日志搜索盒" style="flex:1">
+            <span style="color:var(--ink-3);font-size:13px">⌕</span>
+            <input id="日志搜框" placeholder="搜索房号、路径、动作、操作人或报错内容" value="${转义(日志搜索)}" oninput="搜日志(this.value)">
+          </label>
+          <div class="日志月筛盒">
+            <input type="month" id="日志月筛" value="${转义(日志月份)}" onchange="切日志月份(this.value)" title="按月份筛选日志">
+            ${日志月份 ? `<button type="button" class="淡操作链" onclick="切日志月份('')" title="查看全部月份">×</button>` : ''}
+          </div>
+        </div>
       </div>
       <div>${列表HTML}</div>
       <div class="日志分页">
@@ -2002,6 +2120,28 @@ async function 设置_参数() {
           <div class="字段"><label>月工资（元）</label><input id="新工资金额" type="number" placeholder="例如 4000"></div>
           <button class="btn 次" onclick="添加工资分段()">添加</button>
         </div>
+      </div>
+
+      <div class="高设卡">
+        <div class="高设卡头">
+          <div><h2>大房东底租成本变量</h2><p>按起始月份与交租周期摊销进每月「净利润」核算；支持半年度差额尾差自动补齐</p></div>
+        </div>
+        <div class="高设表框"><table>
+          <tr><th>起始月份</th><th>分摊周期</th><th class="数字">周期总额</th><th class="数字">月均约</th><th class="高设操头">操作</th></tr>
+          ${((Array.isArray(s.房租成本分段) && s.房租成本分段.length ? s.房租成本分段 : [{ 起始月份: '2023-03', 周期月数: 6, 总额: 150000 }, { 起始月份: '2026-09', 周期月数: 6, 总额: 110000 }]).slice().sort((a, b) => String(a.起始月份).localeCompare(String(b.起始月份)))).map(x => `<tr>
+            <td><b style="font-variant-numeric:tabular-nums">${转义(x.起始月份)}</b></td>
+            <td>每 ${Number(x.周期月数) || 6} 个月</td>
+            <td class="数字" style="font-variant-numeric:tabular-nums">¥${数字(x.总额)}</td>
+            <td class="数字" style="font-variant-numeric:tabular-nums;color:var(--次文字)">¥${数字((Number(x.总额) || 0) / Math.max(1, Number(x.周期月数) || 1))}</td>
+            <td class="高设操列">${行删钮HTML(`删除房租分段('${转义(x.起始月份)}')`)}</td>
+          </tr>`).join('')}
+        </table></div>
+        <div class="高设添行">
+          <div class="字段"><label>起始月份</label><input id="新底租起始" type="month" value="${s.当前月份}"></div>
+          <div class="字段"><label>分摊周期（月）</label><input id="新底租周期" type="number" min="1" max="24" value="6" placeholder="如 6"></div>
+          <div class="字段"><label>周期总额（元）</label><input id="新底租总额" type="number" placeholder="例如 110000"></div>
+          <button class="btn 次" onclick="添加房租分段()">添加</button>
+        </div>
       </div>`;
   } else if (高级设置页签 === '备案信息') {
     主体 = `
@@ -2073,21 +2213,32 @@ window.保存备案信息 = async function() {
   if (typeof 更新备案底栏 === 'function') 更新备案底栏();
   提示('备案信息已保存');
 };
-// 关于：数据备份迁移/导出 + 版本号与在线更新
+// 关于：数据备份迁移/导出 + 恢复演练 + 异地备份 + 回收站 + 版本回退与在线更新
 async function 设置_关于() {
-  const v = await api('/api/version').catch(() => null);
+  const [v, 异地包, 回收包, 历史包] = await Promise.all([
+    api('/api/version').catch(() => null),
+    api('/api/backup/offsite').catch(() => null),
+    api('/api/recycle-bin').catch(() => null),
+    api('/api/update/history').catch(() => null),
+  ]);
   if (v) 当前版本信息 = v;   // 拉不到（更新重启中）就沿用上一次的，别把版本号抹成「未知」
+  if (历史包 && 历史包.ok) 更新历史缓存 = 历史包;
+  const 附加 = {
+    异地: 异地包 && 异地包.配置 ? 异地包.配置 : null,
+    演练: 异地包 && 异地包.演练 ? 异地包.演练 : null,
+    回收站: 回收包 && Array.isArray(回收包.列表) ? 回收包.列表 : [],
+  };
   return `
     <div class="高设页头">
       <div class="高设面包屑">设置 / 关于</div>
       <h1>关于</h1>
-      <p>数据完整备份、迁移导入以及系统版本与在线更新。</p>
+      <p>数据完整备份、自动异地加密同步、误删回收站及在线更新回退。</p>
     </div>
     <div class="高设页签栏">
       <button type="button" class="高设页签${关于页签 === 'backup' ? ' 激活' : ''}" data-关于页签="backup" onclick="切关于页签('backup')">数据备份与迁移</button>
       <button type="button" class="高设页签${关于页签 === 'update' ? ' 激活' : ''}" data-关于页签="update" onclick="切关于页签('update')">版本与在线更新</button>
     </div>
-    <div data-关于面板="backup" ${关于页签 === 'backup' ? '' : 'hidden'}>${设置_导出()}</div>
+    <div data-关于面板="backup" ${关于页签 === 'backup' ? '' : 'hidden'}>${设置_导出(附加)}</div>
     <div data-关于面板="update" ${关于页签 === 'update' ? '' : 'hidden'}>${在线更新卡片()}</div>`;
 }
 window.切换主色调 = function(色调) {
@@ -2546,6 +2697,7 @@ window.前往修改月份 = async function(目标页, 月份) {
   await 渲染();
   window.scrollTo(0, 0);
 };
+
 // 核算某月（只读试算）：差异只看财务金额；状态变化（在住→退房等）是正常的，不展示。
 // 修正区：月租（含押金、房卡押金、水电读数）、日租、支出。金额改为 0 即删除（日租/支出）。
 let 核算当前页签 = '月租';
@@ -4091,7 +4243,20 @@ function 渲染AI设置面板HTML() {
       </div>
     </div>
     ${列表HTML}
-    ${表单HTML}`;
+    ${表单HTML}
+    <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
+      <div class="高设卡头" style="margin-bottom:8px">
+        <div>
+          <h3 style="margin:0 0 4px">外部自动化待办摘要接口（n8n / Webhook · 可选）${(window._摘要配置缓存 && window._摘要配置缓存.enabled) ? ' <span class="徽章 已核收">已启用</span>' : ' <span class="徽章">未启用</span>'}</h3>
+          <p style="margin:0;color:var(--次文字);font-size:12.5px">供 n8n 等自动化工具每日定时拉取今日交租/抄表/日租/到期脱敏待办文本，推送至企业微信或个人微信。需通过请求头 <code>Authorization: Bearer 令牌</code> 访问 <code>GET /api/digest</code>。</p>
+        </div>
+        <div class="工具栏" style="margin:0">
+          <button type="button" class="btn 次 行内" onclick="生成摘要令牌()">${(window._摘要配置缓存 && window._摘要配置缓存.hasToken) ? '重置访问令牌' : '生成访问令牌'}</button>
+          ${(window._摘要配置缓存 && window._摘要配置缓存.enabled) ? `<button type="button" class="btn 次 行内" onclick="停用摘要令牌()">停用</button>` : ''}
+        </div>
+      </div>
+      ${(window._摘要配置缓存 && window._摘要配置缓存.tokenMask) ? `<div style="font-size:12.5px;color:var(--次文字)">当前令牌掩码：<code>${转义(window._摘要配置缓存.tokenMask)}</code>${window._摘要配置缓存.updatedAt ? ` · 更新于 ${转义(window._摘要配置缓存.updatedAt)}` : ''}</div>` : ''}
+    </div>`;
 }
 
 function 刷新AI设置区DOM() {
@@ -4962,4 +5127,274 @@ window.跳转AI接口设置 = async function() {
   await 渲染();
   window.scrollTo(0, 0);
 };
+
+// ============ v2.2.0 设置交互（底租分段 / TOTP / 会话管理 / 异地备份 / 恢复演练 / 回收站 / 回退 / n8n 摘要） ============
+window.复制文本值 = async function(text) {
+  const s = String(text || '');
+  if (!s) return;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(s);
+      提示('已复制到剪贴板');
+      return;
+    }
+  } catch (e) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = s;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    提示('已复制到剪贴板');
+  } catch (e) {
+    提示('请手动选中复制');
+  }
+};
+
+window.添加房租分段 = async function() {
+  const 起始 = (document.getElementById('新底租起始')?.value || '').trim();
+  const 周期 = Math.trunc(Number(document.getElementById('新底租周期')?.value || 0));
+  const 总额 = Number(document.getElementById('新底租总额')?.value);
+  if (!起始) { 提示('请选起始月份'); return; }
+  if (!(周期 >= 1 && 周期 <= 24)) { 提示('分摊周期请填 1~24 之间的整数'); return; }
+  if (!Number.isFinite(总额) || 总额 < 0) { 提示('请输入有效的周期总额'); return; }
+  const 默认 = [{ 起始月份: '2023-03', 周期月数: 6, 总额: 150000 }, { 起始月份: '2026-09', 周期月数: 6, 总额: 110000 }];
+  const 现有 = Array.isArray(全局.settings.房租成本分段) && 全局.settings.房租成本分段.length ? 全局.settings.房租成本分段 : 默认;
+  const 已有 = 现有.find(x => x.起始月份 === 起始);
+  const 新分段 = 已有
+    ? 现有.map(x => x.起始月份 === 起始 ? { 起始月份: 起始, 周期月数: 周期, 总额 } : x)
+    : [...现有, { 起始月份: 起始, 周期月数: 周期, 总额 }];
+  const s = await api('/api/settings', { method: 'POST', body: { 房租成本分段: 新分段 } });
+  if (s.错误) { 提示(s.错误); return; }
+  全局.settings = s;
+  提示('大房东底租分段已保存');
+  刷新设置详情();
+};
+
+window.删除房租分段 = async function(起始) {
+  const 现有 = Array.isArray(全局.settings.房租成本分段) ? 全局.settings.房租成本分段 : [];
+  if (现有.length <= 1) { 提示('至少保留一条底租成本分段'); return; }
+  if (!await 询问确认('删除底租分段', `确定删除「${转义(起始)}」这条底租成本分段？`)) return;
+  const 新分段 = 现有.filter(x => x.起始月份 !== 起始);
+  const s = await api('/api/settings', { method: 'POST', body: { 房租成本分段: 新分段 } });
+  if (s.错误) { 提示(s.错误); return; }
+  全局.settings = s;
+  提示('已删除');
+  刷新设置详情();
+};
+
+window.打开绑定TOTP弹窗 = async function() {
+  const r = await api('/api/totp/setup', { method: 'POST' });
+  if (!r || !r.ok) { 提示((r && r.错误) || '初始化两步验证失败'); return; }
+  window._待绑定TotpSecret = r.secret;
+  打开模态(`
+    <h2>启用两步验证（TOTP 动态口令）</h2>
+    <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">请用手机认证器 App（Google Authenticator / 微软 Authenticator / Apple 密码）扫描下方二维码，或手动添加密钥：</p>
+    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:14px">
+      ${r.qrSvg ? `<div style="padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;line-height:0">${r.qrSvg}</div>` : ''}
+      <div style="flex:1;min-width:200px">
+        <div style="font-size:12px;color:var(--次文字);margin-bottom:4px">手动录入密钥（Time-based / 30秒）</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <code style="padding:6px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:13px;letter-spacing:.06em">${转义(r.secret分组 || r.secret)}</code>
+          <button type="button" class="btn 次 行内" data-text="${转义(r.secret)}" onclick="复制文本值(this.dataset.text)">复制密钥</button>
+        </div>
+      </div>
+    </div>
+    <div class="表单 两列">
+      <div class="字段"><label>当前登录密码</label>${密码框HTML('二步当前密', 'current-password')}</div>
+      <div class="字段"><label>认证器 6 位动态验证码</label><input id="二步绑定码" inputmode="numeric" maxlength="8" placeholder="例如 123456"></div>
+    </div>
+    <div class="模态底部">
+      <button type="button" class="btn 次" onclick="关闭模态()">取消</button>
+      <button type="button" class="btn" onclick="提交绑定TOTP()">确认开启并生成恢复码</button>
+    </div>`);
+};
+
+window.提交绑定TOTP = async function() {
+  const 当前密码 = (document.getElementById('二步当前密')?.value || '');
+  const code = (document.getElementById('二步绑定码')?.value || '').trim();
+  const secret = window._待绑定TotpSecret || '';
+  if (!当前密码) { 提示('请输入当前登录密码'); return; }
+  if (!/^\d{6}$/.test(code)) { 提示('请输入认证器显示的 6 位数字验证码'); return; }
+  const r = await api('/api/totp/enable', { method: 'POST', body: { 当前密码, secret, code } });
+  if (!r || !r.ok) { 提示((r && r.错误) || '绑定失败'); return; }
+  window._待绑定TotpSecret = '';
+  const codes = Array.isArray(r.恢复码) ? r.恢复码 : [];
+  打开模态(`
+    <h2>两步验证已开启 · 请保存一次性恢复码</h2>
+    <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">当手机丢失或更换设备时，可用以下任意一组恢复码代替动态密码登录（每组仅限使用一次，请立即妥善保存）：</p>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px">
+      ${codes.map(c => `<code style="padding:8px 10px;text-align:center;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:13.5px;letter-spacing:.08em">${转义(c)}</code>`).join('')}
+    </div>
+    <div class="模态底部">
+      <button type="button" class="btn 次" data-text="${转义(codes.join('\n'))}" onclick="复制文本值(this.dataset.text)">复制全部恢复码</button>
+      <button type="button" class="btn" onclick="关闭模态()">我已保存</button>
+    </div>`);
+  刷新设置详情();
+};
+
+window.打开停用TOTP弹窗 = function() {
+  打开模态(`
+    <h2>停用两步验证</h2>
+    <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">停用后登录仅校验账号密码与人机验证，原有恢复码与信任设备凭据将一并失效。</p>
+    <div class="表单">
+      <div class="字段"><label>请输入当前登录密码确认</label>${密码框HTML('停用二步密', 'current-password')}</div>
+    </div>
+    <div class="模态底部">
+      <button type="button" class="btn 次" onclick="关闭模态()">取消</button>
+      <button type="button" class="btn 危险" onclick="提交停用TOTP()">确认停用</button>
+    </div>`);
+};
+
+window.提交停用TOTP = async function() {
+  const 当前密码 = (document.getElementById('停用二步密')?.value || '');
+  if (!当前密码) { 提示('请输入当前登录密码'); return; }
+  const r = await api('/api/totp/disable', { method: 'POST', body: { 当前密码 } });
+  if (!r || !r.ok) { 提示((r && r.错误) || '停用失败'); return; }
+  关闭模态();
+  提示('已关闭两步验证');
+  刷新设置详情();
+};
+
+window.切换敏感二次验密 = async function(checked) {
+  const r = await api('/api/settings', { method: 'POST', body: { 敏感操作二次验密: Boolean(checked) } });
+  if (!r || r.错误) {
+    提示((r && r.错误) || '设置失败');
+    刷新设置详情();
+    return;
+  }
+  全局.settings = r;
+  提示(r.敏感操作二次验密 ? '已开启高危操作二次验证密码' : '已关闭高危操作二次验证密码');
+  刷新设置详情();
+};
+
+window.踢出登录设备 = async function(sid, 是当前) {
+  const 确认文 = 是当前 ? '确定退出当前设备的登录状态吗？' : '确定立即强制该设备下线吗？下线后对方必须重新登录。';
+  if (!await 询问确认(是当前 ? '退出当前设备' : '强制设备下线', 确认文)) return;
+  const r = await api('/api/sessions/revoke', { method: 'POST', body: { sid } });
+  if (!r || !r.ok) { 提示((r && r.错误) || '操作失败'); return; }
+  if (r.已退出当前) { location.replace('/login'); return; }
+  提示('该设备已踢下线');
+  刷新设置详情();
+};
+
+window.踢出其它设备 = async function() {
+  if (!await 询问确认('踢出其它全部设备', '确定将除当前设备以外的所有在线会话全部作废下线吗？')) return;
+  const r = await api('/api/sessions/revoke', { method: 'POST', body: { 全部其它: true } });
+  if (!r || !r.ok) { 提示((r && r.错误) || '操作失败'); return; }
+  提示(`已踢出 ${Number(r.踢出数) || 0} 台其它设备`);
+  刷新设置详情();
+};
+
+window.保存异地备份 = async function() {
+  const enabled = Boolean(document.getElementById('异地启用')?.checked);
+  const url = (document.getElementById('异地地址')?.value || '').trim();
+  const username = (document.getElementById('异地用户')?.value || '').trim();
+  const password = (document.getElementById('异地密码')?.value || '');
+  const r = await api('/api/backup/offsite', { method: 'POST', body: { enabled, url, username, password } });
+  if (!r || !r.ok) { 提示((r && r.错误) || '保存失败'); return; }
+  if (全局 && 全局.settings) 全局.settings.异地备份 = r.配置;
+  提示('异地加密备份配置已保存');
+  刷新设置详情();
+};
+
+window.测试异地备份 = async function() {
+  const enabled = Boolean(document.getElementById('异地启用')?.checked);
+  const url = (document.getElementById('异地地址')?.value || '').trim();
+  const username = (document.getElementById('异地用户')?.value || '').trim();
+  const password = (document.getElementById('异地密码')?.value || '');
+  提示('正在生成加密密文包并测试推送至 WebDAV…');
+  const r = await api('/api/backup/offsite/test', { method: 'POST', body: { enabled, url, username, password } });
+  if (!r || !r.ok) { 提示((r && r.错误) || '测试同步失败'); return; }
+  if (全局 && 全局.settings && r.配置) 全局.settings.异地备份 = r.配置;
+  提示(r.消息 || '测试同步成功');
+  刷新设置详情();
+};
+
+window.运行备份恢复演练 = async function() {
+  提示('正在解密最新每日备份并运行独立影子审计校验…');
+  const r = await api('/api/backup/drill', { method: 'POST' });
+  if (!r || r.错误) { 提示((r && r.错误) || '恢复演练未通过'); return; }
+  const 报 = r.报告 || {};
+  if (全局 && 全局.settings) 全局.settings.最近备份演练 = 报;
+  提示(报.通过 ? `恢复演练通过（${报.审计通过数}/${报.审计总数} 项全绿）` : `演练异常：${报.错误 || '请查看详情'}`);
+  刷新设置详情();
+};
+
+window.恢复回收站项 = async function(回收id) {
+  if (!await 询问确认('确认从回收站恢复？', '将把该条记录还原回原业务表，并在保存前自动校验财务不变量与影子审计。')) return;
+  const r = await api('/api/recycle-bin/restore', { method: 'POST', body: { 回收id } });
+  if (!r || !r.ok) { 提示((r && r.错误) || '恢复失败'); return; }
+  全局 = await api('/api/all');
+  提示('已成功恢复记录');
+  刷新设置详情();
+};
+
+window.清空回收站 = async function() {
+  if (!await 询问确认('确认清空回收站？', '清空后回收站暂存的历史删除项将不可再一键还原，确定继续？')) return;
+  const r = await api('/api/recycle-bin/clear', { method: 'POST' });
+  if (!r || !r.ok) { 提示((r && r.错误) || '清空失败'); return; }
+  全局 = await api('/api/all');
+  提示('回收站已清空');
+  刷新设置详情();
+};
+
+window.回退上一版本 = async function() {
+  if (!更新历史缓存 || !更新历史缓存.可回退提交) { 提示('暂无可回退的历史版本'); return; }
+  if (!await 询问确认('确认回退上一版本？', `将自动加密备份当前数据并把代码回退到 <code>${转义(更新历史缓存.可回退提交)}</code>（${转义(更新历史缓存.可回退版本 || '')}），随后自动重启服务。`)) return;
+  const 当前提交 = (当前版本信息 && 当前版本信息.提交) || '';
+  更新执行中 = true; 更新日志缓存 = ['⏳ 正在执行版本回退…'];
+  刷新设置详情();
+  const r = await api('/api/update/rollback', { method: 'POST', body: { 目标提交: 更新历史缓存.可回退提交 } });
+  if (!r || r.错误) {
+    更新执行中 = false; 更新日志缓存 = (r && r.日志) || [];
+    提示('回退失败：' + ((r && r.错误) || '未知错误'));
+    刷新设置详情();
+    return;
+  }
+  更新日志缓存 = r.日志 || [];
+  刷新设置详情();
+  await 等服务重启(当前提交);
+};
+
+window.生成摘要令牌 = async function() {
+  const 已有 = Boolean(window._摘要配置缓存 && window._摘要配置缓存.hasToken);
+  if (已有 && !await 询问确认('重置自动化访问令牌', '重置后旧令牌将立即失效，n8n 等外部工具需要同步更换新令牌，确定继续？')) return;
+  const r = await api('/api/digest/config', { method: 'POST', body: { action: 'generate' } });
+  if (!r || !r.ok) { 提示((r && r.错误) || '生成失败'); return; }
+  window._摘要配置缓存 = r;
+  const url = `${typeof location !== 'undefined' && location.origin ? location.origin : ''}/api/digest`;
+  打开模态(`
+    <h2>自动化待办摘要访问令牌已就绪</h2>
+    <p style="color:var(--次文字);font-size:13px;margin-bottom:10px">令牌仅展示这一次，请立即复制到你的 <b>n8n HTTP Request</b> 节点中：</p>
+    <div class="字段" style="margin-bottom:10px">
+      <label>GET 请求地址</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input readonly value="${转义(url)}">
+        <button type="button" class="btn 次 行内" data-text="${转义(url)}" onclick="复制文本值(this.dataset.text)">复制</button>
+      </div>
+    </div>
+    <div class="字段" style="margin-bottom:12px">
+      <label>请求头 Authorization 值</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input readonly value="Bearer ${转义(r.token)}">
+        <button type="button" class="btn 次 行内" data-text="Bearer ${转义(r.token)}" onclick="复制文本值(this.dataset.text)">复制</button>
+      </div>
+    </div>
+    <div class="模态底部">
+      <button type="button" class="btn" onclick="关闭模态()">我已复制</button>
+    </div>`);
+  刷新AI设置区DOM();
+};
+
+window.停用摘要令牌 = async function() {
+  if (!await 询问确认('停用自动化摘要接口', '停用后所有外部调用 GET /api/digest 的请求都会被拒绝，确定停用？')) return;
+  const r = await api('/api/digest/config', { method: 'POST', body: { action: 'disable' } });
+  if (!r || !r.ok) { 提示((r && r.错误) || '停用失败'); return; }
+  window._摘要配置缓存 = r;
+  提示('已停用自动化摘要接口');
+  刷新AI设置区DOM();
+};
+
 

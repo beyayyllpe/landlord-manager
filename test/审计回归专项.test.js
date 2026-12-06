@@ -1439,6 +1439,257 @@ async function main() {
         const summarySrc2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'summary.js'), 'utf8');
         assert.ok(!summarySrc2.includes('>✨ 智能分析</button>') && summarySrc2.includes('探测AI当前上下文'), '汇总页不应保留冗余智能分析按钮，且应实现上下文动态感知');
       });
+
+      await test('AUDIT-V220-PERF-SEC: Gzip压缩传输、在线登录设备踢下线与可选高危二次验密保护', async () => {
+        const zlib = require('zlib');
+        const reqBin = (urlPath, extraHeaders = {}) => new Promise((resolve, reject) => {
+          const r = http.request({
+            hostname: '127.0.0.1',
+            port: PORT,
+            path: urlPath,
+            method: 'GET',
+            headers: { Host: `127.0.0.1:${PORT}`, Cookie: cookie, ...extraHeaders },
+          }, res => {
+            const chunks = [];
+            res.on('data', c => chunks.push(c));
+            res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, buf: Buffer.concat(chunks) }));
+          });
+          r.on('error', reject);
+          r.end();
+        });
+
+        const cssGz = await reqBin('/style.css', { 'Accept-Encoding': 'gzip' });
+        assert.strictEqual(cssGz.status, 200);
+        assert.strictEqual(cssGz.headers['content-encoding'], 'gzip', 'style.css 应对支持 gzip 的客户端返回 gzip 压缩');
+        assert.ok(zlib.gunzipSync(cssGz.buf).toString('utf8').includes('--surface'), '解压后的 style.css 应完整可读');
+
+        const apiGz = await reqBin('/api/all', { 'Accept-Encoding': 'gzip' });
+        assert.strictEqual(apiGz.status, 200);
+        assert.strictEqual(apiGz.headers['content-encoding'], 'gzip', '/api/all 应返回 gzip 压缩 JSON');
+        const parsedAll = JSON.parse(zlib.gunzipSync(apiGz.buf).toString('utf8'));
+        assert.ok(parsedAll && parsedAll.settings, '解压后的 /api/all JSON 应完整有效');
+
+        // 新建第二个独立会话并查看/踢下线
+        const login2 = await req('POST', '/api/login', { 用户名: 'admin', 密码: 'testpass1234' }, { Cookie: '', 'User-Agent': 'MobileTestDevice/1.0' });
+        assert.strictEqual(login2.status, 200);
+        const cookie2 = (login2.headers['set-cookie'] || []).find(x => x.startsWith('th_session=')).split(';')[0];
+        assert.ok(cookie2 && cookie2 !== cookie, '第二个会话应签发独立 th_session');
+
+        const sessList = await req('GET', '/api/sessions');
+        assert.strictEqual(sessList.status, 200);
+        assert.ok(Array.isArray(sessList.json.列表) && sessList.json.列表.length >= 2, '在线会话列表应至少包含 2 个活跃设备');
+        assert.ok(sessList.json.列表.some(x => x.当前设备 === true), '当前会话应标记为 当前设备:true');
+
+        const kick = await req('POST', '/api/sessions/revoke', { 全部其它: true });
+        assert.strictEqual(kick.status, 200);
+        assert.ok(kick.json.踢出数 >= 1);
+        const rKicked = await req('GET', '/api/rooms', undefined, { Cookie: cookie2 });
+        assert.strictEqual(rKicked.status, 401, '被踢出的其它设备会话必须立即返回 401 失效');
+        const rSelf = await req('GET', '/api/rooms');
+        assert.strictEqual(rSelf.status, 200, '当前主会话不得被「踢出其它全部设备」误杀');
+
+        // 可选高危二次验密保护：开启后拦截未带密码请求，关闭前同样必须验证登录密码
+        const onRes = await req('POST', '/api/settings', { 敏感操作二次验密: true });
+        assert.strictEqual(onRes.status, 200);
+        assert.strictEqual(onRes.json.敏感操作二次验密, true);
+
+        const blockedUnlock = await req('POST', '/api/unlock', { 月份: '2034-02' });
+        assert.strictEqual(blockedUnlock.status, 403);
+        assert.strictEqual(blockedUnlock.json.需验证密码, true, '开启二次验密后未传密码解锁月份应返回 403 + 需验证密码');
+
+        const blockedDisable = await req('POST', '/api/settings', { 敏感操作二次验密: false });
+        assert.strictEqual(blockedDisable.status, 403);
+        assert.strictEqual(blockedDisable.json.需验证密码, true, '开启状态下未验密禁止直接关闭二次验密保护');
+
+        const passDisable = await req('POST', '/api/settings', { 敏感操作二次验密: false }, { 'X-Confirm-Password': encodeURIComponent('testpass1234') });
+        assert.strictEqual(passDisable.status, 200);
+        assert.strictEqual(passDisable.json.敏感操作二次验密, false);
+      });
+
+      await test('AUDIT-V220-TOTP: 零依赖TOTP与SVG二维码、恢复码、两步登录及信任设备30天免验证', async () => {
+        const totp = require('../lib/totp');
+        const setupRes = await req('POST', '/api/totp/setup');
+        assert.strictEqual(setupRes.status, 200);
+        assert.ok(setupRes.json.secret && setupRes.json.qrSvg.includes('<svg'), 'setup 应返回 Base32 密钥与本地 SVG 二维码');
+
+        const codeNow = totp.计算TOTP码(setupRes.json.secret);
+        assert.strictEqual(totp.校验TOTP码(setupRes.json.secret, codeNow).ok, true);
+        const enRes = await req('POST', '/api/totp/enable', {
+          当前密码: 'testpass1234',
+          secret: setupRes.json.secret,
+          code: codeNow,
+        });
+        assert.strictEqual(enRes.status, 200);
+        assert.strictEqual(enRes.json.totpEnabled, true);
+        assert.ok(Array.isArray(enRes.json.恢复码) && enRes.json.恢复码.length === 8, '开启两步验证应生成 8 组恢复码');
+
+        // 第1步密码登录应要求二步验证，不下发 th_session
+        const step1 = await req('POST', '/api/login', { 用户名: 'admin', 密码: 'testpass1234' }, { Cookie: '' });
+        assert.strictEqual(step1.status, 200);
+        assert.strictEqual(step1.json.需要两步验证, true);
+        assert.ok(step1.json.totpTicket, '应签发一次性 totpTicket');
+        const noSess = (step1.headers['set-cookie'] || []).find(x => x.startsWith('th_session='));
+        assert.ok(!noSess, '未过二步验证绝不能下发登录会话 Cookie');
+
+        // 用恢复码 + 信任设备完成第2步登录（避开同一 30s 步长防重放冲突）
+        const step2 = await req('POST', '/api/login', {
+          totpTicket: step1.json.totpTicket,
+          totpCode: enRes.json.恢复码[0],
+          信任设备: true,
+        }, { Cookie: '' });
+        assert.strictEqual(step2.status, 200);
+        assert.strictEqual(step2.json.ok, true);
+        const trustCookie = (step2.headers['set-cookie'] || []).find(x => x.startsWith('th_totp_trust='));
+        assert.ok(trustCookie, '勾选信任设备应下发 th_totp_trust Cookie');
+
+        // 携带信任设备 Cookie 登录可直接一步放行
+        const trustedLogin = await req('POST', '/api/login', { 用户名: 'admin', 密码: 'testpass1234' }, { Cookie: trustCookie.split(';')[0] });
+        assert.strictEqual(trustedLogin.status, 200);
+        assert.strictEqual(trustedLogin.json.ok, true);
+        assert.ok(!trustedLogin.json.需要两步验证, '有效信任设备 Cookie 应免输二次验证码');
+
+        // 恢复关闭两步验证，避免影响后续脚本环境
+        const disRes = await req('POST', '/api/totp/disable', { 当前密码: 'testpass1234' });
+        assert.strictEqual(disRes.status, 200);
+        assert.strictEqual(disRes.json.totpEnabled, false);
+      });
+
+      await test('AUDIT-V220-BACKUP-RECYCLE: WebDAV密文同步、备份恢复解密影子审计演练与隔离回收站还原', async () => {
+        const unlockRes = await req('POST', '/api/backup/unlock', { 密钥: 'backupKey_v220_test' });
+        assert.strictEqual(unlockRes.status, 200);
+
+        const davCalls = [];
+        const mockDav = http.createServer((rq, rs) => {
+          const chunks = [];
+          rq.on('data', c => chunks.push(c));
+          rq.on('end', () => {
+            davCalls.push({ method: rq.method, url: rq.url, body: Buffer.concat(chunks).toString('utf8') });
+            rs.writeHead(rq.method === 'MKCOL' ? 201 : 201);
+            rs.end('ok');
+          });
+        });
+        await new Promise(resolve => mockDav.listen(0, '127.0.0.1', resolve));
+        const davPort = mockDav.address().port;
+        try {
+          const syncRes = await req('POST', '/api/backup/offsite/test', {
+            enabled: false,
+            url: `http://127.0.0.1:${davPort}/dav-bak`,
+            username: 'davuser',
+            password: 'davpass_secret',
+          });
+          assert.strictEqual(syncRes.status, 200, `WebDAV 测试同步应成功: ${JSON.stringify(syncRes.json)}`);
+          const putCall = davCalls.find(c => c.method === 'PUT');
+          assert.ok(putCall && putCall.body, 'WebDAV 服务端应收到 PUT 加密备份包');
+          const uploadedPkg = JSON.parse(putCall.body);
+          assert.strictEqual(uploadedPkg.类型, '租房管家加密备份', '推送至异地的文件必须是加密密文包，严禁明文');
+          assert.ok(!putCall.body.includes('713现任新客'), '异地密文包中绝不能出现任何明文业务数据');
+        } finally {
+          await new Promise(resolve => mockDav.close(resolve));
+        }
+
+        // 定期/手动恢复演练：真实解密最新每日备份并通过 S1~S8 影子审计
+        const drillRes = await req('POST', '/api/backup/drill');
+        assert.strictEqual(drillRes.status, 200, `恢复演练应通过: ${JSON.stringify(drillRes.json)}`);
+        assert.strictEqual(drillRes.json.ok, true);
+        assert.strictEqual(drillRes.json.报告.通过, true);
+        assert.strictEqual(drillRes.json.报告.审计通过数, drillRes.json.报告.审计总数);
+
+        // 隔离回收站：进入未锁定月 2034-03 新增支出 -> 删除进回收站 -> 还原回流水 -> 影子审计零异常
+        await req('POST', '/api/settings', { 当前月份: '2034-03' });
+        const addTx = await req('POST', '/api/transactions', { 日期: '2034-03-08', 事项: '回收站测试维修', 金额: 88.5 });
+        assert.strictEqual(addTx.status, 200);
+        const delTx = await req('DELETE', `/api/transactions/${addTx.json.id}`);
+        assert.strictEqual(delTx.status, 200);
+
+        const binRes = await req('GET', '/api/recycle-bin');
+        assert.strictEqual(binRes.status, 200);
+        const binItem = (binRes.json.列表 || []).find(x => x.类型 === '支出' && x.标题 === '回收站测试维修');
+        assert.ok(binItem, '删除的支出必须进入独立回收站');
+
+        const resRestore = await req('POST', '/api/recycle-bin/restore', { 回收id: binItem.回收id });
+        assert.strictEqual(resRestore.status, 200);
+        const txList = (await req('GET', '/api/transactions?month=2034-03')).json;
+        assert.ok(txList.some(t => t.事项 === '回收站测试维修' && Number(t.金额) === 88.5), '恢复后支出应完整回到当月流水');
+        const allAfterRestore = (await req('GET', '/api/all')).json;
+        const { 运行影子审计 } = require('./财务影子审计');
+        assert.strictEqual(运行影子审计(allAfterRestore).ok, true, '回收站恢复后独立影子审计必须继续全绿');
+      });
+
+      await test('AUDIT-V220-UX-DIGEST-OCR: 改账前后对比日志、底租分段零误差、n8n摘要鉴权与AI拍照识表', async () => {
+        const { 运行影子审计 } = require('./财务影子审计');
+        // 1. 账单修改前后对比日志
+        await req('POST', '/api/bills/collect', { 房号: '713', 月份: '2034-03', 实收: 500, 强制: false });
+        await req('POST', '/api/bills/collect', { 房号: '713', 月份: '2034-03', 实收: 620, 房间损耗: 30, 强制: true });
+        const logsRes = await req('GET', '/api/logs');
+        assert.strictEqual(logsRes.status, 200);
+        const billDiffLog = (logsRes.json.操作日志 || []).find(x => x.动作 === '修改账单' && String(x.对象).includes('713 (2034-03)'));
+        assert.ok(billDiffLog && String(billDiffLog.详情).includes('¥500 → ¥620') && String(billDiffLog.详情).includes('¥0 → ¥30'),
+          `账单修改日志应包含旧→新对比，实际: ${billDiffLog && billDiffLog.详情}`);
+
+        // 2. 大房东底租成本分段算法与原硬编码 100% 一致
+        const vm = require('vm');
+        const coreCode = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'core.js'), 'utf8');
+        const sbox = {
+          window: {},
+          document: { addEventListener: () => {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] },
+          fetch: () => {},
+          localStorage: { getItem: () => null, setItem: () => {} },
+          location: {},
+        };
+        sbox.window = sbox;
+        vm.runInNewContext(coreCode, sbox);
+        assert.strictEqual(sbox.算月房租成本('2025-06', null), 25000);
+        assert.strictEqual(sbox.算月房租成本('2026-09', null), 18333);
+        assert.strictEqual(sbox.算月房租成本('2027-02', null), 18335);
+
+        // 3. 外部自动化只读摘要接口 GET /api/digest
+        const unauthDigest = await req('GET', '/api/digest', undefined, { Cookie: '' });
+        assert.strictEqual(unauthDigest.status, 401, '未启用或无 Token 访问 /api/digest 必须 401');
+        const genTok = await req('POST', '/api/digest/config', { action: 'generate' });
+        assert.strictEqual(genTok.status, 200);
+        assert.ok(genTok.json.token, '应生成一次性 Bearer Token');
+        const okDigest = await req('GET', '/api/digest', undefined, { Cookie: '', Authorization: `Bearer ${genTok.json.token}` });
+        assert.strictEqual(okDigest.status, 200);
+        assert.ok(okDigest.json.文本摘要 && okDigest.json.统计, '/api/digest 应返回脱敏待办摘要');
+        assert.ok(!JSON.stringify(okDigest.json).includes('713现任新客'), '摘要接口严禁返回租客个人姓名');
+        await req('POST', '/api/digest/config', { action: 'disable' });
+
+        // 4. 多模态 AI 拍照识表 POST /api/ai/ocr-meter
+        const mockOcr = http.createServer((rq, rs) => {
+          let raw = '';
+          rq.on('data', c => raw += c);
+          rq.on('end', () => {
+            rs.writeHead(200, { 'Content-Type': 'application/json' });
+            rs.end(JSON.stringify({
+              choices: [{ message: { content: '```json\n{"kind":"电","water":null,"electric":1688.5,"reading":1688.5,"note":"电表读数清晰"}\n```' } }],
+            }));
+          });
+        });
+        await new Promise(resolve => mockOcr.listen(0, '127.0.0.1', resolve));
+        const oPort = mockOcr.address().port;
+        let ocrProviderId = '';
+        try {
+          const addP = await req('POST', '/api/ai/providers', {
+            name: 'OCR识表测试',
+            protocol: 'openai',
+            baseUrl: `http://127.0.0.1:${oPort}/v1`,
+            apiKey: 'ocr-test-key',
+            model: 'gpt-4o-mini',
+          });
+          assert.strictEqual(addP.status, 200);
+          ocrProviderId = addP.json.providers.find(p => p.name === 'OCR识表测试').id;
+
+          const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+          const ocrRes = await req('POST', '/api/ai/ocr-meter', { imageDataUrl: tinyPng, 房号: '713', providerId: ocrProviderId });
+          assert.strictEqual(ocrRes.status, 200, `识表接口应返回 200: ${JSON.stringify(ocrRes.json)}`);
+          assert.strictEqual(ocrRes.json.ok, true);
+          assert.strictEqual(ocrRes.json.电表, 1688.5);
+          assert.strictEqual(运行影子审计((await req('GET', '/api/all')).json).ok, true);
+        } finally {
+          if (ocrProviderId) await req('DELETE', `/api/ai/providers/${ocrProviderId}`).catch(() => {});
+          await new Promise(resolve => mockOcr.close(resolve));
+        }
+      });
     } finally {
       await new Promise(resolve => mockAiServer.close(resolve));
     }

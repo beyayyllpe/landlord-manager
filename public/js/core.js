@@ -28,9 +28,48 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   });
 }
 
+function 询问二次验证密码(说明 = '已开启高危操作保护，请输入当前登录密码确认') {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return Promise.resolve(null);
+  }
+  return new Promise(resolve => {
+    const 窗 = document.createElement('div');
+    窗.className = '确认遮罩';
+    窗.innerHTML = `<div class="确认框" style="max-width:400px;text-align:left">
+      <h3 style="margin-bottom:6px">安全密码确认</h3>
+      <p style="margin-bottom:12px;color:var(--次文字);font-size:13px">${转义(说明)}</p>
+      <div class="字段" style="margin-bottom:14px">
+        <input id="全局二次验密框" type="password" autocomplete="current-password" placeholder="请输入当前登录密码">
+      </div>
+      <div class="确认按钮组" style="justify-content:flex-end">
+        <button type="button" class="btn 次" data-act="cancel">取消</button>
+        <button type="button" class="btn" data-act="ok">确认执行</button>
+      </div>
+    </div>`;
+    document.body.appendChild(窗);
+    const inp = 窗.querySelector('#全局二次验密框');
+    const 完成 = val => { 窗.remove(); resolve(val); };
+    窗.querySelector('[data-act="cancel"]').addEventListener('click', () => 完成(null));
+    窗.querySelector('[data-act="ok"]').addEventListener('click', () => 完成(inp ? inp.value : ''));
+    if (inp) {
+      setTimeout(() => inp.focus(), 20);
+      inp.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') { ev.preventDefault(); 完成(inp.value); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); 完成(null); }
+      });
+    }
+  });
+}
+
 async function api(地址, 参数) {
-  const 选项 = 参数 || {};
-  if (选项.body) { 选项.headers = { 'Content-Type': 'application/json' }; 选项.body = JSON.stringify(选项.body); }
+  const 原始 = 参数 || {};
+  const 选项 = { ...原始 };
+  const headers = { ...(原始.headers || {}) };
+  if (原始.body !== undefined) {
+    if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    选项.body = typeof 原始.body === 'string' ? 原始.body : JSON.stringify(原始.body);
+  }
+  if (Object.keys(headers).length) 选项.headers = headers;
   const r = await fetch(地址, 选项);
   if (r.status === 401) { location.replace('/login'); throw new Error('未登录或登录已过期'); }
   if (typeof r.text !== 'function') return r.json();
@@ -42,6 +81,15 @@ async function api(地址, 参数) {
     const msg = `接口返回非 JSON（HTTP ${r.status}）`;
     上报前端错误('frontend-api', 地址, `${msg}: ${text.slice(0, 120)}`, e.stack || '');
     throw new Error(msg);
+  }
+  if (r.status === 403 && data && data.需验证密码 === true && !原始._已验密) {
+    const pwd = await 询问二次验证密码(data.错误 || '请输入当前登录密码确认');
+    if (!pwd) return { 错误: '已取消操作' };
+    return api(地址, {
+      ...原始,
+      _已验密: true,
+      headers: { ...(原始.headers || {}), 'X-Confirm-Password': encodeURIComponent(pwd) },
+    });
   }
   if (r.status >= 500) {
     上报前端错误('frontend-api', 地址, (data && data.错误) || `HTTP ${r.status}`, '');
@@ -958,6 +1006,31 @@ function 渲染AI文本HTML(raw) {
   return out.join('');
 }
 if (typeof window !== 'undefined') window.渲染AI文本HTML = 渲染AI文本HTML;
+
+// 大房东固定房租成本分段计算（默认兼容 2023-03 起每半年 15 万、2026-09 起每半年 11 万）
+function 算月房租成本(月份, settings) {
+  const mmStr = String(月份 || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(mmStr)) return 0;
+  const 分段 = (settings && Array.isArray(settings.房租成本分段) && settings.房租成本分段.length)
+    ? settings.房租成本分段
+    : [
+        { 起始月份: '2023-03', 周期月数: 6, 总额: 150000 },
+        { 起始月份: '2026-09', 周期月数: 6, 总额: 110000 },
+      ];
+  const 匹配 = 分段
+    .filter(x => x && x.起始月份 && String(x.起始月份) <= mmStr)
+    .sort((a, b) => String(a.起始月份).localeCompare(String(b.起始月份)));
+  if (!匹配.length) return 0;
+  const 档 = 匹配[匹配.length - 1];
+  const [sy, sm] = String(档.起始月份).split('-').map(Number);
+  const [ty, tm] = mmStr.split('-').map(Number);
+  const 差月 = (ty - sy) * 12 + (tm - sm);
+  const 周期 = Math.max(1, Math.trunc(Number(档.周期月数) || 1));
+  const 总额 = Math.max(0, Number(档.总额) || 0);
+  const base = Math.floor(总额 / 周期);
+  const 位置 = ((差月 % 周期) + 周期) % 周期;
+  return 位置 === 周期 - 1 ? Math.round((总额 - base * (周期 - 1)) * 100) / 100 : base;
+}
 
 window.确保右下悬浮坞 = function() {
   if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function' || typeof document.body.appendChild !== 'function') {

@@ -413,7 +413,7 @@ async function main() {
       cookie = relogin.setCookie.split(';')[0];
     });
 
-    await test('11. 前端模块化静态资源：首页版本号注入正常，全部 js/*.js 返回 200 且带禁缓存头', async () => {
+    await test('11. 前端模块化静态资源：首页版本号注入正常，分级缓存、Gzip 压缩与 PWA 清单均正常', async () => {
       const home = await req('GET', '/');
       assert.strictEqual(home.status, 200);
       assert.ok(!home.text.includes('__版本__'), '首页版本号占位符必须已被替换');
@@ -422,8 +422,20 @@ async function main() {
       for (const s of scripts) {
         const res = await req('GET', '/' + s);
         assert.strictEqual(res.status, 200, `脚本加载失败: ${s}`);
-        assert.ok((res.headers.get('cache-control') || '').includes('no-cache'), `脚本缺少禁缓存头: ${s}`);
+        const cc = res.headers.get('cache-control') || '';
+        if (/[?&]v=[0-9a-f]{6,40}$/i.test(s)) {
+          assert.ok(cc.includes('max-age='), `带提交哈希的脚本应启用强缓存: ${s}, 实际 ${cc}`);
+        } else {
+          assert.ok(cc.includes('no-cache'), `未带提交哈希的脚本缺少禁缓存头: ${s}, 实际 ${cc}`);
+        }
       }
+      const bare = await req('GET', '/js/core.js');
+      assert.strictEqual(bare.status, 200);
+      assert.ok((bare.headers.get('cache-control') || '').includes('no-cache'), '无 ?v= 裸请求应保持 no-cache');
+      const manifestRes = await req('GET', '/manifest.json');
+      assert.strictEqual(manifestRes.status, 200);
+      const iconRes = await req('GET', '/icon.svg');
+      assert.strictEqual(iconRes.status, 200);
     });
 
     await test('12. 前端模块静态完整性：所有脚本联合加载无重名冲突且内联事件函数均已定义', async () => {

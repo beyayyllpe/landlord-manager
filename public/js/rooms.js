@@ -68,6 +68,29 @@ function 硬账目卡片(在租列表) {
   </div>`;
 }
 function 交租日显示(房) { if (!房.入住日) return '—'; const d = Number(String(房.入住日).slice(8, 10)); return d ? d + '号' : '—'; }
+function 脱敏身份证文本(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.length <= 8) return s.slice(0, 2) + '••••' + s.slice(-2);
+  return s.slice(0, 4) + '••••••••••' + s.slice(-4);
+}
+window.切换身份证显隐 = function(el) {
+  if (!el) return;
+  const full = el.getAttribute('data-full') || '';
+  const mask = el.getAttribute('data-mask') || '';
+  const shown = el.getAttribute('data-shown') === '1';
+  const span = el.querySelector('.证件密文');
+  const tip = el.querySelector('.证件切字');
+  if (span) span.textContent = shown ? mask : full;
+  if (tip) tip.textContent = shown ? '显示' : '隐藏';
+  el.setAttribute('data-shown', shown ? '0' : '1');
+};
+function 脱敏身份证显示HTML(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  const m = 脱敏身份证文本(s);
+  return `<button type="button" class="证件脱敏钮" data-full="${转义(s)}" data-mask="${转义(m)}" data-shown="0" onclick="切换身份证显隐(this)" title="点击显示/隐藏完整身份证号"><span class="证件密文">${转义(m)}</span><span class="证件切字">显示</span></button>`;
+}
 
 // 添加租户表单模式：正常 / 预缴（右上角切换）
 let 房间模式 = '正常';
@@ -780,9 +803,9 @@ window.打开详情 = async function(房号) {
           <div class="房详网格">
             ${字段('租客', r.租客姓名)}
             ${字段('联系电话', 电话Html, '暂无', true)}
-            ${r.身份证 ? 字段('身份证', r.身份证) : ''}
+            ${r.身份证 ? 字段('身份证', 脱敏身份证显示HTML(r.身份证), '暂无', true) : ''}
           </div>
-          ${Array.isArray(r.随从人员) && r.随从人员.length ? `<div class="房详随从">${r.随从人员.map((p, idx) => `<div class="房详随从项"><span>随从 ${idx + 1}：<b>${转义(p.姓名 || '—')}</b></span><span>${转义(p.电话 || '—')}</span><span>${转义(p.身份证 || '—')}</span></div>`).join('')}</div>` : ''}
+          ${Array.isArray(r.随从人员) && r.随从人员.length ? `<div class="房详随从">${r.随从人员.map((p, idx) => `<div class="房详随从项"><span>随从 ${idx + 1}：<b>${转义(p.姓名 || '—')}</b></span><span>${转义(p.电话 || '—')}</span><span>${p.身份证 ? 脱敏身份证显示HTML(p.身份证) : '—'}</span></div>`).join('')}</div>` : ''}
         </section>
 
         <section class="房详节">
