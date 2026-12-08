@@ -314,7 +314,7 @@ function 房态卡(r) {
       正文 = `<div class="房态行 淡">${r.清洁时间 ? `${转义(时刻(r.清洁时间))} 净房` : '&nbsp;'}</div>`;
     }
   }
-  return `<button class="房态卡 ${状态类}" onclick="点房间('${转义(r.房号)}')">
+  return `<button class="房态卡 ${状态类}" data-room="${转义(r.房号)}" onclick="点房间(this.dataset.room)">
     <div class="房态卡头"><b>${转义(r.房号)}</b><span class="房态签 ${状态类}">${r.状态}</span></div>
     <div class="房态卡身">${正文}</div>
   </button>`;

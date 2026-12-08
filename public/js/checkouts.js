@@ -36,8 +36,14 @@ window.过滤退房 = function() {
             ? ` <span class="徽章 已核收" style="margin-left:4px">已核收 ¥${数字(r.倒补实收)}</span>`
             : ' <span class="徽章" style="margin-left:4px">已平账</span>'))
         : '';
-      return `<tr${归档已到期(r) ? ' class="归档过期行"' : ''}>
-      <td>${转义(r.日期)}${归档已到期(r) ? ' <span class="归档过期标" title="已超过资料保留期限，可按需人工清理">已到期</span>' : ''}</td><td><b>${转义(r.房号)}</b></td>
+      const 退注 = String(r.账务备注 || r.倒补备注 || r.备注 || '').trim();
+      const 退注钮 = 退注
+        ? `<button type="button" class="账注徽章" data-note-kind="checkout" data-checkout-id="${Number(r.id)}" data-room="${转义(r.房号)}" data-note="${转义(退注)}" onclick="点击行账务备注(this, event)" title="查看或编辑账务备注">注</button>`
+        : `<button type="button" class="账注轻钮" data-note-kind="checkout" data-checkout-id="${Number(r.id)}" data-room="${转义(r.房号)}" data-note="" onclick="点击行账务备注(this, event)" title="添加账务备注">注+</button>`;
+      const 行类名 = [归档已到期(r) ? '归档过期行' : '', 退注 ? '有账务备注' : ''].filter(Boolean).join(' ');
+      const 行属性 = `data-note-kind="checkout" data-checkout-id="${Number(r.id)}" data-room="${转义(r.房号)}"${退注 ? ` data-acct-note="${转义(退注)}" data-acct-note-title="${转义(`${r.房号} · ${r.日期 || ''} 退房账务备注`)}"` : ''}`;
+      return `<tr${行类名 ? ` class="${行类名}"` : ''} ${行属性}>
+      <td>${转义(r.日期)}${归档已到期(r) ? ' <span class="归档过期标" title="已超过资料保留期限，可按需人工清理">已到期</span>' : ''}</td><td><b>${转义(r.房号)}</b>${退注钮}</td>
       <td>${转义(r.租客 || '—')}</td>
       <td>¥${数字((Number(r.押金)||0)+(Number(r.房卡押金)||0))}</td>
       <td>¥${数字(r.水电总额)}</td>
@@ -155,15 +161,20 @@ window.打开退房详情 = function(id) {
           ${可撤 ? `<button type="button" class="btn 次 小" onclick="撤销退房补缴处理(${Number(r.id)},()=>{过滤退房();打开退房详情(${Number(r.id)})})">撤销处理</button>` : ''}
         </div>`;
       })() : ''}
+      ${(() => {
+        const 房东注 = String(r.账务备注 || r.倒补备注 || '').trim();
+        return 房东注 ? `<div class="退租内部备注条"><span>内部账务备注</span><p>${转义(房东注)}</p></div>` : '';
+      })()}
     </div>
     ${归档条HTML(r)}
     <div style="margin-top:14px;display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap">
       ${月份锁定(r.日期)
-        ? `<span style="color:var(--次文字);font-size:13px;margin-right:auto">该月已锁定，不可修改（在设置里解锁后可编辑）</span>`
+        ? `<span style="color:var(--次文字);font-size:13px;margin-right:auto">该月已锁定，不可修改金额（可随时补充内部账务备注）</span>`
         : (距今天数(r.日期) > 3
           ? `<span style="color:var(--次文字);font-size:13px;margin-right:auto">退房已超过 3 天，不可撤销</span>`
           : '')}
       <div class="分段操作栏">
+        <button type="button" class="分段钮" data-note-kind="checkout" data-checkout-id="${Number(r.id)}" data-room="${转义(r.房号)}" data-from-detail="1" data-note="${转义(String(r.账务备注 || r.倒补备注 || ''))}" onclick="点击行账务备注(this, event)">账务备注</button>
         ${!月份锁定(r.日期) && 距今天数(r.日期) <= 3 ? `<button type="button" class="分段钮 红" onclick="撤销退房(${r.id})">撤销退房</button>` : ''}
         ${启用删除 && !月份锁定(r.日期) ? `<button type="button" class="分段钮 红" onclick="删除退房(${r.id})">删除记录</button>` : ''}
         <button type="button" class="btn" onclick="请求关闭模态()">关闭</button>

@@ -14,16 +14,88 @@ function 更新当前页标题() {
 }
 
 const 页面渲染 = { '总览': 渲染总览, '房间': 渲染房间, '抄表': 渲染抄表, '账单': 渲染租客账单, '月租': 渲染月租, '月度账单': 渲染账单, '日租': 渲染日租, '退房': 渲染退房, '收支': 渲染收支, '设置': 渲染设置 };
-function 写入当前路由() {
+function 构建路由状态() {
+  return {
+    页: 当前页,
+    设置节点: typeof 设置节点 !== 'undefined' ? 设置节点 : undefined,
+    高级设置页签: typeof 高级设置页签 !== 'undefined' ? 高级设置页签 : undefined,
+    汇总类型: typeof 汇总类型 !== 'undefined' ? 汇总类型 : undefined,
+    汇总月份: typeof 汇总月份 !== 'undefined' ? 汇总月份 : undefined,
+    账单状态筛选: typeof 账单状态筛选 !== 'undefined' ? 账单状态筛选 : undefined,
+    日租视图: typeof 日租视图 !== 'undefined' ? 日租视图 : undefined,
+    支出视图: typeof 支出视图 !== 'undefined' ? 支出视图 : undefined,
+    账单搜索房号: typeof 账单搜索房号 !== 'undefined' ? 账单搜索房号 : undefined,
+    账单搜索范围: typeof 账单搜索范围 !== 'undefined' ? 账单搜索范围 : undefined,
+    账单日期: typeof 账单日期 !== 'undefined' ? 账单日期 : undefined,
+    抄表房号筛选: typeof 抄表房号筛选 !== 'undefined' ? 抄表房号筛选 : undefined,
+    退房搜索词: typeof 退房搜索词 !== 'undefined' ? 退房搜索词 : undefined,
+  };
+}
+function 应用路由状态(st) {
+  if (!st || typeof st !== 'object') return;
+  if (st.页 && 页面渲染[st.页]) 当前页 = st.页;
+  if (st.设置节点 !== undefined && typeof 设置节点 !== 'undefined') 设置节点 = st.设置节点;
+  if (st.高级设置页签 !== undefined && typeof 高级设置页签 !== 'undefined') 高级设置页签 = st.高级设置页签;
+  if (st.汇总类型 !== undefined && typeof 汇总类型 !== 'undefined') 汇总类型 = st.汇总类型;
+  if (st.汇总月份 !== undefined && typeof 汇总月份 !== 'undefined') 汇总月份 = st.汇总月份;
+  if (st.账单状态筛选 !== undefined && typeof 账单状态筛选 !== 'undefined') {
+    账单状态筛选 = st.账单状态筛选;
+    if (typeof 写状态 === 'function') 写状态('账单状态筛选', 账单状态筛选);
+  }
+  if (st.日租视图 !== undefined && typeof 日租视图 !== 'undefined') 日租视图 = st.日租视图;
+  if (st.支出视图 !== undefined && typeof 支出视图 !== 'undefined') 支出视图 = st.支出视图;
+  if (st.账单搜索房号 !== undefined && typeof 账单搜索房号 !== 'undefined') {
+    账单搜索房号 = st.账单搜索房号;
+    if (typeof 写状态 === 'function') 写状态('账单搜索房号', 账单搜索房号);
+  }
+  if (st.账单搜索范围 !== undefined && typeof 账单搜索范围 !== 'undefined') {
+    账单搜索范围 = st.账单搜索范围;
+    if (typeof 写状态 === 'function') 写状态('账单搜索范围', 账单搜索范围);
+  }
+  if (st.账单日期 !== undefined && typeof 账单日期 !== 'undefined') {
+    账单日期 = st.账单日期;
+    if (typeof 写状态 === 'function') 写状态('账单日期', 账单日期);
+  }
+  if (st.抄表房号筛选 !== undefined && typeof 抄表房号筛选 !== 'undefined') {
+    抄表房号筛选 = st.抄表房号筛选;
+    if (typeof 写状态 === 'function') 写状态('抄表房号筛选', 抄表房号筛选);
+  }
+  if (st.退房搜索词 !== undefined && typeof 退房搜索词 !== 'undefined') {
+    退房搜索词 = st.退房搜索词;
+    if (typeof 写状态 === 'function') 写状态('退房搜索词', 退房搜索词);
+  }
+  if (typeof 保存汇总状态 === 'function') 保存汇总状态();
+}
+function 生成路由片段() {
+  if (当前页 === '设置') {
+    return 设置节点 === '参数' ? `设置/${设置节点}/${高级设置页签}` : `设置/${设置节点}`;
+  }
+  if (当前页 === '月度账单') {
+    const 类 = typeof 汇总类型 !== 'undefined' ? 汇总类型 : '月租';
+    const 月 = (typeof 汇总月份 !== 'undefined' && 汇总月份) ? 汇总月份 : '';
+    const 日视 = typeof 日租视图 !== 'undefined' ? 日租视图 : '';
+    const 支视 = typeof 支出视图 !== 'undefined' ? 支出视图 : '';
+    return `月度账单/${类}/${月}/${日视}/${支视}`;
+  }
+  if (当前页 === '月租') {
+    const 筛 = typeof 账单状态筛选 !== 'undefined' ? 账单状态筛选 : '全部';
+    return `月租/${筛}`;
+  }
+  return 当前页;
+}
+function 写入当前路由(推入 = false) {
   try {
-    const 片段 = 当前页 === '设置'
-      ? (设置节点 === '参数' ? `设置/${设置节点}/${高级设置页签}` : `设置/${设置节点}`)
-      : 当前页;
+    const 片段 = 生成路由片段();
     if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('当前路由', 片段);
     if (typeof location !== 'undefined') {
       const 目标 = '#' + encodeURIComponent(片段);
-      if (location.hash !== 目标 && typeof history !== 'undefined' && history.replaceState) {
-        history.replaceState(null, '', 目标);
+      const st = 构建路由状态();
+      if (typeof history !== 'undefined') {
+        if (推入 && location.hash !== 目标 && history.pushState) {
+          history.pushState(st, '', 目标);
+        } else if (history.replaceState) {
+          history.replaceState(st, '', 目标);
+        }
       }
     }
   } catch (e) {}
@@ -33,15 +105,44 @@ function 恢复当前路由() {
     const rawHash = (typeof location !== 'undefined' && location.hash) ? decodeURIComponent(location.hash.slice(1)) : '';
     const saved = rawHash || (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('当前路由') || '') : '');
     if (!saved) return;
-    const [页, 子, 页签] = saved.split('/');
+    const [页, p1, p2, p3, p4] = saved.split('/');
     if (页 && 页面渲染[页]) {
       当前页 = 页;
-      if (页 === '设置' && 子) 设置节点 = 子;
-      if (页 === '设置' && 子 === '参数' && 页签) 高级设置页签 = 页签;
+      if (页 === '设置' && p1) 设置节点 = p1;
+      if (页 === '设置' && p1 === '参数' && p2) 高级设置页签 = p2;
+      if (页 === '月度账单') {
+        if (p1 && typeof 汇总类型 !== 'undefined') 汇总类型 = p1;
+        if (p2 !== undefined && typeof 汇总月份 !== 'undefined') 汇总月份 = p2 || null;
+        if (p3 && typeof 日租视图 !== 'undefined') 日租视图 = p3;
+        if (p4 && typeof 支出视图 !== 'undefined') 支出视图 = p4;
+        if (typeof 保存汇总状态 === 'function') 保存汇总状态();
+      }
+      if (页 === '月租' && p1 && typeof 账单状态筛选 !== 'undefined') {
+        账单状态筛选 = p1;
+        if (typeof 写状态 === 'function') 写状态('账单状态筛选', p1);
+      }
     }
   } catch (e) {}
 }
 const 页面滚动位置 = {};
+window.导航到 = async function(目标页, 预设fn) {
+  if (!目标页 || !页面渲染[目标页]) return;
+  页面滚动位置[当前页] = (typeof window !== 'undefined' ? window.scrollY : 0) || 0;
+  const 原页 = 当前页;
+  const 原设置 = typeof 设置节点 !== 'undefined' ? 设置节点 : '';
+  if (原页 === '设置' && 原设置 === '主题' && 目标页 !== '设置') {
+    if (typeof window.离开个性设置还原未保存 === 'function') window.离开个性设置还原未保存();
+  }
+  if (typeof 预设fn === 'function') 预设fn();
+  当前页 = 目标页;
+  写入当前路由(true);
+  同步导航高亮();
+  更新当前页标题();
+  关闭抽屉();
+  if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
+  await 渲染();
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+};
 document.getElementById('侧边栏').addEventListener('click', e => {
   const 组头 = e.target.closest('#设置折叠钮');
   if (组头) {
@@ -60,7 +161,7 @@ document.getElementById('侧边栏').addEventListener('click', e => {
   }
   当前页 = 目标页;
   if (btn.dataset.setting) 设置节点 = btn.dataset.setting;
-  写入当前路由();
+  写入当前路由(true);
   同步导航高亮(); 更新当前页标题(); 关闭抽屉();
   if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
   渲染().then(() => {
@@ -169,8 +270,10 @@ function 更新备案底栏() {
   更新当前页标题();
   await 校准时间();                                   // 先对表，再按北京时间渲染
   全局 = await api('/api/all');
+  if (typeof window.同步悬浮待办胶囊 === 'function') window.同步悬浮待办胶囊(全局 && 全局.备忘录);
   if (typeof 应用全局外观 === 'function') 应用全局外观();
   更新备案底栏();
+  写入当前路由(false);
   渲染();
   if (typeof window !== 'undefined') {
     (window.requestIdleCallback || (fn => setTimeout(fn, 150)))(() => {
@@ -248,6 +351,23 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof w
         window.关闭AI数据分析();
       }
     }
+  });
+  window.addEventListener('popstate', async e => {
+    if (typeof 关闭模态 === 'function' && typeof document.querySelector === 'function' && document.querySelector('.模态遮罩')) {
+      关闭模态();
+    }
+    if (e && e.state && e.state.页 && 页面渲染[e.state.页]) {
+      应用路由状态(e.state);
+    } else {
+      恢复当前路由();
+    }
+    同步导航高亮();
+    更新当前页标题();
+    关闭抽屉();
+    if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
+    await 渲染();
+    const y = 页面滚动位置[当前页] || 0;
+    window.scrollTo(0, y);
   });
 }
 
@@ -332,11 +452,11 @@ function 渲染全局秒搜结果HTML(词) {
       if (!String(m.内容 || '').toLowerCase().includes(q)) continue;
       项.push(`<div class="秒搜行">
         <div class="秒搜左">
-          <span class="秒搜徽 黄">${m.完成 ? '已办' : '备忘'}</span>
+          <span class="秒搜徽 黄">${m.完成 ? '已办' : '待办'}</span>
           <span style="word-break:break-word">${转义(String(m.内容 || '').slice(0, 48))}</span>
         </div>
         <div class="秒搜右">
-          <button type="button" class="秒搜跳" onclick="跳到全局搜索目标('总览','','')">总览备忘</button>
+          <button type="button" class="秒搜跳" onclick="关闭全局秒搜();打开悬浮备忘写板(${Number(m.id)})">打开待办</button>
         </div>
       </div>`);
       if (项.length >= 12) break;
@@ -392,7 +512,7 @@ window.跳到全局搜索目标 = async function(页, 关键词, 动作) {
     if (typeof 写状态 === 'function') 写状态('退房搜索词', 词);
   }
   当前页 = 页;
-  写入当前路由();
+  写入当前路由(true);
   同步导航高亮();
   更新当前页标题();
   if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();

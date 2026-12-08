@@ -97,10 +97,20 @@ async function api(地址, 参数) {
   return data;
 }
 function 提示(msg) { const el = document.getElementById('提示'); el.textContent = msg; el.classList.add('显示'); setTimeout(() => el.classList.remove('显示'), 1800); }
-function 数字(n) { return String(Math.round(Number(n) || 0)); }
+function 数字(n) {
+  const x = Number(n) || 0;
+  if (!Number.isFinite(x) || x === 0) return '0';
+  const r = Math.sign(x) * Math.round(Math.abs(x) + 1e-9);
+  return String(r === 0 ? 0 : r);
+}
 function 金额HTML(n) { return `<span class="币">¥</span>${数字(n)}`; }
 // 精金额：保留最多两位小数、去掉末尾的 0（水电金额 358.8 要保留小数，不能用 数字() 取整）
-function 精金额(n) { return String(Math.round((Number(n) || 0) * 100) / 100); }
+function 精金额(n) {
+  const x = Number(n) || 0;
+  if (!Number.isFinite(x) || x === 0) return '0';
+  const r = Math.sign(x) * Math.round((Math.abs(x) + 1e-9) * 100) / 100;
+  return String(r === 0 ? 0 : r);
+}
 // 短日期："2026-08-24" → "8月24日"（房租单日期列用）
 function 短日期(日期) { if (!日期) return '—'; const [, m, d] = String(日期).split('-'); return `${Number(m)}月${Number(d)}日`; }
 // ============ 北京时间（全局时间基准） ============
@@ -133,8 +143,9 @@ async function 校准时间() {
 function 距今天数(日期) {
   const [y, m, d] = String(日期 || '').slice(0, 10).split('-').map(Number);
   if (!y || !m || !d) return 0;
-  const 目标 = new Date(Date.UTC(y, m - 1, d)).getTime();
-  const 今 = new Date(); const 今天零点 = new Date(Date.UTC(今.getFullYear(), 今.getMonth(), 今.getDate())).getTime();
+  const 目标 = Date.UTC(y, m - 1, d);
+  const b = 北京();
+  const 今天零点 = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate());
   return Math.round((今天零点 - 目标) / 86400000);
 }
 function 转义(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -408,7 +419,12 @@ let 更新执行中 = false;    // apply/rollback 进行中：禁用按钮、展
 let 更新日志缓存 = [];     // apply/rollback 返回的 日志[]
 let 版本日志缓存 = null;    // /api/update/changelog 返回的各版本日志（拉过一次就缓存）
 
-function 千分位(n) { return (Math.round(Number(n) || 0)).toLocaleString('en-US'); }
+function 千分位(n) {
+  const x = Number(n) || 0;
+  if (!Number.isFinite(x) || x === 0) return '0';
+  const r = Math.sign(x) * Math.round(Math.abs(x) + 1e-9);
+  return (r === 0 ? 0 : r).toLocaleString('en-US');
+}
 function 紧凑金额(v) {
   const n = Number(v) || 0;
   const abs = Math.abs(n);
@@ -1056,5 +1072,204 @@ window.确保右下悬浮坞 = function() {
   }
   return { 坞, 胶囊排 };
 };
+
+// ============ 内部账务备注：慢悬浮提示浮层 + 批注编辑弹窗 ============
+let _账注当前目标 = null;
+let _账注延时器 = null;
+let _账注关延时器 = null;
+let _账注编辑上下文 = null;
+
+function 收起账务备注浮层(立即 = false) {
+  clearTimeout(_账注延时器);
+  _账注延时器 = null;
+  const 关闭动作 = () => {
+    const 浮层 = document.getElementById('账务备注浮层');
+    if (浮层) {
+      浮层.classList.remove('显示');
+      浮层.setAttribute('aria-hidden', 'true');
+    }
+    _账注当前目标 = null;
+  };
+  clearTimeout(_账注关延时器);
+  if (立即) 关闭动作();
+  else _账注关延时器 = setTimeout(关闭动作, 140);
+}
+
+function 展示账务备注浮层(tr, 指针X) {
+  if (!tr || !document.body || typeof document.createElement !== 'function') return;
+  const 注 = String(tr.dataset && tr.dataset.acctNote || '').trim();
+  if (!注) return;
+  let 浮层 = document.getElementById('账务备注浮层');
+  if (!浮层) {
+    浮层 = document.createElement('div');
+    浮层.id = '账务备注浮层';
+    浮层.className = '账务备注浮层';
+    浮层.setAttribute('role', 'tooltip');
+    浮层.setAttribute('aria-hidden', 'true');
+    浮层.addEventListener('mouseenter', () => { clearTimeout(_账注关延时器); });
+    浮层.addEventListener('mouseleave', () => { 收起账务备注浮层(false); });
+    document.body.appendChild(浮层);
+  }
+  const 标题 = String(tr.dataset.acctNoteTitle || '账务备注');
+  const 种类 = String(tr.dataset.noteKind || 'bill');
+  const 房号 = String(tr.dataset.room || '');
+  const 月份 = String(tr.dataset.month || '');
+  const 退房id = String(tr.dataset.checkoutId || '');
+  浮层.innerHTML = `
+    <div class="账注浮头">
+      <span class="账注浮标">${转义(标题)}</span>
+      <button type="button" class="账注浮改钮" id="账注浮层改钮">编辑</button>
+    </div>
+    <div class="账注浮文">${转义(注).replace(/\r?\n/g, '<br>')}</div>`;
+  const 改钮 = 浮层.querySelector('#账注浮层改钮');
+  if (改钮) {
+    改钮.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      收起账务备注浮层(true);
+      打开账务备注弹窗({ 类型: 种类, 房号, 月份, 退房id: 退房id ? Number(退房id) : 0, 当前备注: 注 });
+    });
+  }
+  const rect = tr.getBoundingClientRect();
+  const 宽 = Math.min(360, Math.max(240, window.innerWidth - 24));
+  const 目标左 = Number.isFinite(指针X) ? Math.min(指针X - 36, rect.left + 120) : rect.left + 20;
+  const 左 = Math.max(12, Math.min(window.innerWidth - 宽 - 12, Math.max(rect.left, 目标左)));
+  const 翻下 = rect.top < 110;
+  浮层.style.width = `${宽}px`;
+  浮层.style.left = `${Math.round(左)}px`;
+  if (翻下) {
+    浮层.classList.add('翻下');
+    浮层.style.top = `${Math.round(rect.bottom + 8)}px`;
+  } else {
+    浮层.classList.remove('翻下');
+    浮层.style.top = `${Math.round(rect.top - 8)}px`;
+  }
+  浮层.setAttribute('aria-hidden', 'false');
+  浮层.classList.add('显示');
+}
+
+function 初始化账务备注浮层() {
+  if (typeof document === 'undefined' || !document.addEventListener || window._已绑账注浮层) return;
+  window._已绑账注浮层 = true;
+  document.addEventListener('mouseover', (ev) => {
+    const t = ev.target;
+    if (!t || typeof t.closest !== 'function') return;
+    if (t.closest('#账务备注浮层')) { clearTimeout(_账注关延时器); return; }
+    const tr = t.closest('tr[data-acct-note]');
+    if (!tr || !String(tr.dataset.acctNote || '').trim()) {
+      if (_账注当前目标) 收起账务备注浮层(false);
+      return;
+    }
+    if (_账注当前目标 === tr) { clearTimeout(_账注关延时器); return; }
+    clearTimeout(_账注延时器);
+    clearTimeout(_账注关延时器);
+    _账注当前目标 = tr;
+    const x = ev.clientX;
+    _账注延时器 = setTimeout(() => {
+      if (_账注当前目标 === tr && tr.isConnected) 展示账务备注浮层(tr, x);
+    }, 420);
+  });
+  document.addEventListener('mouseout', (ev) => {
+    const t = ev.target;
+    if (!t || typeof t.closest !== 'function') return;
+    const tr = t.closest('tr[data-acct-note]');
+    if (!tr || tr !== _账注当前目标) return;
+    const 去向 = ev.relatedTarget;
+    if (去向 && typeof 去向.closest === 'function' && (tr.contains(去向) || 去向.closest('#账务备注浮层'))) return;
+    收起账务备注浮层(false);
+  });
+  document.addEventListener('scroll', () => { if (_账注当前目标) 收起账务备注浮层(true); }, true);
+  document.addEventListener('mousedown', (ev) => {
+    const t = ev.target;
+    if (t && typeof t.closest === 'function' && t.closest('#账务备注浮层')) return;
+    if (_账注当前目标) 收起账务备注浮层(true);
+  });
+}
+初始化账务备注浮层();
+
+window.点击行账务备注 = function(btn, ev) {
+  if (ev) ev.stopPropagation();
+  收起账务备注浮层(true);
+  if (!btn || !btn.dataset) return;
+  const ds = btn.dataset;
+  打开账务备注弹窗({
+    类型: ds.noteKind || 'bill',
+    房号: ds.room || '',
+    月份: ds.month || '',
+    退房id: ds.checkoutId ? Number(ds.checkoutId) : 0,
+    当前备注: ds.note || '',
+    来自详情: ds.fromDetail === '1',
+  });
+};
+
+window.打开账务备注弹窗 = function(opts = {}) {
+  const { 类型 = 'bill', 房号 = '', 月份 = '', 退房id = 0, 当前备注 = '', 来自详情 = false } = opts;
+  _账注编辑上下文 = { 类型, 房号, 月份, 退房id, 来自详情 };
+  const 有父窗 = Boolean(document.querySelector('.模态遮罩:not(.子模态遮罩)'));
+  const 开窗 = 有父窗 ? 打开子模态 : 打开模态;
+  const 徽章 = 类型 === 'checkout'
+    ? `${转义(房号)} · 退房记录`
+    : `${转义(房号)} · ${转义(月份)}`;
+  开窗(`
+    <div class="划押壳">
+      <div class="划押头">
+        <div>
+          <div class="划押眉">INTERNAL ACCOUNTING NOTE</div>
+          <h2 class="划押题">账务批注</h2>
+        </div>
+        <span class="划押徽">${徽章}</span>
+      </div>
+      <div class="追缴摘卡" style="font-size:12.5px;color:var(--ink-2);line-height:1.55">
+        仅房东自己可见（鼠标悬浮月租或退房账单行时显示），<b>不会出现在租客账单与分享链接中</b>；已锁定历史月也可直接补充说明，不影响任何金额与总账。
+      </div>
+      <label class="划押卡" for="账务备注输入">
+        <div class="划押卡头"><b>说明内容</b><span>最多 500 字，可留空清空</span></div>
+        <textarea id="账务备注输入" class="账注文本域" rows="4" maxlength="500" placeholder="例：抄表多抄5方已在下月减免25元 / 客人少付1元免收抹零 / 换新电表从0起计">${转义(当前备注)}</textarea>
+      </label>
+      <div class="划押底栏" style="flex-wrap:wrap;gap:8px">
+        <button type="button" class="btn 次" style="margin-right:auto" onclick="document.getElementById('账务备注输入').value=''">清空</button>
+        <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
+        <button type="button" class="btn" onclick="提交账务备注()">保存备注</button>
+      </div>
+    </div>`, '窄');
+  setTimeout(() => {
+    const ta = document.getElementById('账务备注输入');
+    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }, 30);
+};
+
+window.提交账务备注 = async function() {
+  const 上下文 = _账注编辑上下文;
+  if (!上下文) return;
+  const 文本 = String(document.getElementById('账务备注输入')?.value || '').trim().slice(0, 500);
+  let r;
+  if (上下文.类型 === 'checkout' && 上下文.退房id) {
+    r = await api(`/api/checkouts/${Number(上下文.退房id)}/note`, { method: 'POST', body: { 账务备注: 文本 } });
+  } else {
+    r = await api('/api/bills/note', { method: 'POST', body: { 房号: 上下文.房号, 月份: 上下文.月份, 账务备注: 文本 } });
+  }
+  if (r && r.错误) { 提示(r.错误); return; }
+  if (上下文.类型 === 'checkout' && 上下文.退房id && Array.isArray(window.退房数据)) {
+    const 记 = window.退房数据.find(x => Number(x.id) === Number(上下文.退房id));
+    if (记) {
+      if (文本) 记.账务备注 = 文本;
+      else delete 记.账务备注;
+    }
+  }
+  提示(文本 ? '账务备注已保存' : '账务备注已清空');
+  const 子窗 = document.querySelector('.子模态遮罩');
+  if (子窗) {
+    子窗.remove();
+    子模态初始值 = '';
+    if (上下文.来自详情 && 上下文.退房id && typeof window.打开退房详情 === 'function') {
+      if (typeof window.过滤退房 === 'function' && document.getElementById('退房记录表')) window.过滤退房();
+      window.打开退房详情(Number(上下文.退房id));
+      return;
+    }
+  } else {
+    关闭模态();
+  }
+  if (typeof 渲染 === 'function') await 渲染();
+};
+
 
 

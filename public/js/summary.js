@@ -1,16 +1,17 @@
 // ============ 账单（总账单 + 月度账单） ============
 let 账单tab = 读状态('账单tab', '月度账单'); let 汇总类型 = 读状态('汇总类型', '月租'); let 汇总月份 = 读状态('汇总月份', null); let 账单状态筛选 = 读状态('账单状态筛选', '全部');
 const 汇总趋势项集 = new Set(['月租', '日租', '支出']); let 汇总趋势跨度 = 读状态('汇总趋势跨度', 6);
-let 日租视图 = 读状态('日租视图', '表格'); let 日租搜索日 = 读状态('日租搜索日', '');
+let 日租视图 = 读状态('日租视图', '表格'); let 支出视图 = 读状态('支出视图', '表格'); let 日租搜索日 = 读状态('日租搜索日', '');
 let 日租姓名筛选 = 读状态('日租姓名筛选', ''); let 日租房号筛选 = 读状态('日租房号筛选', '');   // 只作用在日租的「表格模式」，图表模式按天汇总金额、不看客人
 function 保存汇总状态() {
   写状态('账单tab', 账单tab); 写状态('汇总类型', 汇总类型); 写状态('汇总月份', 汇总月份); 写状态('账单状态筛选', 账单状态筛选);
-  写状态('汇总趋势跨度', 汇总趋势跨度); 写状态('日租视图', 日租视图); 写状态('日租搜索日', 日租搜索日);
+  写状态('汇总趋势跨度', 汇总趋势跨度); 写状态('日租视图', 日租视图); 写状态('支出视图', 支出视图); 写状态('日租搜索日', 日租搜索日);
   写状态('日租姓名筛选', 日租姓名筛选); 写状态('日租房号筛选', 日租房号筛选);
 }
 async function 渲染账单(容器) {
   if (!汇总月份) 汇总月份 = 全局.settings.当前月份;
   保存汇总状态();
+  if (typeof 写入当前路由 === 'function') 写入当前路由(false);
   const 月 = 汇总月份;
   const [s, 账单, daily, 支出, 历史汇总] = await Promise.all([
     api(`/api/summary?month=${月}`),
@@ -45,12 +46,14 @@ async function 渲染账单(容器) {
          <button class="btn 次" style="margin-left:auto" onclick="日租视图='${日租视图==='表格'?'图表':'表格'}';渲染()">${日租视图==='表格'?'图表模式':'表格模式'}</button>` : ''}
     ${汇总类型 === '月租' ? `<select onchange="账单状态筛选=this.value;渲染()">
       <option value="全部" ${账单状态筛选==='全部'?'selected':''}>全部状态</option>
+      <option value="实收" ${账单状态筛选==='实收'?'selected':''}>实收</option>
       <option value="已核收" ${账单状态筛选==='已核收'?'selected':''}>已核收</option>
       <option value="新租" ${账单状态筛选==='新租'?'selected':''}>新租</option>
       <option value="未交" ${账单状态筛选==='未交'?'selected':''}>未交</option>
       <option value="欠款" ${账单状态筛选==='欠款'?'selected':''}>欠款</option>
       <option value="未出租" ${账单状态筛选==='未出租'?'selected':''}>未出租</option>
     </select>` : ''}
+    ${汇总类型 === '支出' ? `<button class="btn 次" style="margin-left:auto" onclick="支出视图='${支出视图==='表格'?'图表':'表格'}';渲染()">${支出视图==='表格'?'图表模式':'表格模式'}</button>` : ''}
   </div>`;
 
   let 明细卡片HTML = '';
@@ -77,9 +80,9 @@ async function 渲染账单(容器) {
     明细卡片HTML = `<div class="卡片">
       <div class="月租表头行"><h2 style="margin:0">支出（${月}）${锁定徽章(月)}</h2><div class="月租表统计"><span>合计 <b>${金额HTML(合计)}</b></span></div></div>
       ${子筛选HTML}
-      <div class="表格容器"><table><tr><th>日期</th><th>事项</th><th class="数字">金额</th><th>备注</th></tr>
+      ${支出视图 === '图表' ? 支出图表(tList, 月) : `<div class="表格容器"><table><tr><th>日期</th><th>事项</th><th class="数字">金额</th><th>备注</th></tr>
         ${tList.map(t => `<tr><td>${转义(t.日期)}</td><td>${转义(t.事项)}</td><td class="数字">${数字(t.金额)}</td><td>${转义(t.备注||'')}</td></tr>`).join('') || '<tr><td colspan="4" class="空">暂无支出</td></tr>'}
-      </table></div></div>`;
+      </table></div>`}</div>`;
   }
 
   const 总收入 = (Number(s.月租已收) || 0) + (Number(s.日租已收) || 0);
@@ -436,13 +439,21 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
   const 实收 = 实收分 / 100;
   const 未收 = 未收分 / 100;
   const 进度 = 应收 > 0 ? Math.min(100, Math.round((实收 / 应收) * 100)) : 0;
+  const 行有实收 = b => {
+    if (!b || b.状态 === '未出租') return false;
+    const 本行 = (Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0);
+    if (本行 > 0) return true;
+    return Array.isArray(b.前任退房) && b.前任退房.some(p => ((Number(p.实收) || 0) + (Number(p.补缴) || 0) + (Number(p.新收押金) || 0) + (Number(p.预缴) || 0)) > 0);
+  };
   const 显示账单 = 账单状态筛选 === '全部'
     ? 账单
-    : (账单状态筛选 === '新租'
-      ? 账单.filter(b => b.当月新租 && b.状态 !== '未出租' && b.状态 !== '已退房')
-      : (账单状态筛选 === '已退房'
-        ? 账单.filter(b => b.状态 === '已退房' || (Array.isArray(b.前任退房) && b.前任退房.length > 0))
-        : 账单.filter(b => b.状态 === 账单状态筛选)));
+    : (账单状态筛选 === '实收'
+      ? 账单.filter(行有实收)
+      : (账单状态筛选 === '新租'
+        ? 账单.filter(b => b.当月新租 && b.状态 !== '未出租' && b.状态 !== '已退房')
+        : (账单状态筛选 === '已退房'
+          ? 账单.filter(b => b.状态 === '已退房' || (Array.isArray(b.前任退房) && b.前任退房.length > 0))
+          : 账单.filter(b => b.状态 === 账单状态筛选))));
   const 倒补状态HTML = (条, 可操作) => {
     const 态 = 条 && 条.倒补状态;
     if (!态) return '';
@@ -501,25 +512,41 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
       const 可操作倒补 = !只读 && !月份锁定(月);
       const 主倒补 = 已退房 ? 倒补状态HTML(b, 可操作倒补) : '';
       const 交租日期列 = 空列 ? (b.退房日期 ? `${转义(b.退房日期)} 退` : '—') : 转义(b.交租日期 || '');
-      const 折叠钮 = 前任列表.length ? `<button type="button" class="前任折叠钮${有前任待补 ? ' 有待补' : ''}" onclick="切换前任展开('${转义(键)}')" title="查看前任退房记录">${已展开 ? '▾' : '▸'} 前任(${前任列表.length})${有前任待补 ? '·待补' : ''}</button>` : '';
-      const 主行 = `<tr><td><b>${转义(b.房号)}</b>${折叠钮}</td><td>${徽章HTML}${主倒补}${欠款提示 ? ` <span style="color:var(--红);font-size:var(--fs-xs);font-variant-numeric:tabular-nums">${欠款提示}</span>` : ''}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${交租日期列}</td><td class="数字">${房租列}</td>${有押金 ? `<td class="数字">${空列 ? '—' : (b.新收押金 ? 数字(b.新收押金) : '')}</td>` : ''}<td class="数字">${管理费列}</td><td class="数字">${空列 ? '—' : 数字(b.水费)}</td><td class="数字">${空列 ? '—' : 数字(b.电费)}</td><td class="数字">${空列 ? '—' : (b.结转 ? 数字(b.结转) : '')}</td><td class="数字">${当月实收 > 0 ? 数字(当月实收) : '<span style="color:var(--次文字)">—</span>'}</td>${操作}</tr>`;
+      const 折叠钮 = 前任列表.length ? `<button type="button" class="前任折叠钮${有前任待补 ? ' 有待补' : ''}" data-key="${转义(键)}" onclick="切换前任展开(this.dataset.key)" title="查看前任退房记录">${已展开 ? '▾' : '▸'} 前任(${前任列表.length})${有前任待补 ? '·待补' : ''}</button>` : '';
+      const 账注 = String(b.账务备注 || '').trim();
+      const 账注钮 = 账注
+        ? `<button type="button" class="账注徽章" data-note-kind="bill" data-room="${转义(b.房号)}" data-month="${转义(月)}" data-note="${转义(账注)}" onclick="点击行账务备注(this, event)" title="查看或编辑账务备注">注</button>`
+        : `<button type="button" class="账注轻钮" data-note-kind="bill" data-room="${转义(b.房号)}" data-month="${转义(月)}" data-note="" onclick="点击行账务备注(this, event)" title="添加账务备注">注+</button>`;
+      const 主行属性 = `data-note-kind="bill" data-room="${转义(b.房号)}" data-month="${转义(月)}"${账注 ? ` data-acct-note="${转义(账注)}" data-acct-note-title="${转义(`${b.房号} · ${月} 账务备注`)}"` : ''}`;
+      const 主行 = `<tr${账注 ? ' class="有账务备注"' : ''} ${主行属性}><td><b>${转义(b.房号)}</b>${账注钮}${折叠钮}</td><td>${徽章HTML}${主倒补}${欠款提示 ? ` <span style="color:var(--红);font-size:var(--fs-xs);font-variant-numeric:tabular-nums">${欠款提示}</span>` : ''}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${交租日期列}</td><td class="数字">${房租列}</td>${有押金 ? `<td class="数字">${空列 ? '—' : (b.新收押金 ? 数字(b.新收押金) : '')}</td>` : ''}<td class="数字">${管理费列}</td><td class="数字">${空列 ? '—' : 数字(b.水费)}</td><td class="数字">${空列 ? '—' : 数字(b.电费)}</td><td class="数字">${空列 ? '—' : (b.结转 ? 数字(b.结转) : '')}</td><td class="数字">${当月实收 > 0 ? 数字(当月实收) : '<span style="color:var(--次文字)">—</span>'}</td>${操作}</tr>`;
       const 子行们 = (前任列表.length && 已展开) ? 前任列表.map(p => {
         const 前实收 = (p.实收 || 0) + (p.补缴 || 0) + (p.新收押金 || 0) + (p.预缴 || 0);
         const 跨月空 = Boolean(p.跨月倒补);
         const 退注 = (!p.倒补状态 && Number(p.退入金额) > 0) ? ` <span style="color:var(--次文字);font-size:var(--fs-xs)">(退¥${数字(p.退入金额)})</span>` : '';
         const 子倒补 = 倒补状态HTML(p, 可操作倒补);
-        return `<tr class="前任退房子行"><td><span class="前任子标">前任 ${转义(p.租客 || '—')}</span></td><td>${状态徽章('已退房')}${子倒补}${退注}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(p.退房日期 || p.交租日期 || '')}</td><td class="数字">${跨月空 ? '—' : 数字(p.房租 || 0)}</td>${有押金 ? `<td class="数字">${!跨月空 && p.新收押金 ? 数字(p.新收押金) : ''}</td>` : ''}<td class="数字">${跨月空 ? '—' : 数字(p.管理费 || 0)}</td><td class="数字">${跨月空 ? '—' : 数字(p.水费 || 0)}</td><td class="数字">${跨月空 ? '—' : 数字(p.电费 || 0)}</td><td class="数字">${!跨月空 && p.结转 ? 数字(p.结转) : ''}</td><td class="数字">${前实收 > 0 ? 数字(前实收) : '<span style="color:var(--次文字)">—</span>'}</td>${显示操作列 ? '<td></td>' : ''}</tr>`;
+        const 前注 = String(p.账务备注 || '').trim();
+        const 前注钮 = p.退房id
+          ? (前注
+            ? `<button type="button" class="账注徽章" data-note-kind="checkout" data-checkout-id="${Number(p.退房id)}" data-room="${转义(b.房号)}" data-note="${转义(前注)}" onclick="点击行账务备注(this, event)" title="查看或编辑退房账务备注">注</button>`
+            : `<button type="button" class="账注轻钮" data-note-kind="checkout" data-checkout-id="${Number(p.退房id)}" data-room="${转义(b.房号)}" data-note="" onclick="点击行账务备注(this, event)" title="添加账务备注">注+</button>`)
+          : '';
+        const 子行属性 = p.退房id
+          ? `data-note-kind="checkout" data-checkout-id="${Number(p.退房id)}" data-room="${转义(b.房号)}"${前注 ? ` data-acct-note="${转义(前注)}" data-acct-note-title="${转义(`${b.房号}（前任退房 · ${p.退房日期 || 月}）账务备注`)}"` : ''}`
+          : '';
+        return `<tr class="前任退房子行${前注 ? ' 有账务备注' : ''}" ${子行属性}><td><span class="前任子标">前任 ${转义(p.租客 || '—')}</span>${前注钮}</td><td>${状态徽章('已退房')}${子倒补}${退注}</td><td style="color:var(--次文字);font-variant-numeric:tabular-nums">${转义(p.退房日期 || p.交租日期 || '')}</td><td class="数字">${跨月空 ? '—' : 数字(p.房租 || 0)}</td>${有押金 ? `<td class="数字">${!跨月空 && p.新收押金 ? 数字(p.新收押金) : ''}</td>` : ''}<td class="数字">${跨月空 ? '—' : 数字(p.管理费 || 0)}</td><td class="数字">${跨月空 ? '—' : 数字(p.水费 || 0)}</td><td class="数字">${跨月空 ? '—' : 数字(p.电费 || 0)}</td><td class="数字">${!跨月空 && p.结转 ? 数字(p.结转) : ''}</td><td class="数字">${前实收 > 0 ? 数字(前实收) : '<span style="color:var(--次文字)">—</span>'}</td>${显示操作列 ? '<td></td>' : ''}</tr>`;
       }).join('') : '';
       return 主行 + 子行们;
     }).join('')}</table></div></div>`;
 }
 async function 渲染月租(容器) {
   写状态('账单状态筛选', 账单状态筛选);
+  if (typeof 写入当前路由 === 'function') 写入当前路由(false);
   const 月 = 全局.settings.当前月份;
   const 账单 = await api(`/api/bills?month=${月}`);
   const 工具栏HTML = `<div class="工具栏" style="margin-top:12px;margin-bottom:12px">
       <select onchange="账单状态筛选=this.value;渲染()">
         <option value="全部" ${账单状态筛选==='全部'?'selected':''}>全部状态</option>
+        <option value="实收" ${账单状态筛选==='实收'?'selected':''}>实收</option>
         <option value="已核收" ${账单状态筛选==='已核收'?'selected':''}>已核收</option>
         <option value="新租" ${账单状态筛选==='新租'?'selected':''}>新租</option>
         <option value="未交" ${账单状态筛选==='未交'?'selected':''}>未交</option>
@@ -581,6 +608,18 @@ function 日租图表(daily, 月, 单日) {
   }).join('');
   return `<div class="表格容器"><table><tr><th>日期</th><th>金额</th><th class="数字">当日合计</th></tr>
     ${行 || '<tr><td colspan="3" class="空">无日租</td></tr>'}</table></div>`;
+}
+function 支出图表(list, 月) {
+  const 按日 = 按日期分组(list);
+  const 行 = 月内日期们(月, '').map(日期 => {
+    const 笔们 = 按日[日期] || [];
+    if (!笔们.length) return `<tr class="空白日"><td>${中文日期(日期)}</td><td></td><td class="数字"></td></tr>`;
+    const 合计 = 笔们.reduce((s, x) => s + (Number(x.金额) || 0), 0);
+    const 格 = 笔们.map(t => `<span class="图表金额" title="${转义(t.备注 || '')}">${转义(t.事项 || '支出')} ¥${数字(t.金额)}</span>`).join('');
+    return `<tr><td>${中文日期(日期)}</td><td><div class="图表金额行">${格}</div></td><td class="数字">¥${数字(合计)}</td></tr>`;
+  }).join('');
+  return `<div class="表格容器"><table><tr><th>日期</th><th>明细</th><th class="数字">当日合计</th></tr>
+    ${行 || '<tr><td colspan="3" class="空">暂无支出</td></tr>'}</table></div>`;
 }
 
 // ============ 全站统一：上下文感知智能助手抽屉（顶栏单入口 + 快捷键 Ctrl+K / Esc + 场景与单房动态穿透） ============

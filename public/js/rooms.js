@@ -747,7 +747,8 @@ window.保存编辑 = async function(房号) {
   const 额外错 = 校验随从与月价(数据);
   if (额外错) { 提示(额外错); return; }
   if (!(await 询问确认('确认保存？', `${转义(房号)}　房间信息修改`))) return;
-  await api(`/api/rooms/${r.id}`, { method: 'PUT', body: 数据 }); // 房号由 URL 定位，不可改
+  const res = await api(`/api/rooms/${r.id}`, { method: 'PUT', body: 数据 }); // 房号由 URL 定位，不可改
+  if (res && res.错误) { 提示(res.错误); return; }
   提示('已保存'); 关闭模态(); 渲染();
 };
 // 房间详情弹框（Hero + 三核心指标 + 分节明细 + 备注提示卡 + 底部操作）

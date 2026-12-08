@@ -1,6 +1,19 @@
 // ============ 总览（左侧楼层房态工作台 + 右侧总收支与备忘录） ============
 let 总览筛选集 = new Set(读状态('总览筛选集', []));
+let 总览折叠态 = 读状态('总览折叠态', { 杂支: true });
 let 总览待办缓存 = { 房源列表: [], 账单Map: new Map(), 日租Map: new Map(), 空置Map: new Map() };
+
+function 组已折叠(键) {
+  return Boolean(总览折叠态 && typeof 总览折叠态 === 'object' && 总览折叠态[键]);
+}
+window.切换总览折叠 = function(键) {
+  if (!总览折叠态 || typeof 总览折叠态 !== 'object') 总览折叠态 = { 杂支: true };
+  总览折叠态[键] = !Boolean(总览折叠态[键]);
+  写状态('总览折叠态', 总览折叠态);
+  const 收 = Boolean(总览折叠态[键]);
+  document.querySelectorAll(`[data-fold-body="${键}"]`).forEach(el => el.classList.toggle('已折叠', 收));
+  document.querySelectorAll(`[data-fold-head="${键}"]`).forEach(el => el.classList.toggle('已收起', 收));
+};
 
 function 房号归层(房号) {
   const n = parseInt(房号);
@@ -131,16 +144,51 @@ function 取全景副标(c) {
   return c.状态标签 || '—';
 }
 
-function 渲染楼层工作台HTML(卡片列表) {
+function 算总览待收汇总(卡片列表) {
   const 欠款们 = 卡片列表.filter(x => x.样式类 === '欠费').sort(按日期排房卡);
   const 未交们 = 卡片列表.filter(x => x.样式类 === '未交').sort(按日期排房卡);
+  const 欠款分 = 欠款们.reduce((s, c) => s + Math.round(取房卡金额数(c) * 100), 0);
+  const 未交分 = 未交们.reduce((s, c) => s + Math.round(取房卡金额数(c) * 100), 0);
+  const 待补退房们 = ((typeof 全局 !== 'undefined' && 全局 && Array.isArray(全局.退房记录)) ? 全局.退房记录 : [])
+    .filter(r => (Number(r.退入金额) || 0) < 0 && !r.倒补已结清)
+    .sort((a, b) => String(b.日期 || '').localeCompare(String(a.日期 || '')) || (Number(b.id) || 0) - (Number(a.id) || 0));
+  const 退房待补分 = 待补退房们.reduce((s, r) => s + Math.abs(Math.round((Number(r.退入金额) || 0) * 100)), 0);
+  const 欠款总额 = Math.round(欠款分) / 100;
+  const 未交总额 = Math.round(未交分) / 100;
+  const 退房待补总额 = Math.round(退房待补分) / 100;
+  const 待收合计 = Math.round(欠款分 + 未交分 + 退房待补分) / 100;
+  return { 欠款们, 未交们, 待补退房们, 欠款总额, 未交总额, 退房待补总额, 待收合计 };
+}
+
+function 取房卡交租日串(c, 查看月) {
+  if (c && c.账单 && c.账单.交租日期) return String(c.账单.交租日期).slice(0, 10);
+  if (c && c.房 && c.房.入住日 && 查看月) {
+    const 号 = Number(String(c.房.入住日).split('-')[2]);
+    const [y, m] = String(查看月).split('-').map(Number);
+    if (号 > 0 && y > 0 && m > 0) {
+      const 末日 = new Date(y, m, 0).getDate();
+      return `${查看月}-${String(Math.min(号, 末日)).padStart(2, '0')}`;
+    }
+  }
+  return '';
+}
+
+function 房卡是否已到交租日(c, 今日串, 查看月) {
+  const 日串 = 取房卡交租日串(c, 查看月);
+  if (!日串 || !今日串) return false;
+  const 今日月 = 今日串.slice(0, 7);
+  if (查看月 < 今日月) return true;
+  if (查看月 > 今日月) return false;
+  return 日串 <= 今日串;
+}
+
+function 渲染楼层工作台HTML(卡片列表) {
+  const { 欠款们, 未交们, 待补退房们, 欠款总额, 未交总额, 退房待补总额, 待收合计 } = 算总览待收汇总(卡片列表);
   const 待发们 = 卡片列表.filter(x => x.样式类 === '待发').sort(按日期排房卡);
   const 空房们 = 卡片列表.filter(x => x.分类 === '空置');
   const 脏房们 = 卡片列表.filter(x => x.样式类 === '空置脏' || x.样式类 === '日租脏房');
   const 月租们 = 卡片列表.filter(x => x.分类 === '月租');
   const 日租们 = 卡片列表.filter(x => x.分类 === '日租');
-  const 欠款总额 = 欠款们.reduce((s, c) => s + 取房卡金额数(c), 0);
-  const 未交总额 = 未交们.reduce((s, c) => s + 取房卡金额数(c), 0);
 
   const 组 = {};
   for (const c of 卡片列表) {
@@ -165,8 +213,7 @@ function 渲染楼层工作台HTML(卡片列表) {
   const 简左 = c => {
     const 房 = c.房;
     const 日 = 房 && 房.入住日 ? `${Number(String(房.入住日).split('-')[2])}号` : '';
-    const 名 = (房 && 房.租客姓名) ? String(房.租客姓名).trim() : '';
-    return [日, 名].filter(Boolean).join(' · ') || '—';
+    return 日 || '—';
   };
 
   const 渲染发送状态 = c => {
@@ -175,39 +222,39 @@ function 渲染楼层工作台HTML(卡片列表) {
     const 房 = 转义(c.房号);
     const 日 = 转义(b.交租日期 || '');
     if (b.待发送) {
-      return `<button type="button" class="待办钮 待发送钮" onclick="event.stopPropagation();发送跳转('${房}','${日}')">发送</button>`;
+      return `<button type="button" class="待办钮 待发送钮" data-room="${房}" data-date="${日}" onclick="event.stopPropagation();发送跳转(this.dataset.room,this.dataset.date)">发送</button>`;
     }
-    return `<button type="button" class="待办钮 已发送钮" onclick="event.stopPropagation();发送跳转('${房}','${日}')" title="点击查看租客账单">已发送 ✓</button>`;
+    return `<button type="button" class="待办钮 已发送钮" data-room="${房}" data-date="${日}" onclick="event.stopPropagation();发送跳转(this.dataset.room,this.dataset.date)" title="点击查看租客账单">已发送 ✓</button>`;
   };
 
-  const 渲染待处理组 = (标题, 点色类, 列表, 总额) => {
-    if (!列表.length) return '';
+  const 包装待办折叠组 = (折叠键, 点色类, 标题, 右侧统计, 行列表HTML) => {
+    const 收 = 组已折叠(折叠键);
     return `
       <div class="待办组">
-        <div class="待办组头">
+        <div class="待办组头 可折${收 ? ' 已收起' : ''}" data-fold-head="${折叠键}" onclick="切换总览折叠('${折叠键}')">
           <span class="待办组名"><i class="${点色类}"></i>${标题}</span>
-          <span class="待办组数">${列表.length} 间${总额 > 0 ? ` · ¥${千分位(总额)}` : ''}</span>
+          <span class="待办组数">${右侧统计}</span>
         </div>
-        ${列表.map(c => {
-          const 额 = 取房卡金额数(c);
-          const 欠押额 = Math.round((Number(c.房 && c.房.待补押金) || 0) + (Number(c.房 && c.房.待补房卡押金) || 0));
-          return `<div class="待办行" onclick="点工作台房间('${转义(c.房号)}')" onmouseenter="高亮全景房('${转义(c.房号)}')" onmouseleave="高亮全景房('')">
-            <b class="待办房">${转义(c.房号)}</b>
-            <span class="待办副">${转义(简左(c))}${欠押额 > 0 ? ` <em style="font-style:normal;color:var(--warn-text,#b45309);font-weight:600">· 欠押金 ¥${千分位(欠押额)}</em>` : ''}</span>
-            <span class="待办钱 ${点色类 === '红' ? '红' : ''}">${额 > 0 ? '¥' + 千分位(额) : ''}${欠押额 > 0 && 额 <= 0 ? `<small style="color:var(--warn-text,#b45309)">押¥${千分位(欠押额)}</small>` : ''}</span>
-            ${渲染发送状态(c)}
-          </div>`;
-        }).join('')}
+        <div class="待办组体${收 ? ' 已折叠' : ''}" data-fold-body="${折叠键}">${行列表HTML}</div>
       </div>`;
   };
 
-  // 退房需补缴（退入金额 < 0 且尚未倒补结清）：独立存于退房记录，即使房间已新租给下一任租客也不冲突
-  const 待补退房们 = ((typeof 全局 !== 'undefined' && 全局 && Array.isArray(全局.退房记录)) ? 全局.退房记录 : [])
-    .filter(r => (Number(r.退入金额) || 0) < 0 && !r.倒补已结清)
-    .sort((a, b) => String(b.日期 || '').localeCompare(String(a.日期 || '')) || (Number(b.id) || 0) - (Number(a.id) || 0));
-  const 退房待补总额 = 待补退房们.reduce((s, r) => s + Math.abs(Math.round(Number(r.退入金额) || 0)), 0);
+  const 渲染待处理组 = (折叠键, 标题, 点色类, 列表, 总额) => {
+    if (!列表.length) return '';
+    const 行HTML = 列表.map(c => {
+      const 额 = 取房卡金额数(c);
+      const 是欠款 = c.样式类 === '欠费';
+      const 欠押额 = Math.round((Number(c.房 && c.房.待补押金) || 0) + (Number(c.房 && c.房.待补房卡押金) || 0));
+      return `<div class="待办行" data-room="${转义(c.房号)}" onclick="点工作台房间(this.dataset.room)" onmouseenter="高亮全景房(this.dataset.room)" onmouseleave="高亮全景房('')">
+        <b class="待办房">${转义(c.房号)}</b>
+        <span class="待办副">${转义(简左(c))}${欠押额 > 0 ? ` <em style="font-style:normal;color:var(--warn-text,#b45309);font-weight:600">· 欠押金 ¥${千分位(欠押额)}</em>` : ''}</span>
+        <span class="待办钱 ${是欠款 ? '红' : ''}">${额 > 0 ? '¥' + 千分位(额) : ''}${欠押额 > 0 && 额 <= 0 ? `<small style="color:var(--warn-text,#b45309)">押¥${千分位(欠押额)}</small>` : ''}</span>
+        ${渲染发送状态(c)}
+      </div>`;
+    }).join('');
+    return 包装待办折叠组(折叠键, 点色类, 标题, `${列表.length} 间${总额 > 0 ? ` · ¥${千分位(总额)}` : ''}`, 行HTML);
+  };
 
-  const 待收合计 = 欠款总额 + 未交总额 + 退房待补总额;
   const 待收间数 = 欠款们.length + 未交们.length + 待补退房们.length;
   const 欠款比 = 待收合计 > 0 ? Math.round((欠款总额 / 待收合计) * 100) : 0;
   const 未交比 = 待收合计 > 0 ? Math.round((未交总额 / 待收合计) * 100) : 0;
@@ -222,60 +269,189 @@ function 渲染楼层工作台HTML(卡片列表) {
     if (欠款们.some(x => x.房号 === c.房号) || 未交们.some(x => x.房号 === c.房号)) return false;
     return true;
   });
-  const 渲染退房待补组 = () => {
-    if (!待补退房们.length) return '';
-    return `
-      <div class="待办组">
-        <div class="待办组头">
-          <span class="待办组名"><i class="橙"></i>退房待补缴</span>
-          <span class="待办组数">${待补退房们.length} 笔 · ¥${千分位(退房待补总额)}</span>
-        </div>
-        ${待补退房们.map(r => {
-          const 应补 = Math.abs(Math.round(Number(r.退入金额) || 0));
-          const 已重租 = 卡片列表.some(c => c.房号 === r.房号 && c.分类 === '月租');
-          const 客名 = (r.租客 || (r.房间快照 && r.房间快照.租客姓名) || '').trim() || '前任租客';
-          return `<div class="待办行" onclick="打开退房补缴弹窗(${Number(r.id)})" onmouseenter="高亮全景房('${转义(r.房号)}')" onmouseleave="高亮全景房('')">
-            <b class="待办房">${转义(r.房号)}</b>
-            <span class="待办副">前任 ${转义(客名)} · ${转义(r.日期 || '')} 退${已重租 ? ' <em style="font-style:normal;color:var(--次文字)">(已重租·互不冲突)</em>' : ''}</span>
-            <span class="待办钱 红">¥${千分位(应补)}</span>
-            <button type="button" class="待办钮 待发送钮" onclick="event.stopPropagation();打开退房补缴弹窗(${Number(r.id)})">处理</button>
-          </div>`;
-        }).join('')}
+  // 1. 日租待办：包含日租到期（超期/今日到期/钟点房）与日租退房脏房待保洁（剔除月租空置脏房）
+  const 日租待办们 = 卡片列表
+    .filter(c => {
+      if (c.分类 !== '日租') return false;
+      if (c.样式类 === '日租脏房') return true;
+      const dr = c.日租;
+      return Boolean(dr && dr.状态 === '在住' && (dr.已超期 || dr.今日到期 || dr.房型 === '钟点'));
+    })
+    .sort((a, b) => {
+      const 权重 = c => {
+        if (c.样式类 === '日租脏房') return 2;
+        const d = c.日租;
+        if (d.已超期 || (d.房型 === '钟点' && d.剩余分钟 != null && d.剩余分钟 <= 0)) return 0;
+        return 1;
+      };
+      return 权重(a) - 权重(b) || String(a.房号).localeCompare(String(b.房号), 'zh-CN', { numeric: true });
+    });
+  const 渲染日租待办组 = () => {
+    if (!日租待办们.length) return '';
+    const 行HTML = 日租待办们.map(c => {
+      if (c.样式类 === '日租脏房') {
+        const 退时 = (c.日租 && c.日租.退房时间 && typeof 时刻 === 'function') ? 时刻(c.日租.退房时间) : '';
+        const 副文 = 退时 ? `退房 · ${退时}` : '日租退房 · 待搞卫生';
+        return `<div class="待办行" data-room="${转义(c.房号)}" onclick="点工作台房间(this.dataset.room)" onmouseenter="高亮全景房(this.dataset.room)" onmouseleave="高亮全景房('')">
+          <b class="待办房">${转义(c.房号)}</b>
+          <span class="待办副">${转义(副文)}</span>
+          <span class="待办未抄" style="color:var(--warn-text,#b45309)">待保洁</span>
+          <button type="button" class="待办钮 已发送钮" data-room="${转义(c.房号)}" onclick="event.stopPropagation();完成待办保洁(this.dataset.room,'日租')" title="卫生搞完后点击恢复为净房">设为净房</button>
+        </div>`;
+      }
+      const dr = c.日租;
+      const 钟点 = dr.房型 === '钟点';
+      const 副文 = 钟点
+        ? `钟点 ${dr.时长小时 || 3}h`
+        : (dr.已超期 && dr.到期日 ? `${短日期(dr.到期日)} 到期` : `住 ${dr.天数 || 1} 天`);
+      let 态HTML = `<span class="待办钱" style="color:var(--warn-text,#b45309)">今天到期</span>`;
+      if (dr.已超期) {
+        态HTML = '<span class="待办钱 红">已超期</span>';
+      } else if (钟点) {
+        if (dr.剩余分钟 != null && dr.剩余分钟 <= 0) {
+          态HTML = '<span class="待办钱 红">已到点</span>';
+        } else {
+          const 到点 = typeof 时刻到点 === 'function' ? 时刻到点(dr.预计退房) : '';
+          态HTML = `<span class="待办钱" style="color:var(--warn-text,#b45309)">${转义(到点 || '待退')} 到点</span>`;
+        }
+      }
+      return `<div class="待办行" data-room="${转义(c.房号)}" onclick="点工作台房间(this.dataset.room)" onmouseenter="高亮全景房(this.dataset.room)" onmouseleave="高亮全景房('')">
+        <b class="待办房">${转义(c.房号)}</b>
+        <span class="待办副">${转义(副文)}</span>
+        ${态HTML}
+        <button type="button" class="待办钮 待发送钮" data-room="${转义(c.房号)}" onclick="event.stopPropagation();房间退房(this.dataset.room)" title="直接办理退房转待保洁（如需续住请点此行）">退房</button>
       </div>`;
-  };
-  const 渲染仅欠押组 = () => {
-    if (!仅欠押们.length) return '';
-    const 总 = 仅欠押们.reduce((s, c) => s + (Number(c.房.待补押金) || 0) + (Number(c.房.待补房卡押金) || 0), 0);
-    return `
-      <div class="待办组">
-        <div class="待办组头">
-          <span class="待办组名"><i class="黄"></i>押金未结清</span>
-          <span class="待办组数">${仅欠押们.length} 间 · ¥${千分位(总)}</span>
-        </div>
-        ${仅欠押们.map(c => {
-          const 待 = Math.round((Number(c.房.待补押金) || 0) + (Number(c.房.待补房卡押金) || 0));
-          return `<div class="待办行" onclick="点工作台房间('${转义(c.房号)}')" onmouseenter="高亮全景房('${转义(c.房号)}')" onmouseleave="高亮全景房('')">
-            <b class="待办房">${转义(c.房号)}</b>
-            <span class="待办副">${转义(简左(c))} · 押金未结清</span>
-            <span class="待办钱" style="color:var(--warn-text,#b45309)">¥${千分位(待)}</span>
-            ${渲染发送状态(c)}
-          </div>`;
-        }).join('')}
-      </div>`;
+    }).join('');
+    return 包装待办折叠组('待办_日租', '紫', '日租待办', `${日租待办们.length} 间`, 行HTML);
   };
 
+  // 判断月租房本月交租日是否已到（今天 5 号则 1~5 号为已到）
+  const 今日串 = typeof 今天 === 'function' ? 今天() : '';
+  const 当前查看月 = (typeof 全局 !== 'undefined' && 全局 && 全局.settings && 全局.settings.当前月份) || 今日串.slice(0, 7);
+  const 是否已到交租日 = c => 房卡是否已到交租日(c, 今日串, 当前查看月);
+
+  // 2. 未发送：到了本月交租日但还没抄表或还没发送的账单（不含下方「欠款」里的旧欠款房）
+  const 未发送们 = 月租们
+    .filter(c => {
+      const b = c.账单;
+      return Boolean(b && b.状态 !== '已核收' && b.状态 !== '欠款' && 是否已到交租日(c) && (!b.可计算 || b.待发送));
+    })
+    .sort(按日期排房卡);
+  const 未发送房号集 = new Set(未发送们.map(c => c.房号));
+  const 渲染未发送组 = () => {
+    if (!未发送们.length) return '';
+    const 总额 = 未发送们.reduce((s, c) => s + (c.账单 && c.账单.可计算 ? (Number(c.账单.应付租金) || 0) : 0), 0);
+    const 行HTML = 未发送们.map(c => {
+      const b = c.账单 || {};
+      const 额 = b.可计算 ? (Number(b.应付租金) || 0) : 0;
+      const 欠押额 = Math.round((Number(c.房 && c.房.待补押金) || 0) + (Number(c.房 && c.房.待补房卡押金) || 0));
+      const 钮HTML = !b.可计算
+        ? `<button type="button" class="待办钮 待抄表钮" data-room="${转义(c.房号)}" onclick="event.stopPropagation();跳去抄表(this.dataset.room)" title="点击去录入本月水电读数">未抄表</button>`
+        : `<button type="button" class="待办钮 待发送钮" data-room="${转义(c.房号)}" data-date="${转义(b.交租日期 || '')}" onclick="event.stopPropagation();发送跳转(this.dataset.room,this.dataset.date)" title="点击去发送账单">发送</button>`;
+      return `<div class="待办行" data-room="${转义(c.房号)}" onclick="点工作台房间(this.dataset.room)" onmouseenter="高亮全景房(this.dataset.room)" onmouseleave="高亮全景房('')">
+        <b class="待办房">${转义(c.房号)}</b>
+        <span class="待办副">${转义(简左(c))}${欠押额 > 0 ? ` <em style="font-style:normal;color:var(--warn-text,#b45309);font-weight:600">· 欠押金 ¥${千分位(欠押额)}</em>` : ''}</span>
+        <span class="待办钱">${额 > 0 ? '¥' + 千分位(额) : ''}</span>
+        ${钮HTML}
+      </div>`;
+    }).join('');
+    return 包装待办折叠组('待办_未发', '蓝', '未发送', `${未发送们.length} 间${总额 > 0 ? ` · ¥${千分位(总额)}` : ''}`, 行HTML);
+  };
+
+  // 3. 欠款：合并欠款与未交（已发单或未进未发送组）；上月欠款房如到本月交租期仍未抄表/未发单直接标红警示
+  const 欠款组房们 = [...欠款们, ...未交们.filter(c => !未发送房号集.has(c.房号))].sort(按日期排房卡);
+  const 渲染欠款合并组 = () => {
+    const 组总笔数 = 欠款组房们.length + 待补退房们.length + 仅欠押们.length;
+    if (!组总笔数) return '';
+    const 押总 = 仅欠押们.reduce((s, c) => s + (Number(c.房.待补押金) || 0) + (Number(c.房.待补房卡押金) || 0), 0);
+    const 组未收分 = 欠款组房们.reduce((s, c) => s + Math.round(取房卡金额数(c) * 100), 0)
+      + Math.round(退房待补总额 * 100) + Math.round(押总 * 100);
+    const 组总额 = Math.round(组未收分) / 100;
+
+    const 退补行们 = 待补退房们.map(r => {
+      const 应补 = Math.round(Math.abs(Number(r.退入金额) || 0) + 1e-9);
+      const 已重租 = 卡片列表.some(c => c.房号 === r.房号 && c.分类 === '月租');
+      return `<div class="待办行" data-room="${转义(r.房号)}" onclick="打开退房补缴弹窗(${Number(r.id)})" onmouseenter="高亮全景房(this.dataset.room)" onmouseleave="高亮全景房('')">
+        <b class="待办房">${转义(r.房号)}</b>
+        <span class="待办副">${转义(r.日期 || '')} 退房${已重租 ? ' (已重租)' : ''}</span>
+        <span class="待办钱 红">¥${千分位(应补)}</span>
+        <button type="button" class="待办钮 待发送钮" onclick="event.stopPropagation();打开退房补缴弹窗(${Number(r.id)})">退房补缴</button>
+      </div>`;
+    }).join('');
+
+    const 房行们 = 欠款组房们.map(c => {
+      const b = c.账单 || {};
+      const 额 = 取房卡金额数(c);
+      const 是欠款 = c.样式类 === '欠费';
+      const 欠押额 = Math.round((Number(c.房 && c.房.待补押金) || 0) + (Number(c.房 && c.房.待补房卡押金) || 0));
+      const 欠款到期未办 = 是欠款 && 是否已到交租日(c) && (!b.可计算 || b.待发送);
+      let 右签HTML = '';
+      if (欠款到期未办) {
+        右签HTML = !b.可计算
+          ? `<button type="button" class="待办钮 标红警钮" data-room="${转义(c.房号)}" onclick="event.stopPropagation();跳去抄表(this.dataset.room)" title="该欠款房已到本月交租期但未抄水电表，点此去抄表">未抄表</button>`
+          : `<button type="button" class="待办钮 标红警钮" data-room="${转义(c.房号)}" data-date="${转义(b.交租日期 || '')}" onclick="event.stopPropagation();发送跳转(this.dataset.room,this.dataset.date)" title="该欠款房已到本月交租期但未发送账单，点此去发送">未发送</button>`;
+      } else if ((Number(b.转下月) || 0) > 0) {
+        右签HTML = '<span class="待办态签 滚存">已滚存</span>';
+      } else if (c.样式类 === '未交' || b.状态 === '未交') {
+        右签HTML = '<span class="待办态签 未交">未交</span>';
+      } else {
+        右签HTML = '<span class="待办态签 欠款">欠款</span>';
+      }
+      const 到期提醒 = 欠款到期未办 ? ` · 已到期${!b.可计算 ? '未抄表' : '未发单'}` : '';
+      return `<div class="待办行${欠款到期未办 ? ' 逾期标红' : ''}" data-room="${转义(c.房号)}" onclick="点工作台房间(this.dataset.room)" onmouseenter="高亮全景房(this.dataset.room)" onmouseleave="高亮全景房('')">
+        <b class="待办房">${转义(c.房号)}</b>
+        <span class="待办副">${转义(简左(c))}${到期提醒}${欠押额 > 0 ? ` <em style="font-style:normal;color:var(--warn-text,#b45309);font-weight:600">· 欠押金 ¥${千分位(欠押额)}</em>` : ''}</span>
+        <span class="待办钱 ${是欠款 ? '红' : ''}">${额 > 0 ? '¥' + 千分位(额) : ''}${欠押额 > 0 && 额 <= 0 ? `<small style="color:var(--warn-text,#b45309)">押¥${千分位(欠押额)}</small>` : ''}</span>
+        ${右签HTML}
+      </div>`;
+    }).join('');
+
+    const 仅押行们 = 仅欠押们.map(c => {
+      const 待 = Math.round((Number(c.房.待补押金) || 0) + (Number(c.房.待补房卡押金) || 0));
+      return `<div class="待办行" data-room="${转义(c.房号)}" onclick="点工作台房间(this.dataset.room)" onmouseenter="高亮全景房(this.dataset.room)" onmouseleave="高亮全景房('')">
+        <b class="待办房">${转义(c.房号)}</b>
+        <span class="待办副">${转义(简左(c))} · 押金未结清</span>
+        <span class="待办钱" style="color:var(--warn-text,#b45309)">¥${千分位(待)}</span>
+        <span class="待办态签 欠押">欠押金</span>
+      </div>`;
+    }).join('');
+
+    return 包装待办折叠组('待办_欠款', '红', '欠款', `${组总笔数} 项${组总额 > 0 ? ` · ¥${千分位(组总额)}` : ''}`, 退补行们 + 房行们 + 仅押行们);
+  };
+
+  // 4. 月租清洁：空置月租脏房待搞卫生（放在欠款下方）
+  const 月租脏房们 = 卡片列表
+    .filter(c => c.分类 === '空置' && c.样式类 === '空置脏')
+    .sort((a, b) => String(a.房号).localeCompare(String(b.房号), 'zh-CN', { numeric: true }));
+  const 渲染月租清洁组 = () => {
+    if (!月租脏房们.length) return '';
+    const 行HTML = 月租脏房们.map(c => `<div class="待办行" data-room="${转义(c.房号)}" onclick="点工作台房间(this.dataset.room)" onmouseenter="高亮全景房(this.dataset.room)" onmouseleave="高亮全景房('')">
+      <b class="待办房">${转义(c.房号)}</b>
+      <span class="待办副">脏房</span>
+      <span class="待办钱"></span>
+      <button type="button" class="待办钮 已发送钮" data-room="${转义(c.房号)}" onclick="event.stopPropagation();完成待办保洁(this.dataset.room,'空置')" title="卫生搞完后点击恢复为空置净房">设为净房</button>
+    </div>`).join('');
+    return 包装待办折叠组('待办_月清', '黄', '月租清洁', `${月租脏房们.length} 间`, 行HTML);
+  };
+
+  const 待处理头标 = [
+    待收间数 > 0 ? `${待收间数} 待收` : '',
+    未发送们.length > 0 ? `${未发送们.length} 未发` : '',
+    日租待办们.length > 0 ? `${日租待办们.length} 日租` : '',
+    月租脏房们.length > 0 ? `${月租脏房们.length} 清洁` : '',
+  ].filter(Boolean).join(' · ') || '0 项待办';
+
   const 待处理内容 =
-    渲染退房待补组() +
-    渲染待处理组('欠款', '红', 欠款们, 欠款总额) +
-    渲染待处理组('未交', '浅红', 未交们, 未交总额) +
-    渲染仅欠押组() +
-    渲染待处理组('待发单', '蓝', 待发们, 0);
+    渲染日租待办组() +
+    渲染未发送组() +
+    渲染欠款合并组() +
+    渲染月租清洁组();
 
   return `
     <div class="总览全景双栏">
       <div class="卡片 全景卡">
         <div class="全景卡头">
-          <h3>楼层全景</h3>
+          <h3>实时房态</h3>
           ${总览筛选集.size === 0 ? '' : `<span><button type="button" class="淡操作链" onclick="切换总览筛选('全部')">清除筛选</button></span>`}
         </div>
         <div class="总览指标六格">
@@ -312,7 +488,7 @@ function 渲染楼层工作台HTML(卡片列表) {
                 ${房们.map(c => {
                   const 淡化 = !命中筛选(c);
                   const 副 = 取全景副标(c);
-                  return `<button type="button" class="全景房格 ${c.样式类}${淡化 ? ' 淡化' : ''}" data-room="${转义(c.房号)}" onclick="点工作台房间('${转义(c.房号)}')" title="${转义(c.房号)} · ${转义(c.状态标签 || '空闲')}${c.金额文 ? ' ' + c.金额文 : ''}">
+                  return `<button type="button" class="全景房格 ${c.样式类}${淡化 ? ' 淡化' : ''}" data-room="${转义(c.房号)}" onclick="点工作台房间(this.dataset.room)" title="${转义(c.房号)} · ${转义(c.状态标签 || '空闲')}${c.金额文 ? ' ' + c.金额文 : ''}">
                     <span class="格号">${转义(c.房号)}</span>
                     <span class="格副">${转义(副)}</span>
                   </button>`;
@@ -324,8 +500,8 @@ function 渲染楼层工作台HTML(卡片列表) {
 
       <div class="卡片 待处理卡">
         <div class="全景卡头">
-          <h3>待处理</h3>
-          <span>${待收间数} 项待收</span>
+          <h3>待办提醒</h3>
+          <span>${待处理头标}</span>
         </div>
         <div class="待收汇总">
           <div class="待收汇总标">待收合计</div>
@@ -338,7 +514,7 @@ function 渲染楼层工作台HTML(卡片列表) {
           </div>
         </div>
         <div class="待处理表">
-          ${待处理内容 || '<div class="空" style="padding:36px 0">本月账单已全部处理完毕</div>'}
+          ${待处理内容 || '<div class="空" style="padding:36px 0">当前账单与房务已全部处理完毕</div>'}
         </div>
       </div>
     </div>`;
@@ -581,44 +757,317 @@ window.点工作台房间 = async function(房号) {
 };
 
 window.跳转去房间档案 = function() {
+  if (typeof window.导航到 === 'function') { window.导航到('房间'); return; }
   const btn = document.querySelector('.导航 button[data-page="房间"]');
   if (btn) btn.click();
 };
 
+window.总览跳页 = function(页, 月份) {
+  if (typeof window.导航到 === 'function') {
+    window.导航到(页, () => {
+      if (页 === '月度账单' && 月份 && typeof 汇总月份 !== 'undefined') 汇总月份 = 月份;
+    });
+    return;
+  }
+  if (页 === '月度账单' && 月份 && typeof 汇总月份 !== 'undefined') {
+    汇总月份 = 月份;
+  }
+  const btn = document.querySelector(`.侧边栏 button[data-page="${页}"]`);
+  if (btn) btn.click();
+};
+
+window.总览跳月租实收 = function() {
+  if (typeof window.导航到 === 'function') {
+    window.导航到('月租', () => {
+      if (typeof 账单状态筛选 !== 'undefined') {
+        账单状态筛选 = '实收';
+        if (typeof 写状态 === 'function') 写状态('账单状态筛选', '实收');
+      }
+    });
+    return;
+  }
+  if (typeof 账单状态筛选 !== 'undefined') 账单状态筛选 = '实收';
+  总览跳页('月租');
+};
+
+window.总览跳汇总明细 = function(类型, 月份) {
+  const 预设 = () => {
+    if (月份 && typeof 汇总月份 !== 'undefined') 汇总月份 = 月份;
+    if (typeof 汇总类型 !== 'undefined') 汇总类型 = 类型;
+    if (类型 === '日租') {
+      if (typeof 日租搜索日 !== 'undefined') 日租搜索日 = '';
+      if (typeof 日租姓名筛选 !== 'undefined') 日租姓名筛选 = '';
+      if (typeof 日租房号筛选 !== 'undefined') 日租房号筛选 = '';
+      if (typeof 日租视图 !== 'undefined') 日租视图 = '图表';
+    } else if (类型 === '支出') {
+      if (typeof 支出视图 !== 'undefined') 支出视图 = '图表';
+    }
+    if (typeof 保存汇总状态 === 'function') 保存汇总状态();
+  };
+  if (typeof window.导航到 === 'function') {
+    window.导航到('月度账单', 预设);
+    return;
+  }
+  预设();
+  总览跳页('月度账单', 月份);
+};
+
+window.跳去抄表 = function(房号) {
+  const 预设 = () => {
+    if (typeof 抄表房号筛选 !== 'undefined') {
+      抄表房号筛选 = 房号 || '';
+      if (typeof 写状态 === 'function') 写状态('抄表房号筛选', 抄表房号筛选);
+    }
+  };
+  if (typeof window.导航到 === 'function') {
+    window.导航到('抄表', 预设);
+    return;
+  }
+  预设();
+  总览跳页('抄表');
+};
+
+window.完成待办保洁 = async function(房号, 分类) {
+  if (分类 === '日租') {
+    if (typeof window.确认清洁 === 'function') await window.确认清洁(房号);
+    return;
+  }
+  if (!(await 询问确认('确认已搞好卫生？', `${转义(房号)} 将标记为「空置净房」（可正常出租）。`))) return;
+  await window.切换空置脏净(房号);
+};
+
 async function 渲染总览(容器) {
   const 月份 = 全局.settings.当前月份;
-  const [s, 账单列表, 日租态, 备忘, dAll] = await Promise.all([
+  const [s, 账单列表, 日租态, 历史汇总, dAll] = await Promise.all([
     api(`/api/summary?month=${月份}`),
     api(`/api/bills?month=${月份}`),
     api('/api/roomstatus').catch(() => null),
-    api('/api/memos').catch(() => null),
+    api('/api/history').catch(() => []),
     api('/api/all').catch(() => 全局)
   ]);
   if (dAll && dAll.房源) 全局 = dAll;
   if (日租态) 房态数据 = 日租态;
+  if (dAll && Array.isArray(dAll.备忘录) && typeof window.同步悬浮待办胶囊 === 'function') {
+    window.同步悬浮待办胶囊(dAll.备忘录);
+  }
 
   const 卡片列表 = 构建总览房源卡片数据(全局, 账单列表, 日租态, s);
 
   const 不齐条 = s.数据不齐.length ? 折叠卡片('数据不齐', `<h3 style="margin:0;font-size:var(--fs-base);color:var(--红)">数据不齐（${s.数据不齐.length} 间）</h3>`, `
     <div class="表格容器" style="margin-top:10px"><table><tr><th>房号</th><th>缺失项</th></tr>${s.数据不齐.map(x => `<tr><td><b>${转义(x.房号)}</b></td><td style="color:var(--红)">缺：${x.缺失.join('、')}</td></tr>`).join('')}</table></div>`, true) : '';
 
-  const 月租收 = Number(s.月租已收) || 0;
-  const 日租收 = Number(s.日租已收) || 0;
-  const 杂项支 = Number(s.支出) || 0;
-  const 工资支 = Number(s.工资) || 0;
-  const 总收入 = 月租收 + 日租收;
-  const 总支出 = 杂项支 + 工资支;
-  const 支出比 = 总收入 > 0 ? Math.min(100, Math.round(总支出 / 总收入 * 100)) : (总支出 > 0 ? 100 : 0);
-  const 结余比 = Math.max(0, 100 - 支出比);
-  const 月租占比 = 总收入 > 0 ? Math.round(月租收 / 总收入 * 100) : 0;
-  const 日租占比 = 总收入 > 0 ? Math.max(0, 100 - 月租占比) : 0;
-  const 杂支占比 = 总支出 > 0 ? Math.round(杂项支 / 总支出 * 100) : 0;
-  const 工资占比 = 总支出 > 0 ? Math.max(0, 100 - 杂支占比) : 0;
+  const 到分 = v => Math.round((Number(v) || 0) * 100);
+  const 分转元 = f => Math.round(f) / 100;
+  const 格元 = (额, 带正 = false) => {
+    const 值 = Number(额) || 0;
+    const abs = 千分位(Math.abs(值));
+    if (值 < 0) return `-¥${abs}`;
+    return 带正 && 值 > 0 ? `+¥${abs}` : `¥${abs}`;
+  };
+  const 简柱值 = 额 => {
+    const v = Number(额) || 0;
+    const abs = Math.abs(v);
+    const sign = v < 0 ? '-' : '';
+    if (abs >= 10000) return `${sign}${(abs / 10000).toFixed(1)}w`;
+    if (abs >= 1000) return `${sign}${(abs / 1000).toFixed(1)}k`;
+    return `${sign}${Math.round(abs)}`;
+  };
+
+  const 月租收分 = 到分(s.月租已收);
+  const 日租收分 = 到分(s.日租已收);
+  const 杂项支分 = 到分(s.支出);
+  const 工资支分 = 到分(s.工资);
+  const 总收入分 = 月租收分 + 日租收分;
+  const 总支出分 = 杂项支分 + 工资支分;
+  const 账面净分 = s.合计 != null ? 到分(s.合计) : (总收入分 - 总支出分);
+
+  const 月租收 = 分转元(月租收分);
+  const 日租收 = 分转元(日租收分);
+  const 杂项支 = 分转元(杂项支分);
+  const 工资支 = 分转元(工资支分);
+  const 总收入 = 分转元(总收入分);
+  const 总支出 = 分转元(总支出分);
+  const 账面净收支 = 分转元(账面净分);
+
+  const 支出比 = 总收入分 > 0 ? Math.min(100, Math.round(总支出分 / 总收入分 * 100)) : (总支出分 > 0 ? 100 : 0);
+  const 结余比 = 账面净分 < 0 ? 0 : Math.max(0, 100 - 支出比);
+  const 月租占比 = 总收入分 > 0 ? Math.round(月租收分 / 总收入分 * 100) : 0;
+  const 日租占比 = 总收入分 > 0 ? Math.max(0, 100 - 月租占比) : 0;
+  const 杂支占比 = 总支出分 > 0 ? Math.round(杂项支分 / 总支出分 * 100) : 0;
+  const 工资占比 = 总支出分 > 0 ? Math.max(0, 100 - 杂支占比) : 0;
   const 周长 = 314.16;
   const 隙 = (结余比 > 0 && 支出比 > 0) ? 4 : 0;
   const 绿弧 = 结余比 > 0 ? Math.max(0, (结余比 / 100) * 周长 - 隙) : 0;
   const 红弧 = 支出比 > 0 ? Math.max(0, (支出比 / 100) * 周长 - 隙) : 0;
   const 红偏 = -(绿弧 + 隙);
+
+  // 上月环比
+  const 上月 = typeof 加月 === 'function' ? 加月(月份, -1) : '';
+  const 历史数组 = Array.isArray(历史汇总) ? 历史汇总 : [];
+  const 上月条 = 上月 ? 历史数组.find(r => r && r.月份 === 上月) : null;
+  let 上月净值 = null;
+  let 环比HTML = '';
+  if (上月条) {
+    const 上月净分 = 到分(上月条.月租总收) + 到分(上月条.日租总收) - 到分(上月条.支出原始) - 到分(上月条.工资);
+    上月净值 = 分转元(上月净分);
+    const 差值 = 分转元(账面净分 - 上月净分);
+    const 环类 = 差值 > 0 ? '涨' : (差值 < 0 ? '跌' : '平');
+    const 环箭 = 差值 > 0 ? '↑' : (差值 < 0 ? '↓' : '—');
+    环比HTML = `<span class="收支环比 ${环类}" title="对比 ${转义(上月)} 本月净收支 ${格元(上月净值)}">较上月 ${环箭} ¥${千分位(Math.abs(差值))}</span>`;
+  }
+
+  // 本月收租进度（已收 + 已出待收 + 未抄表保底房租管理费；4类房间分布严格互斥求和=在租总间数）
+  const 待收汇总 = 算总览待收汇总(卡片列表);
+  const 月租待收分 = 到分(待收汇总.待收合计);
+  const 月租待收 = 分转元(月租待收分);
+  const 月租们 = 卡片列表.filter(x => x.分类 === '月租');
+  const 今日串基准 = typeof 今天 === 'function' ? 今天() : '';
+  let 未抄保底分 = 0;
+  let 总未抄间数 = 0;
+  let 已清间数 = 0, 欠未间数 = 0, 到期待发间数 = 0, 未到期未抄间数 = 0;
+  for (const c of 月租们) {
+    const b = c.账单 || {};
+    const f = c.房 || {};
+    if (!b.可计算 && b.状态 !== '已核收') {
+      总未抄间数++;
+      const 房租额 = b.房租已预缴 ? 0 : (b.房租 != null ? Number(b.房租) : (Number(f.月租金) || 0));
+      const 管理额 = b.管理费已预缴 ? 0 : (b.管理费 != null ? Number(b.管理费) : (Number(f.管理费) || 0));
+      未抄保底分 += Math.max(0, 到分(房租额)) + Math.max(0, 到分(管理额));
+    }
+    if (c.样式类 === '已核收') {
+      已清间数++;
+    } else if (c.样式类 === '欠费') {
+      欠未间数++;
+    } else if (房卡是否已到交租日(c, 今日串基准, 月份) && (!b.可计算 || b.待发送)) {
+      到期待发间数++;
+    } else if (c.样式类 === '未交' || (b.可计算 && !b.待发送)) {
+      欠未间数++;
+    } else {
+      未到期未抄间数++;
+    }
+  }
+  const 未抄保底 = 分转元(未抄保底分);
+  const 全月预计总盘分 = 月租收分 + 月租待收分 + 未抄保底分;
+  const 全月预计总盘 = 分转元(全月预计总盘分);
+  const 收租进度 = 全月预计总盘分 > 0 ? Math.min(100, Math.round(月租收分 / 全月预计总盘分 * 100)) : (月租们.length > 0 && 月租待收分 === 0 ? 100 : 0);
+  const 待收构成明 = [
+    待收汇总.欠款总额 > 0 ? `欠款 ¥${千分位(待收汇总.欠款总额)}` : '',
+    待收汇总.未交总额 > 0 ? `未交 ¥${千分位(待收汇总.未交总额)}` : '',
+    待收汇总.退房待补总额 > 0 ? `退房待补 ¥${千分位(待收汇总.退房待补总额)}` : ''
+  ].filter(Boolean).join(' + ') || '已无待收';
+
+  // 收入内部拆解：月租（房租/管理、水电、押金、结转、其它）、日租（笔数/日均/在住）
+  const 有效账单 = (Array.isArray(账单列表) ? 账单列表 : []).filter(b => b && b.状态 !== '未出租');
+  const 已计月租房 = new Set();
+  let 房管分 = 0, 水电分 = 0, 押金分 = 0, 结转分 = 0, 其它分 = 0;
+  const 分摊账单行 = item => {
+    if (!item) return;
+    let 剩 = 到分(item.实收) + 到分(item.补缴) + 到分(item.新收押金) + 到分(item.预缴);
+    if (剩 <= 0) return;
+    const take押 = Math.min(剩, Math.max(0, 到分(item.新收押金)));
+    押金分 += take押;
+    剩 -= take押;
+    const 冲分 = item.冲结转 != null
+      ? Math.max(0, 到分(item.冲结转))
+      : Math.min(
+          Math.max(0, 到分(item.结转)),
+          Math.max(0, 到分(item.补缴)) + Math.max(0, 到分(item.实收) - Math.max(0, 到分(item.应付租金) - 到分(item.新收押金)))
+        );
+    const take结 = Math.min(剩, 冲分);
+    结转分 += take结;
+    剩 -= take结;
+    const take补 = Math.min(剩, Math.max(0, 到分(item.倒补实收)));
+    其它分 += take补;
+    剩 -= take补;
+    const 房管额 = (item.房租 != null || item.管理费 != null)
+      ? Math.max(0, 到分(item.房租) + 到分(item.管理费))
+      : Math.max(0, 到分(item.预缴));
+    const 水电额 = item.可计算 ? Math.max(0, 到分(item.水费) + 到分(item.电费)) : 0;
+    const take房管 = Math.min(剩, 房管额);
+    房管分 += take房管;
+    剩 -= take房管;
+    const take水电 = Math.min(剩, 水电额);
+    水电分 += take水电;
+    剩 -= take水电;
+    其它分 += 剩;
+  };
+  for (const b of 有效账单) {
+    if (b.房号) 已计月租房.add(b.房号);
+    分摊账单行(b);
+    if (Array.isArray(b.前任退房)) {
+      for (const p of b.前任退房) 分摊账单行(p);
+    }
+  }
+  const 五项和分 = 房管分 + 水电分 + 押金分 + 结转分 + 其它分;
+  let 余差 = 月租收分 - 五项和分;
+  if (余差 > 0) {
+    let 独立预缴分 = 0;
+    for (const p of (Array.isArray(全局.预缴记录) ? 全局.预缴记录 : [])) {
+      if (p && p.月份 === 月份 && p.房号 && !已计月租房.has(p.房号)) {
+        独立预缴分 += Math.max(0, 到分(p.金额));
+      }
+    }
+    const 归房管 = Math.min(余差, 独立预缴分);
+    房管分 += 归房管;
+    余差 -= 归房管;
+    if (余差 > 0) 押金分 += 余差;
+  } else if (余差 < 0) {
+    let 需扣 = -余差;
+    const 扣其它 = Math.min(需扣, 其它分);
+    其它分 -= 扣其它;
+    需扣 -= 扣其它;
+    if (需扣 > 0) {
+      const 扣房管 = Math.min(需扣, 房管分);
+      房管分 -= 扣房管;
+      需扣 -= 扣房管;
+    }
+    if (需扣 > 0) {
+      const 扣押金 = Math.min(需扣, 押金分);
+      押金分 -= 扣押金;
+      需扣 -= 扣押金;
+    }
+    if (需扣 > 0) {
+      const 扣水电 = Math.min(需扣, 水电分);
+      水电分 -= 扣水电;
+      需扣 -= 扣水电;
+    }
+    if (需扣 > 0) 结转分 = Math.max(0, 结转分 - 需扣);
+  }
+  const 房管实收 = 分转元(房管分);
+  const 水电实收 = 分转元(水电分);
+  const 押金实收 = 分转元(押金分);
+  const 结转实收 = 分转元(结转分);
+  const 其它实收 = 分转元(其它分);
+
+  const 当月日租列表 = (Array.isArray(全局.daily) ? 全局.daily : []).filter(d => String(d.日期 || '').startsWith(月份));
+  const 日租笔数 = 当月日租列表.length;
+  const [年数, 月数] = String(月份).split('-').map(Number);
+  const 该月天数 = (年数 && 月数) ? new Date(年数, 月数, 0).getDate() : 30;
+  const 当日串 = typeof 今天 === 'function' ? 今天() : '';
+  const 日均天数 = (当日串 && 当日串.slice(0, 7) === 月份) ? Math.max(1, Number(当日串.slice(8, 10)) || 1) : 该月天数;
+  const 日租日均 = 日租收 > 0 ? Math.round(日租收 / 日均天数) : 0;
+  const 日租们 = 卡片列表.filter(x => x.分类 === '日租');
+  const 日租在住数 = 日租们.filter(x => x.样式类 === '日租在住').length;
+
+  // 支出构成与当月杂支全量（用于悬浮层内滚动查看，避免页面撑爆）
+  const 当月杂支 = (Array.isArray(全局.transactions) ? 全局.transactions : [])
+    .filter(t => String(t.日期 || '').startsWith(月份))
+    .sort((a, b) => (Number(b.金额) || 0) - (Number(a.金额) || 0) || String(b.日期 || '').localeCompare(String(a.日期 || '')));
+
+  // 近 6 个月账面净收支迷你趋势
+  const 趋势Map = new Map();
+  for (const r of 历史数组) {
+    if (!r || !r.月份) continue;
+    const 收分 = 到分(r.月租总收) + 到分(r.日租总收);
+    const 支分 = 到分(r.支出原始) + 到分(r.工资);
+    趋势Map.set(r.月份, { 月份: r.月份, 收: 分转元(收分), 支: 分转元(支分), 净: 分转元(收分 - 支分) });
+  }
+  趋势Map.set(月份, { 月份, 收: 总收入, 支: 总支出, 净: 账面净收支 });
+  const 近六月 = [...趋势Map.values()]
+    .filter(r => r.月份 <= 月份)
+    .sort((a, b) => String(a.月份).localeCompare(String(b.月份)))
+    .slice(-6);
+  const 趋势极值 = Math.max(1, ...近六月.map(r => Math.abs(Number(r.净) || 0)));
 
   const 上次备份 = String((全局.settings && 全局.settings.上次手动备份) || '').slice(0, 10);
   const 距今 = 上次备份 ? 距今天数(上次备份) : 999;
@@ -641,22 +1090,70 @@ async function 渲染总览(容器) {
       </div>
       <div class="总览右栏">
         <div class="卡片 收支新卡">
-          <div class="收支卡头"><h2>当月收支</h2><span>${月份}</span></div>
-          <div class="收支环区">
-            <div class="收支圆环" role="img" aria-label="净结余 ${结余比}%，支出占收入 ${支出比}%">
-              <svg viewBox="0 0 120 120">
-                <circle cx="60" cy="60" r="50" fill="none" stroke="var(--surface-subtle)" stroke-width="12"/>
-                ${绿弧 > 0 ? `<circle cx="60" cy="60" r="50" fill="none" stroke="var(--收支绿)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${绿弧.toFixed(1)} ${周长}"/>` : ''}
-                ${红弧 > 0 ? `<circle cx="60" cy="60" r="50" fill="none" stroke="var(--收支红)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${红弧.toFixed(1)} ${周长}" stroke-dashoffset="${红偏.toFixed(1)}"/>` : ''}
-              </svg>
-              <div class="环心"><div><b>${结余比}%</b><small>净结余</small></div></div>
+          <div class="收支卡头">
+            <div style="display:flex;align-items:center;gap:6px">
+              <h2>财务简报</h2>
+              <span>${转义(月份)}</span>
+              ${锁定徽章(月份)}
             </div>
-            <div class="收支净区">
-              <div class="净标">净收支</div>
-              <div class="净数"><small>¥</small>${千分位(s.合计)}</div>
-              <div class="净比">
-                <span><i style="background:var(--收支绿)"></i>净结余 ${结余比}%</span>
-                <span><i style="background:var(--收支红)"></i>支出 ${支出比}%</span>
+            <button type="button" class="淡操作链" onclick="总览跳页('月度账单','${转义(月份)}')">收支汇总 ↗</button>
+          </div>
+
+          ${近六月.length ? `
+          <div class="收支趋势顶节">
+            <div class="构成头">
+              <span class="t">趋势</span>
+            </div>
+            <div class="迷你趋势栅格">
+              ${近六月.map(r => {
+                const 净 = Number(r.净) || 0;
+                const 高 = Math.abs(净) > 0 ? Math.max(10, Math.round(Math.abs(净) / 趋势极值 * 100)) : 5;
+                const 当月 = r.月份 === 月份;
+                return `<div class="迷你柱列${当月 ? ' 当前' : ''}" title="${转义(r.月份)}：收入 ¥${千分位(r.收)} / 支出 ¥${千分位(r.支)} / 净 ${格元(净)}">
+                  <span class="迷你柱值${净 < 0 ? ' 负' : ''}">${简柱值(净)}</span>
+                  <div class="迷你柱轨"><i class="${净 < 0 ? '负' : (净 === 0 ? '零' : '正')}" style="height:${高}%"></i></div>
+                  <span class="迷你柱月">${Number(String(r.月份).slice(5, 7))}月</span>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>` : ''}
+
+          <div class="收支构成节" style="${近六月.length ? '' : 'margin-top:4px;padding-top:0;border-top:none'}">
+            <div class="收支环区 环区浮层宿主" style="margin-top:0">
+              <div class="收支圆环" role="img" tabindex="0" aria-label="净结余 ${结余比}%，支出占收入 ${支出比}%">
+                <svg viewBox="0 0 120 120">
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--surface-subtle)" stroke-width="12"/>
+                  ${绿弧 > 0 ? `<circle cx="60" cy="60" r="50" fill="none" stroke="var(--收支绿)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${绿弧.toFixed(1)} ${周长}"/>` : ''}
+                  ${红弧 > 0 ? `<circle cx="60" cy="60" r="50" fill="none" stroke="var(--收支红)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${红弧.toFixed(1)} ${周长}" stroke-dashoffset="${红偏.toFixed(1)}"/>` : ''}
+                </svg>
+                <div class="环心"><div><b style="color:${账面净收支 < 0 ? 'var(--收支红)' : 'var(--收支绿字)'}">${账面净收支 < 0 ? '超支' : `${结余比}%`}</b><small>${账面净收支 < 0 ? '收不抵支' : '净结余'}</small></div></div>
+              </div>
+              <div class="收支净区">
+                <div class="净标行"><span class="净标">本月净收支</span>${环比HTML}</div>
+                <div class="净数${账面净收支 < 0 ? ' 负' : ''}">${账面净收支 < 0 ? '<small>-¥</small>' : '<small>¥</small>'}${千分位(Math.abs(账面净收支))}</div>
+                <div class="净比">
+                  <span><i style="background:var(--收支绿)"></i>净结余 ${结余比}%</span>
+                  <span><i style="background:var(--收支红)"></i>日常支出 ${支出比}%</span>
+                </div>
+              </div>
+              <div class="收支悬浮层 净收支浮层">
+                <div class="浮层头"><b>${转义(月份)} 收支统计</b><span>${账面净收支 < 0 ? '收不抵支' : `净结余 ${结余比}%`}</span></div>
+                <div class="净收支浮层体">
+                  <div class="净浮行">
+                    <span class="净浮主"><i style="background:var(--收支绿)"></i><b>总收入</b></span>
+                    <span class="净浮副">月租 ¥${千分位(月租收)} (${月租占比}%) · 日租 ¥${千分位(日租收)} (${日租占比}%)</span>
+                    <b class="净浮额 绿">¥${千分位(总收入)}</b>
+                  </div>
+                  <div class="净浮行">
+                    <span class="净浮主"><i style="background:var(--收支红)"></i><b>总支出</b></span>
+                    <span class="净浮副">杂支 ¥${千分位(杂项支)} (${杂支占比}%) · 工资 ¥${千分位(工资支)} (${工资占比}%)</span>
+                    <b class="净浮额 红">¥${千分位(总支出)}</b>
+                  </div>
+                  <div class="净浮底行">
+                    <span>本月净收支${上月净值 != null ? `（上月 ${格元(上月净值)}）` : ''}</span>
+                    <b class="${账面净收支 < 0 ? '红' : '绿'}">${格元(账面净收支)}</b>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -669,30 +1166,78 @@ async function 渲染总览(容器) {
                 : `<i style="width:100%;background:var(--surface-subtle)"></i>`}
             </div>
             <div class="构成项组">
-              <div class="构成项"><span class="色块" style="background:var(--收支绿)"></span><span class="名">月租已收</span><span class="比">${月租占比}%</span><span class="值">${千分位(月租收)}</span></div>
-              <div class="构成项"><span class="色块" style="background:var(--收支绿淡)"></span><span class="名">日租已收</span><span class="比">${日租占比}%</span><span class="值">${千分位(日租收)}</span></div>
+              <div class="构成项块 可点" onclick="总览跳月租实收()" title="点击查看本月实收房间明细">
+                <div class="构成项"><span class="色块" style="background:var(--收支绿)"></span><span class="名">月租已收 ↗</span><span class="比">${月租占比}%</span><span class="值">¥${千分位(月租收)}</span></div>
+                <div class="构成副行">房租/管理 ¥${千分位(房管实收)} · 水电 ¥${千分位(水电实收)} · 押金 ¥${千分位(押金实收)}</div>
+                <div class="构成副行">结转 ¥${千分位(结转实收)} · 其它 ¥${千分位(其它实收)}</div>
+              </div>
+              <div class="构成项块 可点" onclick="总览跳汇总明细('日租','${转义(月份)}')" title="点击查看本月日租图表汇总">
+                <div class="构成项"><span class="色块" style="background:var(--收支绿淡)"></span><span class="名">日租已收 ↗</span><span class="比">${日租占比}%</span><span class="值">¥${千分位(日租收)}</span></div>
+                <div class="构成副行">本月 ${日租笔数} 笔 · 日均 ¥${千分位(日租日均)} · 在住 ${日租在住数}/${日租们.length} 间</div>
+              </div>
             </div>
           </div>
 
           <div class="收支构成节">
-            <div class="构成头"><span class="t">支出构成</span><span class="s">¥${千分位(总支出)}</span></div>
+            <div class="构成头">
+              <span class="t 构成头左"><span>支出构成</span><button type="button" class="淡操作链" onclick="总览跳页('收支')">去记账 ↗</button></span>
+              <span class="s">¥${千分位(总支出)}</span>
+            </div>
             <div class="堆叠条" aria-hidden="true">
               ${总支出 > 0
                 ? `${杂项支 > 0 ? `<i style="width:${(杂项支 / 总支出 * 100).toFixed(1)}%;background:var(--收支红)"></i>` : ''}${工资支 > 0 ? `<i style="width:${(工资支 / 总支出 * 100).toFixed(1)}%;background:var(--收支红淡)"></i>` : ''}`
                 : `<i style="width:100%;background:var(--surface-subtle)"></i>`}
             </div>
             <div class="构成项组">
-              <div class="构成项"><span class="色块" style="background:var(--收支红)"></span><span class="名">支出</span><span class="比">${杂支占比}%</span><span class="值">${千分位(杂项支)}</span></div>
-              <div class="构成项"><span class="色块" style="background:var(--收支红淡)"></span><span class="名">工资</span><span class="比">${工资占比}%</span><span class="值">${千分位(工资支)}</span></div>
+              <div class="构成项块 可点 杂支浮层宿主" onclick="总览跳汇总明细('支出','${转义(月份)}')" title="点击查看本月支出汇总">
+                <div class="构成项"><span class="色块" style="background:var(--收支红)"></span><span class="名"><span class="杂支标题触发">日常杂支（${当月杂支.length} 笔）↗</span></span><span class="比">${杂支占比}%</span><span class="值">¥${千分位(杂项支)}</span></div>
+                ${当月杂支.length ? `
+                <div class="收支悬浮层 杂支浮层" onclick="event.stopPropagation()">
+                  <div class="浮层头"><b>当月日常杂支明细</b><span>共 ${当月杂支.length} 笔 · ¥${千分位(杂项支)}</span></div>
+                  <div class="杂支浮层列表">
+                    ${当月杂支.map(t => `<div class="浮层杂支行">
+                      <span class="杂日">${转义(String(t.日期 || '').slice(5) || '—')}</span>
+                      <span class="杂事" title="${转义([t.事项, t.备注].filter(Boolean).join(' · '))}">${转义(t.事项 || '未命名支出')}${t.备注 ? `<small> · ${转义(t.备注)}</small>` : ''}</span>
+                      <span class="杂额">¥${千分位(t.金额)}</span>
+                    </div>`).join('')}
+                  </div>
+                </div>` : ''}
+              </div>
+              <div class="构成项块">
+                <div class="构成项"><span class="色块" style="background:var(--收支红淡)"></span><span class="名">人员工资</span><span class="比">${工资占比}%</span><span class="值">¥${千分位(工资支)}</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="收支构成节 回款浮层宿主">
+            <div class="构成头">
+              <span class="t"><span class="回款标题触发" tabindex="0">本月收租进度<span class="回款问号" aria-hidden="true">?</span></span></span>
+              <span class="s">已清 ${已清间数}/${月租们.length} 间 · ${收租进度}%</span>
+            </div>
+            <div class="收支回款轨"><i style="width:${收租进度}%"></i></div>
+            <div class="收支回款注">
+              <span>已收 <b>¥${千分位(月租收)}</b></span>
+              <span>已出待收 <b class="${月租待收 > 0 ? '红' : ''}">¥${千分位(月租待收)}</b></span>
+              <span>${未抄保底 > 0 ? `未抄保底 <b>¥${千分位(未抄保底)}</b>` : '已全部抄表'}</span>
+            </div>
+            <div class="收支悬浮层 回款说明层">
+              <div class="浮层头"><b>本月收租进度说明</b><span>总盘 ¥${千分位(全月预计总盘)} · ${收租进度}%</span></div>
+              <div class="回款说明体">
+                <div>计算方式：<b>月租已收 ÷ 全月预计总盘（已收 + 已出待收 + 未抄保底）</b></div>
+                <div>· 已收实落：<b>¥${千分位(月租收)}</b>（含已结清 ${已清间数} 间及押金/追缴）</div>
+                <div>· 已出待收：<b>¥${千分位(月租待收)}</b>（${转义(待收构成明)}）</div>
+                <div>· 未抄保底：<b>¥${千分位(未抄保底)}</b>（${总未抄间数 > 0 ? `${总未抄间数} 间未抄表房的保底房租+管理费，不含待抄水电` : '本月已全部抄表出账'}）</div>
+                <div>· 在租 ${月租们.length} 间分布：已结清 ${已清间数} 间 · 欠款/未交 ${欠未间数} 间 · 到期待发 ${到期待发间数} 间 · 未到交租日 ${未到期未抄间数} 间</div>
+              </div>
             </div>
           </div>
         </div>
-        ${备忘录卡片(备忘)}
       </div>
     </div>`;
 }
 window.切换空置脏净 = async function(房号) {
-  await api('/api/vacant/toggle', { method: 'POST', body: { 房号 } });
+  const r = await api('/api/vacant/toggle', { method: 'POST', body: { 房号 } });
+  if (r && r.错误) { 提示(r.错误); return; }
   渲染();
 };
 // 核收：弹窗输入实收金额，默认=当前欠款（有欠款用欠款，没欠款用本月应付）
@@ -739,11 +1284,63 @@ window.确认核收 = async function(房号) {
   await 检查并询问补押金(房号, Number(金额) || 0, 月份);
 };
 window.平账 = async function(房号, 来自详情 = false) {
-  if (!(await 询问确认('确认平账？', `${转义(房号)}　将标记为已核收（不改实收金额）`))) return;
-  await api('/api/bills/collect', { method: 'POST', body: { 房号, 月份: 全局.settings.当前月份, 平账: true } });
+  const 月份 = 全局.settings.当前月份;
+  const 账单 = await api(`/api/bills?month=${encodeURIComponent(月份)}&房号=${encodeURIComponent(房号)}`).catch(() => []);
+  const b = (Array.isArray(账单) ? 账单.find(x => x.房号 === 房号) : null) || {};
+  const 应付 = Number(b.应付租金) || 0;
+  const 实收和 = (Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0);
+  const 欠款数 = Number(b.欠款) || 0;
+  const 已有注 = String(b.账务备注 || '').trim();
+  const 开窗 = 来自详情 ? 打开子模态 : 打开模态;
+  开窗(`
+    <div class="划押壳">
+      <div class="划押头">
+        <div>
+          <div class="划押眉">WRITE-OFF / SETTLE</div>
+          <h2 class="划押题">平账确认</h2>
+        </div>
+        <span class="划押徽">${转义(房号)} · ${转义(月份)}</span>
+      </div>
+      <div class="追缴摘卡">
+        ${b.可计算 ? `<div class="追缴摘行"><span>本月应付合计</span><b>¥${数字(应付)}</b></div>` : '<div class="追缴摘行"><span>抄表状态</span><b>尚未抄表</b></div>'}
+        <div class="追缴摘行"><span>当前累计实收</span><b>¥${数字(实收和)}</b></div>
+        ${欠款数 > 0 ? `<div class="追缴摘行"><span>当前未收差额</span><b class="红">¥${数字(欠款数)}</b></div>` : ''}
+        <div class="追缴摘行" style="font-size:12px;color:var(--ink-3)"><span>平账后将直接标记为「已核收」，实收金额保持不变</span></div>
+      </div>
+      <label class="划押卡" for="平账说明输入">
+        <div class="划押卡头"><b>平账原因 / 账务备注（选填）</b><span>仅自己可见</span></div>
+        <textarea id="平账说明输入" class="账注文本域" rows="3" maxlength="500" placeholder="例：客人少付 1 元免收抹零 / 线下已协商结清（悬浮月租账单可查看）">${转义(已有注)}</textarea>
+        <div class="平账快捷栏">
+          <button type="button" class="追缴快键" onclick="填入平账说明('客人少付尾差，房东免收抹零平账')">抹零免收</button>
+          <button type="button" class="追缴快键" onclick="填入平账说明('已线下沟通结清，不改账面实收')">线下已结</button>
+          <button type="button" class="追缴快键" onclick="填入平账说明('房东协商减免结清')">协商减免</button>
+        </div>
+      </label>
+      <div class="划押底栏">
+        <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
+        <button type="button" class="btn" data-room="${转义(房号)}" data-from-detail="${来自详情 ? '1' : '0'}" onclick="确认平账提交(this)">确认平账</button>
+      </div>
+    </div>`, '窄');
+};
+window.填入平账说明 = function(文案) {
+  const ta = document.getElementById('平账说明输入');
+  if (!ta) return;
+  ta.value = 文案;
+  ta.focus();
+};
+window.确认平账提交 = async function(btn) {
+  const 房号 = btn && btn.dataset ? btn.dataset.room : '';
+  const 来自详情 = Boolean(btn && btn.dataset && btn.dataset.fromDetail === '1');
+  if (!房号) return;
+  const 备注 = String(document.getElementById('平账说明输入')?.value || '').trim().slice(0, 500);
+  const 月份 = 全局.settings.当前月份;
+  const r = await api('/api/bills/collect', { method: 'POST', body: { 房号, 月份, 平账: true, 账务备注: 备注 } });
+  if (r && r.错误) { 提示(r.错误); return; }
   提示('已平账');
-  if (来自详情) 关闭模态();
-  渲染();
+  const 子窗 = document.querySelector('.子模态遮罩');
+  if (子窗) 子窗.remove();
+  else if (来自详情 || document.querySelector('.模态遮罩')) 关闭模态();
+  await 渲染();
 };
 // 追缴：精致现代弹窗，自动录入今天日期（支持点「修改」补录历史日），并全面适配欠款 + 押金未结清逻辑
 window.追缴 = async function(房号, 来自详情 = false) {
@@ -942,9 +1539,21 @@ window.确认欠费滚存 = async function(房号) {
 };
 // 待发送账单：点「发送」跳到租客账单这间房、这个交租日的账单（方便截图发租客）
 window.发送跳转 = function(房号, 交租日期) {
-  账单搜索房号 = 房号;
-  账单搜索范围 = '本月';
-  账单日期 = 交租日期 || 今天();
+  const 预设 = () => {
+    账单搜索房号 = 房号;
+    账单搜索范围 = '本月';
+    账单日期 = 交租日期 || 今天();
+    if (typeof 写状态 === 'function') {
+      写状态('账单搜索房号', 账单搜索房号);
+      写状态('账单搜索范围', 账单搜索范围);
+      写状态('账单日期', 账单日期);
+    }
+  };
+  if (typeof window.导航到 === 'function') {
+    window.导航到('账单', 预设);
+    return;
+  }
+  预设();
   当前页 = '账单';
   document.querySelectorAll('.导航 button').forEach(b => b.classList.toggle('激活', b.dataset.page === '账单'));
   渲染();
@@ -983,224 +1592,6 @@ window.撤销发送 = async function(房号, 月份) {
   if (r.错误) { 提示(r.错误); return; }
   提示('已撤销发送'); 渲染();
 };
-// ============ 备忘录（总览卡片，全局常驻不分月份） ============
-let 备忘缓存 = [];            // 本地缓存，勾选/切模式时直接重绘，不用每次都请求后端
-let 备忘删除模式 = false;      // 默认关闭：平时不显示删除图标，防手机误触
-const 备忘选中 = new Set();    // 删除模式下多选的 id
-let 备忘展开 = new Set();      // 展开显示全文的备忘 id（长内容点开/收起）
-
-function 备忘录卡片(列表) {
-  if (!Array.isArray(列表)) return '<div class="卡片 待办卡"><h2 style="margin:0">待办事项</h2><div class="空">加载失败，刷新页面重试</div></div>';
-  备忘缓存 = 列表;
-  const 待办 = 列表.filter(m => !m.完成).length;
-  const 已完 = 列表.filter(m => m.完成).length;
-  return `
-    <div class="卡片 待办卡">
-      <div class="待办卡头">
-        <div class="待办卡头左">
-          <h2>待办事项</h2>
-          <span class="待办计数" id="备忘待办数">${待办} 项未完成</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px">
-          <button type="button" class="淡操作链" id="备忘清完钮" style="${已完 ? '' : 'display:none'}" onclick="清除已完成备忘()">清除已完成</button>
-          <button type="button" class="备忘展板钮" onclick="打开悬浮备忘写板()" title="打开悬浮备忘写板" aria-label="打开悬浮备忘写板"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
-        </div>
-      </div>
-      <div class="待办滚动区" id="备忘列表">${备忘录列表HTML(列表)}</div>
-      <div class="待办底输">
-        <input id="备忘输入" placeholder="记一笔，例如：306 空调滤网要清洗" onkeydown="if(event.key==='Enter'&&!event.isComposing)添加备忘()">
-        <button type="button" onclick="添加备忘()" title="回车添加" aria-label="回车添加">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>
-        </button>
-      </div>
-    </div>`;
-}
-// Markdown 与安全格式渲染：先转义 HTML 防 XSS，再白名单解析颜色/高亮/加粗/斜体/列表/代码/链接/删除线
-function 内联MD(文本) {
-  let s = 文本;
-  // 兼容白名单颜色标签（如 <span style="color:red">...</span> 或 [红]...[/红]）
-  s = s.replace(/&lt;span\s+style=(?:&quot;|&#39;)color\s*:\s*(red|green|blue|orange|#[0-9a-fA-F]{3,6})\s*;?(?:&quot;|&#39;)&gt;([\s\S]*?)&lt;\/span&gt;/gi, '<span style="color:$1">$2</span>');
-  s = s.replace(/\[红\]([\s\S]*?)\[\/红\]/g, '<span class="备忘红字">$1</span>');
-  s = s.replace(/\[绿\]([\s\S]*?)\[\/绿\]/g, '<span class="备忘绿字">$1</span>');
-  s = s.replace(/\[蓝\]([\s\S]*?)\[\/蓝\]/g, '<span class="备忘蓝字">$1</span>');
-  s = s.replace(/==([^=]+)==/g, '<mark class="备忘高亮">$1</mark>');
-  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-  s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
-  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (全, 文, 址) => (/^https?:\/\//i.test(址) ? `<a href="${址}" target="_blank" rel="noopener">${文}</a>` : 文));
-  return s;
-}
-function 渲染MD(文本) {
-  if (typeof window.写板渲染MD === 'function') return window.写板渲染MD(文本);
-  let 列表 = null, 代码块 = false, html = '';
-  for (const 原始行 of String(文本 ?? '').split(/\r?\n/)) {
-    const 行 = 转义(原始行); // 先转义，内联MD 在其上再处理
-    if (/^```/.test(行)) { 代码块 = !代码块; continue; }
-    if (代码块) { html += `<pre><code>${行}</code></pre>`; continue; }
-    const 标题 = 行.match(/^(#{1,6})\s+(.*)$/);
-    if (标题) { const 级 = 标题[1].length; html += `<h${级}>${内联MD(标题[2])}</h${级}>`; continue; }
-    const 无序 = 行.match(/^\s*[-*+]\s+(.*)$/);
-    if (无序) { if (列表 !== 'ul') { if (列表) html += `</${列表}>`; 列表 = 'ul'; html += '<ul>'; } html += `<li>${内联MD(无序[1])}</li>`; continue; }
-    const 有序 = 行.match(/^\s*\d+[.)]\s+(.*)$/);
-    if (有序) { if (列表 !== 'ol') { if (列表) html += `</${列表}>`; 列表 = 'ol'; html += '<ol>'; } html += `<li>${内联MD(有序[1])}</li>`; continue; }
-    if (列表) { html += `</${列表}>`; 列表 = null; }
-    html += 行 ? `<p>${内联MD(行)}</p>` : '';
-  }
-  if (列表) html += `</${列表}>`;
-  return html;
-}
-// 剥掉所有 Markdown 与写板富文本标记（保护普通下划线与非成对符号不被误删），用于长度判断与双击纯文本复制
-function 备忘纯文本(内容) {
-  let s = String(内容 || '').replace(/\r\n/g, '\n');
-  // 去掉代码块围栏行，保留内部代码
-  s = s.replace(/^```[^\n]*\n?/gm, '');
-  // 循环剥除多层嵌套 [color]/[bg]/[size]/[align]
-  for (let i = 0; i < 4; i++) {
-    const prev = s;
-    s = s.replace(/\[(?:color|bg|size|align)=[^\]]+\]([\s\S]*?)\[\/(?:color|bg|size|align)\]/gi, '$1');
-    if (s === prev) break;
-  }
-  s = s
-    .replace(/\[\/?(红|绿|蓝)\]/g, '')
-    .replace(/<\/?(?:span|u|small|mark|strong|em|del)[^>]*>/gi, '')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|www\.[^)\s]+)\)/gi, (_, 文, 址) => (文.trim() === 址.trim() ? 址 : `${文} ${址}`))
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, '')
-    .replace(/^\s*[-•*+]\s+/gm, '')
-    .replace(/^\s*\d+[.)]\s+/gm, '')
-    .replace(/^\s*>\s?/gm, '')
-    .replace(/==([^=\n]+)==/g, '$1')
-    .replace(/`([^`\n]+)`/g, '$1')
-    .replace(/\*\*([\s\S]+?)\*\*/g, '$1')
-    .replace(/~~([\s\S]+?)~~/g, '$1')
-    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1$2');
-  return s.trim();
-}
-function 备忘内容HTML(m) {
-  const 内容 = m.内容 || '';
-  const 纯文 = 备忘纯文本(内容);
-  const 非空行 = String(内容).split(/\r?\n/).filter(l => l.trim().length > 0);
-  const 需要折叠 = 纯文.length > 120 || 非空行.length > 4; // 仅长文本（>120字或>4行）才显示折叠按钮
-  const 展开 = 备忘展开.has(m.id);
-  const 折叠钮 = 需要折叠 ? `<button class="备忘折叠钮" onclick="切换备忘展开(${m.id})">${展开 ? '▴ 收起' : '▾ 展开'}</button>` : '';
-  if (展开) return `<div class="备忘内容 备忘展开">${渲染MD(内容)}</div>${折叠钮}`;
-  if (需要折叠) {
-    const 预览文 = 非空行.slice(0, 3).join('\n');
-    return `<div class="备忘内容 备忘可折叠">${渲染MD(预览文)}</div>${折叠钮}`;
-  }
-  return `<div class="备忘内容">${渲染MD(内容)}</div>`;
-}
-window.切换备忘展开 = function(id) { 备忘展开.has(id) ? 备忘展开.delete(id) : 备忘展开.add(id); 重绘备忘列表(); };
-function 备忘单项HTML(m) {
-  return `<div class="待办单项${m.完成 ? ' 已完成' : ''}${备忘展开.has(m.id) ? ' 备忘项展开' : ''}" ondblclick="双击复制备忘(event,${m.id})" title="双击复制纯文本">
-    <input type="checkbox" class="备忘圆勾" ${m.完成 ? 'checked' : ''} onclick="event.stopPropagation()" onchange="切换备忘完成(${m.id}, this.checked)" title="标记完成">
-    <div class="待办项体">
-      ${备忘内容HTML(m)}
-      <div class="待办项元">${转义((m.日期 || '').slice(5) || '—')}</div>
-    </div>
-    <button type="button" class="备忘行删" onclick="event.stopPropagation();删除备忘(${m.id})" title="删除">×</button>
-  </div>`;
-}
-window.双击复制备忘 = async function(e, id) {
-  if (e && e.target && e.target.closest('button,input,a')) return;
-  const m = 备忘缓存.find(x => x.id === id);
-  if (!m) return;
-  const 纯文 = 备忘纯文本(m.内容);
-  if (!纯文) return;
-  if (window.getSelection) {
-    try { window.getSelection().removeAllRanges(); } catch (_) {}
-  }
-  let 成功 = false;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    try {
-      await navigator.clipboard.writeText(纯文);
-      成功 = true;
-    } catch (_) {}
-  }
-  if (!成功) {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = 纯文;
-      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-      document.body.appendChild(ta);
-      ta.select();
-      成功 = document.execCommand('copy');
-      ta.remove();
-    } catch (_) {}
-  }
-  提示(成功 ? '已复制备忘文字' : '复制失败，请手动选择复制');
-};
-function 备忘录列表HTML(列表) {
-  if (!列表.length) return '<div class="空" style="padding:26px 0">暂无待办事项，在下方输入框记一笔</div>';
-  const 今日 = 今天();
-  const 今天们 = 列表.filter(m => String(m.日期 || '').slice(0, 10) === 今日);
-  const 更早们 = 列表.filter(m => String(m.日期 || '').slice(0, 10) !== 今日);
-  let html = '';
-  if (今天们.length) {
-    html += `<div class="待办分组标">今天</div>` + 今天们.map(备忘单项HTML).join('');
-  }
-  if (更早们.length) {
-    if (今天们.length) html += `<div class="待办分组标">更早</div>`;
-    html += 更早们.map(备忘单项HTML).join('');
-  }
-  return html;
-}
-// 只重绘列表区（勾选、切模式），不请求后端
-function 重绘备忘列表() {
-  const 容器 = document.getElementById('备忘列表');
-  if (容器) 容器.innerHTML = 备忘录列表HTML(备忘缓存);
-}
-// 增删改后拉最新数据，只刷新卡片内部，不整页重渲染（避免闪烁和重复请求 summary）
-async function 刷新备忘列表() {
-  const 列表 = await api('/api/memos').catch(() => null);
-  if (Array.isArray(列表)) 备忘缓存 = 列表;
-  for (const id of [...备忘选中]) if (!备忘缓存.some(m => m.id === id)) 备忘选中.delete(id); // 已删的不再留在选中集里
-  重绘备忘列表();
-  const 数标 = document.getElementById('备忘待办数');
-  if (数标) {
-    const 待办 = 备忘缓存.filter(m => !m.完成).length;
-    数标.textContent = `${待办} 项未完成`;
-    数标.style.display = '';
-  }
-  const 清钮 = document.getElementById('备忘清完钮');
-  if (清钮) 清钮.style.display = 备忘缓存.some(m => m.完成) ? '' : 'none';
-}
-window.切换备忘删除模式 = function() { 备忘删除模式 = !备忘删除模式; 备忘选中.clear(); 重绘备忘列表(); };
-window.备忘选中切换 = function(id, 选中) { 选中 ? 备忘选中.add(id) : 备忘选中.delete(id); 重绘备忘列表(); };
-window.备忘全选 = function(全选) { 备忘选中.clear(); if (全选) 备忘缓存.forEach(m => 备忘选中.add(m.id)); 重绘备忘列表(); };
-window.批量删除备忘 = async function() {
-  if (!备忘选中.size) { 提示('请先选中要删除的备忘'); return; }
-  if (!await 询问确认('批量删除备忘', `确定删除选中的 ${备忘选中.size} 条备忘？`)) return;
-  const r = await api('/api/memos/delete', { method: 'POST', body: { ids: [...备忘选中] } });
-  if (r.错误) { 提示(r.错误); return; }
-  备忘选中.clear();
-  await 刷新备忘列表(); 提示(`已删除 ${r.删除数 || 0} 条`);
-};
-window.添加备忘 = async function() {
-  const 输入 = document.getElementById('备忘输入');
-  const 内容 = 输入.value.trim();
-  if (!内容) { 提示('请先输入内容'); return; }
-  const r = await api('/api/memos', { method: 'POST', body: { 内容 } });
-  if (r.错误) { 提示(r.错误); return; }
-  输入.value = ''; 输入.focus();
-  await 刷新备忘列表(); 提示('已添加');
-};
-window.切换备忘完成 = async function(id, 完成) {
-  await api('/api/memos/' + id, { method: 'PUT', body: { 完成 } });
-  await 刷新备忘列表();
-};
-window.删除备忘 = async function(id) {
-  if (!await 询问确认('删除备忘', '确定删除这条备忘？')) return;
-  await api('/api/memos/' + id, { method: 'DELETE' });
-  await 刷新备忘列表(); 提示('已删除');
-};
-window.清除已完成备忘 = async function() {
-  if (!await 询问确认('清除已完成备忘', '确定清除全部已完成的备忘？')) return;
-  const r = await api('/api/memos/done', { method: 'DELETE' });
-  await 刷新备忘列表(); 提示(`已清除 ${r.删除数 || 0} 条`);
-};
-
 // 身份证校验：18 位 + 前 17 位数字 + 末位数字/X + 出生日期合法 + 末位校验码（GB 11643-1999）
 function 校验身份证(号) {
   const s = String(号 || '').trim().toUpperCase();
@@ -1275,6 +1666,10 @@ window.打开退房补缴弹窗 = async function(退房id, 指定月份 = '', �
           <input type="number" id="退房补缴金额" class="划押输" value="${数字(应补)}" placeholder="0" step="any" autofocus>
         </div>
       </label>
+      <label class="划押卡" for="退房补缴备注">
+        <div class="划押卡头"><b>处理说明 / 账务备注（选填）</b><span>仅自己可见</span></div>
+        <textarea id="退房补缴备注" class="账注文本域" rows="2" maxlength="500" placeholder="例：已微信转账收回 / 联系不上免收平账">${转义(r.账务备注 || r.倒补备注 || '')}</textarea>
+      </label>
       <div class="划押底栏" style="flex-wrap:wrap;gap:8px">
         <button type="button" class="btn 次" onclick="请求关闭模态()">取消</button>
         <button type="button" class="btn 危险 次" ${锁了 ? 'disabled' : ''} onclick="确认平账退房补缴(${Number(r.id)},'${转义(入账月)}')">平账（不计实收）</button>
@@ -1304,16 +1699,18 @@ async function 完成退房补缴后收尾(结果) {
 window.确认核收退房补缴 = async function(退房id, 月份) {
   const 额 = Number(document.getElementById('退房补缴金额')?.value);
   if (!(额 > 0) || !Number.isFinite(额)) { 提示('核收金额必须大于 0'); return; }
+  const 备注 = String(document.getElementById('退房补缴备注')?.value || '').trim().slice(0, 500);
   if (!(await 询问确认('确认核收退房补缴？', `收回金额 ¥${数字(额)}，将计入「${转义(月份)}」月租实收并在「月租」表保持已退房状态。`))) return;
-  const r = await api(`/api/checkouts/${退房id}/settled`, { method: 'POST', body: { 方式: '核收', 金额: 额, 月份 } });
+  const r = await api(`/api/checkouts/${退房id}/settled`, { method: 'POST', body: { 方式: '核收', 金额: 额, 月份, 备注 } });
   if (r && r.错误) { 提示(r.错误); return; }
   提示(`已核收 ¥${数字(额)} 到 ${月份}`);
   await 完成退房补缴后收尾(r);
 };
 
 window.确认平账退房补缴 = async function(退房id, 月份) {
+  const 备注 = String(document.getElementById('退房补缴备注')?.value || '').trim().slice(0, 500);
   if (!(await 询问确认('确认平账核销？', `将这笔退房补缴标记为已平账（要不回来了），实收记 ¥0，不再在待处理提示。`))) return;
-  const r = await api(`/api/checkouts/${退房id}/settled`, { method: 'POST', body: { 方式: '平账', 月份 } });
+  const r = await api(`/api/checkouts/${退房id}/settled`, { method: 'POST', body: { 方式: '平账', 月份, 备注 } });
   if (r && r.错误) { 提示(r.错误); return; }
   提示('已平账核销（不计实收）');
   await 完成退房补缴后收尾(r);

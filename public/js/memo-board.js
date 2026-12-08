@@ -31,7 +31,8 @@
     ol: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="10" y1="6" x2="20" y2="6"/><line x1="10" y1="12" x2="20" y2="12"/><line x1="10" y1="18" x2="20" y2="18"/><path d="M4 6h1.5v4"/><path d="M4 10h3"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>',
     outdent: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 8 3 12 7 16"/><line x1="21" y1="12" x2="11" y2="12"/><line x1="21" y1="6" x2="11" y2="6"/><line x1="21" y1="18" x2="11" y2="18"/></svg>',
     indent: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8 7 12 3 16"/><line x1="21" y1="12" x2="11" y2="12"/><line x1="21" y1="6" x2="11" y2="6"/><line x1="21" y1="18" x2="11" y2="18"/></svg>',
-    min: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+    max: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+    restore: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
     close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>',
   };
 
@@ -42,7 +43,16 @@
     搜索: '',
     筛选: 'all', // all | pending | completed
     视图: 'split', // edit | split | preview
+    分栏比: (() => {
+      try {
+        const v = parseFloat(localStorage.getItem('memo_split_ratio_v1'));
+        return Number.isFinite(v) && v >= 18 && v <= 82 ? v : 50;
+      } catch { return 50; }
+    })(),
+    分栏拖中: false,
     侧栏收起: false,
+    已最大化: false,
+    还原框: null,
     历史: [''],
     历史位: 0,
     当前纸张: 'pure',
@@ -269,7 +279,7 @@
         <div class="mb-head-l">
           <button type="button" class="mb-ico-btn" id="mbBtnSidebar" title="展开/收起侧栏 (Ctrl+\\)">${ICO.sidebar}</button>
           <span class="mb-dot-grid">${ICO.grip}</span>
-          <b class="mb-title">备忘写板</b>
+          <b class="mb-title">事项便签</b>
           <span class="mb-badge" id="mbPendingBadge">0 项未完成</span>
         </div>
         <div class="mb-head-r" onmousedown="event.stopPropagation()">
@@ -277,8 +287,8 @@
           <button type="button" class="mb-ico-btn" id="mbRedo" title="重做">${ICO.redo}</button>
           <span class="mb-sep"></span>
           <button type="button" class="mb-head-new" id="mbBtnNew" title="新建备忘">+ 新建</button>
-          <button type="button" class="mb-ico-btn" id="mbBtnMin" title="最小化为右下角胶囊">${ICO.min}</button>
-          <button type="button" class="mb-ico-btn mb-close" id="mbBtnClose" title="关闭写板">${ICO.close}</button>
+          <button type="button" class="mb-ico-btn" id="mbBtnMax" title="放大窗口（双击标题栏）">${ICO.max}</button>
+          <button type="button" class="mb-ico-btn mb-close" id="mbBtnClose" title="关闭">${ICO.close}</button>
         </div>
       </div>
 
@@ -413,8 +423,9 @@
 
           <div class="mb-workspace mode-split" id="mbWorkspace">
             <div class="mb-edit-pane" id="mbEditPane">
-              <textarea id="mbInput" class="mb-textarea" placeholder="在此记录待办事项、表格或网址…&#10;支持 Markdown 表格、自动识别链接与上方样式面板（Ctrl+Enter 快速保存）"></textarea>
+              <textarea id="mbInput" class="mb-textarea" placeholder="在此记录事项便签、表格或网址…&#10;支持 Markdown 表格、自动识别链接与上方样式面板（Ctrl+Enter 快速保存）"></textarea>
             </div>
+            <div class="mb-split-divider" id="mbSplitDivider" title="左右拖动调节分栏大小（双击恢复均分）"></div>
             <div class="mb-prev-pane" id="mbPrevPane">
               <div class="mb-prose" id="mbPreview"></div>
             </div>
@@ -440,10 +451,24 @@
       </div>`;
 
     document.body.appendChild(壳);
+    应用分栏比例(态.分栏比, false);
     绑定写板事件(壳);
     构建色板矩阵();
     渲染收藏色();
     return 壳;
+  }
+
+  function 应用分栏比例(pct, 持久化 = false) {
+    const v = Math.max(18, Math.min(82, Math.round((Number(pct) || 50) * 10) / 10));
+    态.分栏比 = v;
+    const ws = 找元素('mbWorkspace');
+    if (ws && ws.style && typeof ws.style.setProperty === 'function') {
+      ws.style.setProperty('--mb-left', `${v}fr`);
+      ws.style.setProperty('--mb-right', `${Math.round((100 - v) * 10) / 10}fr`);
+    }
+    if (持久化) {
+      try { localStorage.setItem('memo_split_ratio_v1', String(v)); } catch {}
+    }
   }
 
   function 当前色对象() { return 态.色类型 === 'bg' ? 态.背景色 : 态.文字色; }
@@ -724,12 +749,79 @@
     编辑器输入响应(true);
   }
 
+  function 同步胶囊UI() {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') {
+      return;
+    }
+    const 旧胶囊 = 找元素('悬浮备忘胶囊');
+    if (旧胶囊 && typeof 旧胶囊.remove === 'function') 旧胶囊.remove();
+    const 未完 = 态.列表.filter(m => !m.完成).length;
+    const 数标 = 找元素('顶栏待办数');
+    if (数标) {
+      数标.textContent = String(未完);
+      if (数标.classList && typeof 数标.classList.toggle === 'function') {
+        数标.classList.toggle('有待办', 未完 > 0);
+      }
+    }
+    const 顶钮 = 找元素('顶栏待办钮');
+    if (顶钮 && 顶钮.classList && typeof 顶钮.classList.toggle === 'function') {
+      const 壳 = 找元素('悬浮备忘写板');
+      const 打开中 = Boolean(壳 && 壳.style && 壳.style.display !== 'none');
+      顶钮.classList.toggle('激活', 打开中);
+    }
+  }
+
+  window.同步悬浮待办胶囊 = function(外部列表) {
+    if (Array.isArray(外部列表)) 态.列表 = 外部列表;
+    同步胶囊UI();
+  };
+
+  function 切换写板最大化() {
+    const 壳 = 找元素('悬浮备忘写板');
+    const btn = 找元素('mbBtnMax');
+    if (!壳) return;
+    if (!态.已最大化) {
+      态.还原框 = {
+        left: 壳.style.left,
+        top: 壳.style.top,
+        width: 壳.style.width,
+        height: 壳.style.height,
+      };
+      态.已最大化 = true;
+      壳.classList.add('is-maximized');
+      if (btn) {
+        btn.innerHTML = ICO.restore;
+        btn.title = '还原窗口大小（双击标题栏）';
+      }
+    } else {
+      态.已最大化 = false;
+      壳.classList.remove('is-maximized');
+      if (态.还原框) {
+        const 原W = parseFloat(态.还原框.width) || 900;
+        const 原H = parseFloat(态.还原框.height) || 600;
+        const maxW = Math.max(320, window.innerWidth - 20);
+        const maxH = Math.max(320, window.innerHeight - 20);
+        const 宽 = Math.min(原W, maxW);
+        const 高 = Math.min(原H, maxH);
+        const 左 = Math.max(10, Math.min(parseFloat(态.还原框.left) || 16, window.innerWidth - 宽 - 10));
+        const 顶 = Math.max(10, Math.min(parseFloat(态.还原框.top) || 16, window.innerHeight - 高 - 10));
+        壳.style.width = Math.round(宽) + 'px';
+        壳.style.height = Math.round(高) + 'px';
+        壳.style.left = Math.round(左) + 'px';
+        壳.style.top = Math.round(顶) + 'px';
+      }
+      if (btn) {
+        btn.innerHTML = ICO.max;
+        btn.title = '放大窗口（双击标题栏）';
+      }
+    }
+  }
+
   function 渲染侧栏列表() {
     const 未完 = 态.列表.filter(m => !m.完成).length;
     const badge = 找元素('mbPendingBadge');
     if (badge) badge.textContent = `${未完} 项未完成`;
-    const pill = 找元素('悬浮备忘胶囊');
-    if (pill) pill.innerHTML = `<span>备忘写板</span><b>${未完}</b>`;
+    同步胶囊UI();
 
     const box = 找元素('mbMemoList');
     if (!box) return;
@@ -768,7 +860,8 @@
       const m = 态.列表.find(x => x.id === 态.当前id);
       if (m) { m.内容 = val; m.paper = 态.当前纸张; }
       态.原内容 = val;
-      if (typeof 刷新备忘列表 === 'function') 刷新备忘列表().catch(() => {});
+      if (typeof 全局 !== 'undefined' && 全局) 全局.备忘录 = 态.列表;
+      同步胶囊UI();
     }
   }
 
@@ -836,18 +929,16 @@
     const 列表 = await api('/api/memos').catch(() => null);
     if (Array.isArray(列表)) {
       态.列表 = 列表;
-      if (typeof 备忘缓存 !== 'undefined') 备忘缓存 = 列表;
+      if (typeof 全局 !== 'undefined' && 全局) 全局.备忘录 = 列表;
     }
     渲染侧栏列表();
-    if (typeof 刷新备忘列表 === 'function' && document.getElementById('备忘列表')) {
-      刷新备忘列表().catch(() => {});
-    }
   }
 
   function 绑定写板事件(壳) {
     // 拖拽与缩放状态挂载在模块级「态」上，避免关闭重开后旧全局监听持有已销毁闭包
-    态.拖中 = false; 态.缩中 = false; 态.偏X = 0; 态.偏Y = 0; 态.始W = 0; 态.始H = 0; 态.始X = 0; 态.始Y = 0;
+    态.拖中 = false; 态.缩中 = false; 态.分栏拖中 = false; 态.偏X = 0; 态.偏Y = 0; 态.始W = 0; 态.始H = 0; 态.始X = 0; 态.始Y = 0;
     找元素('mbDragHead').addEventListener('mousedown', e => {
+      if (态.已最大化) return;
       if (e.button !== 0 || e.target.closest('button')) return;
       态.拖中 = true;
       const r = 壳.getBoundingClientRect();
@@ -855,13 +946,33 @@
       态.偏X = e.clientX - r.left; 态.偏Y = e.clientY - r.top;
       document.body.style.cursor = 'grabbing';
     });
+    找元素('mbDragHead').addEventListener('dblclick', e => {
+      if (e.target.closest('button')) return;
+      切换写板最大化();
+    });
     找元素('mbResizeHandle').addEventListener('mousedown', e => {
+      if (态.已最大化) return;
       e.preventDefault(); e.stopPropagation();
       态.缩中 = true;
       const r = 壳.getBoundingClientRect();
       态.始W = r.width; 态.始H = r.height; 态.始X = e.clientX; 态.始Y = e.clientY;
       document.body.style.cursor = 'nwse-resize';
     });
+    const divEl = 找元素('mbSplitDivider');
+    if (divEl) {
+      divEl.addEventListener('mousedown', e => {
+        if (e.button !== 0) return;
+        e.preventDefault(); e.stopPropagation();
+        态.分栏拖中 = true;
+        divEl.classList.add('is-dragging');
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+      });
+      divEl.addEventListener('dblclick', e => {
+        e.stopPropagation();
+        应用分栏比例(50, true);
+      });
+    }
     if (!态.已绑定全局) {
       态.已绑定全局 = true;
       window.addEventListener('mousemove', e => {
@@ -873,10 +984,28 @@
         } else if (态.缩中) {
           w.style.width = Math.max(560, Math.min(window.innerWidth - 20, 态.始W + (e.clientX - 态.始X))) + 'px';
           w.style.height = Math.max(420, Math.min(window.innerHeight - 20, 态.始H + (e.clientY - 态.始Y))) + 'px';
+        } else if (态.分栏拖中) {
+          const ws = 找元素('mbWorkspace');
+          if (ws) {
+            const rect = ws.getBoundingClientRect();
+            if (rect.width > 80) {
+              const minPx = Math.min(130, rect.width * 0.22);
+              const x = Math.max(minPx, Math.min(rect.width - minPx, e.clientX - rect.left));
+              const pct = Math.round((x / rect.width) * 1000) / 10;
+              应用分栏比例(pct, false);
+            }
+          }
         }
       });
       window.addEventListener('mouseup', () => {
-        if (态.拖中 || 态.缩中) { 态.拖中 = false; 态.缩中 = false; document.body.style.cursor = ''; }
+        if (态.拖中 || 态.缩中 || 态.分栏拖中) {
+          const 刚分栏 = 态.分栏拖中;
+          态.拖中 = false; 态.缩中 = false; 态.分栏拖中 = false;
+          document.body.style.cursor = '';
+          document.body.style.userSelect = '';
+          找元素('mbSplitDivider')?.classList.remove('is-dragging');
+          if (刚分栏) 应用分栏比例(态.分栏比, true);
+        }
       });
       document.addEventListener('click', e => {
         if (!e.target.closest('#mbStylePop') && !e.target.closest('#mbColorPop') && !e.target.closest('#mbBtnStylePop') && !e.target.closest('#mbBtnTextColor') && !e.target.closest('#mbBtnBgColor') && !e.target.closest('#mbFloatBar')) {
@@ -910,24 +1039,13 @@
     找元素('mbBtnSidebar').onclick = () => { 态.侧栏收起 = !态.侧栏收起; 找元素('mbSidebar')?.classList.toggle('is-collapsed', 态.侧栏收起); };
     找元素('mbBtnNew').onclick = () => 新建备忘模式();
     找元素('mbViewSeg').onclick = e => { const b = e.target.closest('button[data-view]'); if (b) 设视图(b.dataset.view); };
-    找元素('mbBtnMin').onclick = async () => {
-      await 如有改动先自动保存();
-      壳.style.display = 'none';
-      let 胶囊 = 找元素('悬浮备忘胶囊');
-      if (!胶囊) {
-        胶囊 = document.createElement('button');
-        胶囊.id = '悬浮备忘胶囊'; 胶囊.type = 'button'; 胶囊.className = 'mb-pill';
-        胶囊.onclick = () => 打开悬浮备忘写板();
-        const 挂 = typeof window.确保右下悬浮坞 === 'function' ? window.确保右下悬浮坞() : null;
-        (挂 && 挂.胶囊排 ? 挂.胶囊排 : document.body).appendChild(胶囊);
-      }
-      const 未完 = 态.列表.filter(m => !m.完成).length;
-      胶囊.innerHTML = `<span>备忘写板</span><b>${未完}</b>`;
-    };
+    找元素('mbBtnMax').onclick = () => 切换写板最大化();
     找元素('mbBtnClose').onclick = async () => {
       await 如有改动先自动保存();
-      壳.remove();
-      找元素('悬浮备忘胶囊')?.remove();
+      关全部浮窗();
+      隐藏选区悬浮条();
+      壳.style.display = 'none';
+      同步胶囊UI();
     };
 
     // 侧栏搜索/筛选/列表点击
@@ -1176,8 +1294,8 @@
   window.打开悬浮备忘写板 = async function(编辑id = null) {
     let 壳 = 找元素('悬浮备忘写板');
     if (!壳) 壳 = 构建窗口DOM();
-    找元素('悬浮备忘胶囊')?.remove();
     壳.style.display = 'flex';
+    同步胶囊UI();
     await 拉取最新备忘();
     同步色板UI();
     设视图(态.视图 || 'split');
@@ -1190,5 +1308,18 @@
     } else {
       await 新建备忘模式();
     }
+  };
+
+  window.切换悬浮备忘写板 = async function() {
+    const 壳 = 找元素('悬浮备忘写板');
+    if (壳 && 壳.style && 壳.style.display !== 'none') {
+      await 如有改动先自动保存();
+      关全部浮窗();
+      隐藏选区悬浮条();
+      壳.style.display = 'none';
+      同步胶囊UI();
+      return;
+    }
+    await window.打开悬浮备忘写板();
   };
 })();

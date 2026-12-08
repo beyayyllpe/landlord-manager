@@ -201,7 +201,8 @@ window.快速抄表 = async function(房号) {
   const 水 = document.getElementById('快水' + 房号).value, 电 = document.getElementById('快电' + 房号).value;
   const 上月水 = document.getElementById('快上月水' + 房号)?.value ?? '', 上月电 = document.getElementById('快上月电' + 房号)?.value ?? '';
   if (水 === '' && 电 === '') { 提示('请填读数'); return; }
-  await api('/api/meters', { method: 'POST', body: { 房号, 水表: 水 === '' ? null : 水, 电表: 电 === '' ? null : 电, 上月水表: 上月水, 上月电表: 上月电 } });
+  const r = await api('/api/meters', { method: 'POST', body: { 房号, 水表: 水 === '' ? null : 水, 电表: 电 === '' ? null : 电, 上月水表: 上月水, 上月电表: 上月电 } });
+  if (r && r.错误) { 提示(r.错误); return; }
   提示('已记录');
   const 下房 = window.抄表下个焦点 || '';
   window.抄表下个焦点 = '';
@@ -211,7 +212,8 @@ window.快速抄表 = async function(房号) {
 window.撤销抄表记录 = async function(房号, 日期) {
   const 月份 = String(日期 || '').slice(0, 7);
   if (!await 询问确认('撤销抄表', `确定撤销 ${转义(房号)} ${月份} 最后一条抄表记录？`)) return;
-  await api(`/api/meters/undo?房号=${房号}&月份=${月份}`, { method: 'DELETE' });
+  const r = await api(`/api/meters/undo?房号=${encodeURIComponent(房号)}&月份=${encodeURIComponent(月份)}`, { method: 'DELETE' });
+  if (r && r.错误) { 提示(r.错误); return; }
   提示('已撤销'); 渲染();
 };
 

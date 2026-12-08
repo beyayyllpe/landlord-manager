@@ -55,7 +55,13 @@ window.步进收日期 = function(差) {
 window.新增收支 = async function() {
   const 日期 = document.getElementById('收日期').value, 事项 = document.getElementById('收事项').value, 金额 = document.getElementById('收金额').value;
   if (!日期 || !事项 || 金额 === '') { 提示('请填完整'); return; }
-  await api('/api/transactions', { method: 'POST', body: { 日期, 事项, 金额 } }); 提示('已记录'); 渲染();
+  const r = await api('/api/transactions', { method: 'POST', body: { 日期, 事项, 金额 } });
+  if (r && r.错误) { 提示(r.错误); return; }
+  提示('已记录'); 渲染();
 };
-window.删除收支 = async function(id) { await api(`/api/transactions/${id}`, { method: 'DELETE' }); 提示('已删除'); 渲染(); };
+window.删除收支 = async function(id) {
+  const r = await api(`/api/transactions/${id}`, { method: 'DELETE' });
+  if (r && r.错误) { 提示(r.错误); return; }
+  提示('已删除'); 渲染();
+};
 

@@ -2259,7 +2259,7 @@ window.修改密码 = async function() {
   const 新密码 = document.getElementById('密新').value;
   const 确认密码 = document.getElementById('密新2').value;
   if (!当前) { 提示('请输入当前密码'); return; }
-  if (!新密码 || 新密码.length < 6) { 提示('新密码至少 6 位'); return; }
+  if (!新密码 || 新密码.length < 8) { 提示('新密码至少 8 位'); return; }
   if (确认密码 !== 新密码) { 提示('两次输入的新密码不一致'); return; }   // 防打错，后端也再校验一次
   if (!await 询问确认('修改登录密码', `确定要把登录密码改掉吗？<br>改完将跳转到登录页面，需要用新密码重新登录。`)) return;
   const r = await api('/api/password', { method: 'POST', body: { 当前密码: 当前, 新用户名: 用户名, 新密码, 确认密码 } });
@@ -2433,18 +2433,24 @@ window.导出加密备份弹窗 = function() {
   }).catch(() => {});
 };
 
-window.执行加密备份导出 = async function() {
+window.执行加密备份导出 = async function(覆盖验密头) {
   const 口令 = (document.getElementById('导备口令') || {}).value || '';
   if (口令.length < 12) { 提示('加密口令至少需要 12 位'); return; }
   try {
+    const reqHeaders = { 'Content-Type': 'application/json', ...(覆盖验密头 || {}) };
     const r = await fetch('/api/export', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: reqHeaders,
       body: JSON.stringify({ 口令, 含附件: (document.getElementById('导备含附件') || {}).checked !== false })
     });
     if (r.status === 401) { location.replace('/login'); return; }
     if (!r.ok) {
       const err = await r.json().catch(() => ({}));
+      if (r.status === 403 && err.需验证密码 === true && !覆盖验密头 && typeof 询问二次验证密码 === 'function') {
+        const pwd = await 询问二次验证密码(err.错误 || '请输入当前登录密码确认');
+        if (!pwd) { 提示('已取消导出'); return; }
+        return 执行加密备份导出({ 'X-Confirm-Password': encodeURIComponent(pwd) });
+      }
       提示(err.错误 || '导出失败');
       return;
     }
@@ -2653,7 +2659,12 @@ window.确认执行切月固化 = async function(当前月, 下月, 忽略未抄
     if (底栏) 底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button><button type="button" class="btn" onclick="核算月('${转义(当前月)}')">去核算检查</button>`;
     return;
   }
-  await api('/api/settings', { method: 'POST', body: { 当前月份: 下月 } });
+  const sr = await api('/api/settings', { method: 'POST', body: { 当前月份: 下月 } });
+  if (sr && sr.错误) {
+    打行('err', `✕ 切换当前月份失败：${转义(sr.错误)}`);
+    if (底栏) 底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button>`;
+    return;
+  }
   全局 = await api('/api/all');
   打行('ok', `✓ [6/6] 固化完成，数据自检 100% 一致！`);
   打行('ok', `★ 已成功切换至 ${转义(下月)}，${转义(当前月)} 已锁定。`);
@@ -3166,8 +3177,12 @@ window.核算标记倒补已结清 = async function(id, 月份) {
 window.核算详改单月字段 = async function(房号, 月份, 字段, 值, 已发送) {
   const 需撤 = 已发送 && 全局.settings && 月份 === 全局.settings.当前月份;
   if (需撤 && !(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。修改本月单价或费用后账单会回到「待发送」。`))) return 核算房详情(房号, 月份);
-  if (需撤) await api('/api/bills/unsent', { method: 'POST', body: { 房号, 月份 } });
-  await api('/api/bills/collect', { method: 'POST', body: { 房号, 月份, [字段]: 值 === '' ? '' : Number(值) } });
+  if (需撤) {
+    const ur = await api('/api/bills/unsent', { method: 'POST', body: { 房号, 月份 } });
+    if (ur && ur.错误) { 提示(ur.错误); return 核算房详情(房号, 月份); }
+  }
+  const cr = await api('/api/bills/collect', { method: 'POST', body: { 房号, 月份, [字段]: 值 === '' ? '' : Number(值) } });
+  if (cr && cr.错误) { 提示(cr.错误); return 核算房详情(房号, 月份); }
   return 核算房详情(房号, 月份);
 };
 window.核算详改记录 = async function(类型, id, 字段, 值, 房号, 月份) {
@@ -3181,8 +3196,12 @@ window.核算详改逐房 = async function(房号, 月份, 字段, 值, 已发�
 window.核算详改逐房文本 = async function(房号, 月份, 字段, 值, 已发送) {
   const 需撤 = 已发送 && 全局.settings && 月份 === 全局.settings.当前月份;
   if (需撤 && !(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。修改后账单会回到「待发送」。`))) return 核算房详情(房号, 月份);
-  if (需撤) await api('/api/bills/unsent', { method: 'POST', body: { 房号, 月份 } });
-  await api('/api/bills/collect', { method: 'POST', body: { 房号, 月份, [字段]: 值 } });
+  if (需撤) {
+    const ur = await api('/api/bills/unsent', { method: 'POST', body: { 房号, 月份 } });
+    if (ur && ur.错误) { 提示(ur.错误); return 核算房详情(房号, 月份); }
+  }
+  const cr = await api('/api/bills/collect', { method: 'POST', body: { 房号, 月份, [字段]: 值 } });
+  if (cr && cr.错误) { 提示(cr.错误); return 核算房详情(房号, 月份); }
   return 核算房详情(房号, 月份);
 };
 // 核算修正：追缴（补缴）与欠费滚存（转下月）。设置的是绝对值；滚存会同步到下月结转
