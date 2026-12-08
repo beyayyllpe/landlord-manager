@@ -898,7 +898,7 @@ function 更新AI分析头部控件() {
       ? (st.焦点房号
         ? `针对 ${st.焦点房号} 房或全盘提问，按 Enter 发送（Shift+Enter 换行）…`
         : '输入任何房号、账单、日租、退房、水电或收支问题，按 Enter 发送…')
-      : '请先在「设置 → 安全设置 → API 设置」中配置至少一个可用的模型端点';
+      : '请先在「设置 → 安全与灾备 → API 与外部连接」中配置至少一个可用的模型端点';
   }
   同步顶栏AI按钮状态();
 }
@@ -1046,7 +1046,7 @@ window.提交AI分析问题 = async function() {
   const 问题 = String((inp && inp.value) || '').trim();
   if (!问题) { 提示('请输入想分析的问题'); return; }
   if (!st.渠道列表 || !st.渠道列表.length) {
-    提示('请先在「设置 → 安全设置 → API 设置」中新增并启用至少一个服务节点');
+    提示('请先在「设置 → 安全与灾备 → API 与外部连接」中新增并启用至少一个服务节点');
     return;
   }
   const 历史对话 = st.对话.filter(m => !m.isErr).slice(-6).map(m => ({ role: m.role, content: m.content }));

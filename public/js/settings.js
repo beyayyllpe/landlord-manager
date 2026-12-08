@@ -1,11 +1,28 @@
 ﻿// ============ 设置（左侧目录树 + 右侧详情） ============
 let 设置节点 = '主题';   // 当前选中的目录项，本次会话内保留（刷新页面回到主题模式）
-let 高级设置页签 = '账单与月份';
+function 归一化设置节点(键) {
+  if (键 === '运营' || 键 === '参数') return '参数';
+  if (键 === '系统' || 键 === '关于') return '关于';
+  if (键 === '安全') return '安全';
+  return '主题';
+}
+function 归一化运营页签(键) {
+  const 映射 = { '账单与月份': '账期与锁月', '变量设置': '计费与成本', '房源信息': '房源档案' };
+  const 目标 = 映射[键] || 键;
+  return ['账期与锁月', '计费与成本', '房源档案', '报表导出'].includes(目标) ? 目标 : '账期与锁月';
+}
+let 高级设置页签 = 归一化运营页签('账期与锁月');
 function 归一化安全页签(键) {
-  return (键 === 'ai' || 键 === 'test') ? 键 : 'auth';
+  return (键 === 'backup' || 键 === 'ai') ? 键 : 'auth';
+}
+function 归一化维护页签(键) {
+  const 映射 = { 'update': 'about' };
+  const 目标 = 映射[键] || 键;
+  return ['recycle', 'test', 'logs', 'about'].includes(目标) ? 目标 : 'recycle';
 }
 let 安全设置页签 = 归一化安全页签(读状态('安全设置页签', 'auth'));
-let 关于页签 = 读状态('关于页签', 'backup');
+let 关于页签 = 归一化维护页签(读状态('关于页签', 'recycle'));
+let _安全展开项 = '';   // '' | '密码' | 'ts'
 let 日志筛选 = 读状态('日志筛选', '全部');
 let 日志搜索 = 读状态('日志搜索', '');
 let 日志月份 = 读状态('日志月份', '');
@@ -21,11 +38,11 @@ let ts密钥显隐定时器 = null;
 // 设置目录树：加项 / 改顺序只动这张表，各项的详情由对应的 设置_xxx() 返回 HTML
 const 设置目录 = [
   { 键: '主题', 图标: '🎨', 名: '个性设置', 渲染: 设置_主题 },
-  { 键: '安全', 图标: '🔒', 名: '安全设置', 渲染: 设置_安全 },
-  { 键: '参数', 图标: '⚙️', 名: '高级设置', 渲染: 设置_参数 },
-  { 键: '关于', 图标: 'ℹ️', 名: '关于', 渲染: 设置_关于 }
+  { 键: '参数', 图标: '⚙️', 名: '运营配置', 渲染: 设置_参数 },
+  { 键: '安全', 图标: '🔒', 名: '安全与灾备', 渲染: 设置_安全 },
+  { 键: '关于', 图标: '🛠️', 名: '系统与维护', 渲染: 设置_关于 }
 ];
-function 当前设置项() { return 设置目录.find(x => x.键 === 设置节点) || 设置目录[0]; }
+function 当前设置项() { return 设置目录.find(x => x.键 === 归一化设置节点(设置节点)) || 设置目录[0]; }
 
 function 系统暗黑中() {
   return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -94,11 +111,13 @@ async function 刷新设置详情() {
   el.innerHTML = await 当前设置项().渲染();
 }
 window.选设置项 = async function(键) {
-  if (设置节点 === 键) return;
+  const 目标键 = 归一化设置节点(键);
+  if (设置节点 === 目标键) return;
   if (设置节点 === '主题' && typeof window.离开个性设置还原未保存 === 'function') {
     window.离开个性设置还原未保存();
   }
-  设置节点 = 键;
+  _安全展开项 = '';
+  设置节点 = 目标键;
   房源删除模式 = false; 房源选中.clear();   // 换页时退出删除模式，避免残留勾选
   同步导航高亮();
   更新当前页标题();
@@ -154,9 +173,13 @@ function 在线更新卡片() {
       </div>`;
   }
 
-  return `<div class="卡片">
-    <h2>在线更新</h2>
-    ${版本行}
+  return `<div class="高设卡">
+    <div class="高设卡头" style="margin-bottom:10px">
+      <div>
+        <h2>版本与在线更新 <span class="徽章 已核收">v${转义(v.版本)}</span></h2>
+        <div style="margin-top:4px">${版本行}</div>
+      </div>
+    </div>
     <div class="工具栏">
       <button class="btn" ${更新执行中 || 更新检查中 ? 'disabled' : ''} onclick="检查更新()">检查更新</button>
       <button class="btn 次" ${更新执行中 ? 'disabled' : ''} onclick="看更新日志()">更新日志</button>
@@ -1387,24 +1410,59 @@ function 切安全页签(键) {
   const 目标 = 归一化安全页签(键);
   安全设置页签 = 目标;
   写状态('安全设置页签', 目标);
+  if (typeof 写入当前路由 === 'function') 写入当前路由();
   document.querySelectorAll('[data-安全面板]').forEach(el => {
     const 隐 = el.dataset.安全面板 !== 目标;
     el.hidden = 隐;
     if (typeof el.toggleAttribute === 'function') el.toggleAttribute('hidden', 隐);
   });
   document.querySelectorAll('[data-安全页签]').forEach(el => el.classList.toggle('激活', el.dataset.安全页签 === 目标));
+  document.querySelectorAll('[data-安全态势目标]').forEach(el => el.classList.toggle('激活', el.dataset.安全态势目标 === 目标));
 }
 
 function 切关于页签(键) {
-  关于页签 = 键;
-  写状态('关于页签', 键);
+  const 目标 = 归一化维护页签(键);
+  关于页签 = 目标;
+  写状态('关于页签', 目标);
+  if (typeof 写入当前路由 === 'function') 写入当前路由();
   document.querySelectorAll('[data-关于面板]').forEach(el => {
-    const 隐 = el.dataset.关于面板 !== 键;
+    const 隐 = el.dataset.关于面板 !== 目标;
     el.hidden = 隐;
     if (typeof el.toggleAttribute === 'function') el.toggleAttribute('hidden', 隐);
   });
-  document.querySelectorAll('[data-关于页签]').forEach(el => el.classList.toggle('激活', el.dataset.关于页签 === 键));
+  document.querySelectorAll('[data-关于页签]').forEach(el => el.classList.toggle('激活', el.dataset.关于页签 === 目标));
 }
+
+window.切换安全内联面板 = function(键) {
+  _安全展开项 = (_安全展开项 === 键) ? '' : 键;
+  if (_安全展开项 !== 'ts') {
+    清理TS密钥定时();
+    const inp = document.getElementById('设TS密钥');
+    const tip = document.getElementById('设TS密钥提示');
+    if (inp && inp.type === 'text') { inp.type = 'password'; inp.value = ''; }
+    if (tip) tip.textContent = '';
+  }
+  const pPwd = document.getElementById('安全面板_密码');
+  const pTs = document.getElementById('安全面板_ts');
+  if (pPwd) {
+    const 隐 = _安全展开项 !== '密码';
+    pPwd.hidden = 隐;
+    if (typeof pPwd.toggleAttribute === 'function') pPwd.toggleAttribute('hidden', 隐);
+  }
+  if (pTs) {
+    const 隐 = _安全展开项 !== 'ts';
+    pTs.hidden = 隐;
+    if (typeof pTs.toggleAttribute === 'function') pTs.toggleAttribute('hidden', 隐);
+  }
+  const bPwd = document.getElementById('改密折叠钮');
+  if (bPwd) bPwd.textContent = _安全展开项 === '密码' ? '收起' : '修改密码';
+  const bTs = document.getElementById('TS折叠钮');
+  if (bTs) {
+    const 默认文 = bTs.getAttribute('data-label') || '配置密钥';
+    bTs.textContent = _安全展开项 === 'ts' ? '收起' : 默认文;
+  }
+};
+
 if (typeof window !== 'undefined') {
   window.切安全页签 = 切安全页签;
   window.切关于页签 = 切关于页签;
@@ -1412,11 +1470,12 @@ if (typeof window !== 'undefined') {
 
 async function 设置_安全() {
   清理TS密钥定时();
-  const [账号, aiCfg, 会话包, 摘要包] = await Promise.all([
+  const [账号, aiCfg, 会话包, 摘要包, 异地包] = await Promise.all([
     api('/api/account').catch(() => ({ 用户名: '', totpEnabled: false, 恢复码剩余: 0 })),
     api('/api/ai/providers').catch(() => ({ autoFallback: true, providers: [] })),
     api('/api/sessions').catch(() => ({ 列表: [] })),
     api('/api/digest/config').catch(() => ({ enabled: false, hasToken: false, tokenMask: '' })),
+    api('/api/backup/offsite').catch(() => null),
   ]);
   window._ai设置缓存 = aiCfg || { autoFallback: true, providers: [] };
   window._会话列表缓存 = Array.isArray(会话包 && 会话包.列表) ? 会话包.列表 : [];
@@ -1429,143 +1488,194 @@ async function 设置_安全() {
   const 备份已解锁 = Boolean(s.自动备份已启用);
   const 二步已开 = Boolean(账号 && 账号.totpEnabled);
   const 二次验密开 = Boolean(s.敏感操作二次验密);
+  const 会话列表 = window._会话列表缓存 || [];
+  const 异地 = (异地包 && 异地包.配置) || s.异地备份 || {};
+  const 演练 = (异地包 && 异地包.演练) || s.最近备份演练 || null;
   const 密钥占位 = 密钥由环境
     ? '已通过服务端环境变量配置（TURNSTILE_SECRET_KEY）'
     : (密钥已配 ? '••••••••••••••••••••••••' : '0x4AAAAAAA...');
-  const ai列表 = Array.isArray(window._ai设置缓存.providers) ? window._ai设置缓存.providers : [];
-  const ai可用数 = ai列表.filter(p => p.enabled && p.hasKey && p.model).length;
   const 当前页签 = 归一化安全页签(安全设置页签);
   安全设置页签 = 当前页签;
+  const 防线分数 = (二步已开 ? 1 : 0) + (二次验密开 ? 1 : 0) + (已开 ? 1 : 0);
+  const TS按钮文 = 已开 ? '管理密钥' : '配置密钥';
+
   return `
-    <div class="高设页头">
-      <div class="高设面包屑">设置 / 安全设置</div>
-      <h1>安全设置</h1>
-      <p>统一管理登录密码、备份加密密钥、人机验证、模型 API 网关及系统全量回归测试。</p>
-    </div>
-    <div class="高设页签栏">
-      <button type="button" class="高设页签${当前页签 === 'auth' ? ' 激活' : ''}" data-安全页签="auth" onclick="切安全页签('auth')">凭据与验证${备份已解锁 ? '' : ' · 密钥未解锁'}</button>
-      <button type="button" class="高设页签${当前页签 === 'ai' ? ' 激活' : ''}" data-安全页签="ai" onclick="切安全页签('ai')">API 设置</button>
-      <button type="button" class="高设页签${当前页签 === 'test' ? ' 激活' : ''}" data-安全页签="test" onclick="切安全页签('test')">系统回归测试</button>
-    </div>
-    <div class="安全凭据栈" data-安全面板="auth" ${当前页签 === 'auth' ? '' : 'hidden'}>
-      <div class="卡片">
-        <h2>登录密码</h2>
-        <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">当前登录用户名：<b style="color:var(--文字)">${转义(账号.用户名 || '—')}</b>。改密后需重新登录（浏览器会重新弹出登录框）。</p>
-        <div class="表单">
-          <div class="字段"><label>当前密码</label>${密码框HTML('密当前', 'current-password')}</div>
-          <div class="字段"><label>新用户名（留空则不变）</label><input id="密用户" autocomplete="username"></div>
-          <div class="字段"><label>新密码（至少 6 位）</label>${密码框HTML('密新', 'new-password')}</div>
-          <div class="字段"><label>确认新密码（再输一次）</label>${密码框HTML('密新2', 'new-password')}</div>
-        </div>
-        <div style="margin-top:12px"><button class="btn" onclick="修改密码()">修改登录密码</button></div>
+    <div class="高设容器">
+      <div class="高设页头">
+        <div class="高设面包屑">设置 / 安全与灾备</div>
+        <h1>安全与灾备</h1>
+        <p>管理身份认证防线、活跃登录设备、本地与 WebDAV 异地加密容灾及外部 API 网关鉴权。</p>
       </div>
-      <div class="卡片">
-        <h2>备份与附件加密密钥${备份已解锁 ? ' <span class="徽章 已核收">已解锁</span>' : ' <span class="徽章">未解锁</span>'}</h2>
-        <p style="color:var(--次文字);font-size:13px;line-height:1.7;margin-bottom:14px">
-          ${备份已解锁
-            ? '备份密钥已加载到内存，每日自动备份、合同附件加密上传/预览/下载及退房归档均已正常工作。密钥仅存内存、不写磁盘，重启服务后需重新输入（或通过环境变量 <code>BACKUP_KEY</code> 自动注入）。'
-            : '当前尚未解锁备份密钥。未解锁不影响日常收租、抄表、退房等核心业务，但会暂停每日自动备份、附件上传/查看与退房归档（退房记录会暂存待归档，解锁后自动补齐）。'}
-        </p>
-        <div>
-          <button type="button" class="btn" onclick="弹出备份密钥解锁(true)">${备份已解锁 ? '重新校验 / 更换密钥' : '输入密钥解锁'}</button>
-        </div>
+
+      <div class="安全态势四格" role="region" aria-label="安全与灾备态势概览">
+        <button type="button" class="安全态势卡${当前页签 === 'auth' ? ' 激活' : ''}" data-安全态势目标="auth" onclick="切安全页签('auth')">
+          <div class="键"><i class="点" style="background:${二步已开 ? 'var(--ok-text)' : 'var(--info-text)'}"></i>身份防线</div>
+          <div class="值">${二步已开 ? 'TOTP 已守护' : '基础密码'}</div>
+          <div class="副">二步验证${二步已开 ? '已启用' : '未启用'} · 二次验密${二次验密开 ? '已开启' : '未开启'}</div>
+        </button>
+        <button type="button" class="安全态势卡${当前页签 === 'auth' ? ' 激活' : ''}" data-安全态势目标="auth" onclick="切安全页签('auth')">
+          <div class="键"><i class="点" style="background:${已开 ? 'var(--ok-text)' : 'var(--warn-text)'}"></i>访问与会话</div>
+          <div class="值">${会话列表.length} 台在线</div>
+          <div class="副">人机防爆破${已开 ? '已生效' : '未开启'} · 防线 ${防线分数}/3</div>
+        </button>
+        <button type="button" class="安全态势卡${当前页签 === 'backup' ? ' 激活' : ''}" data-安全态势目标="backup" onclick="切安全页签('backup')">
+          <div class="键"><i class="点" style="background:${备份已解锁 ? 'var(--ok-text)' : 'var(--warn-text)'}"></i>本地加密灾备</div>
+          <div class="值">${备份已解锁 ? '主密钥已解锁' : '待解锁密钥'}</div>
+          <div class="副">${演练 ? (演练.通过 ? `演练 ${演练.审计通过数}/${演练.审计总数} 全绿` : '最近演练异常') : '每日定时滚动加密备份'}</div>
+        </button>
+        <button type="button" class="安全态势卡${当前页签 === 'backup' ? ' 激活' : ''}" data-安全态势目标="backup" onclick="切安全页签('backup')">
+          <div class="键"><i class="点" style="background:${异地.enabled ? (异地.lastSyncOk === false ? 'var(--danger-text)' : 'var(--ok-text)') : 'var(--ink-3)'}"></i>WebDAV 异地容灾</div>
+          <div class="值">${异地.enabled ? (异地.lastSyncOk === false ? '同步异常' : '自动同步中') : '未开启'}</div>
+          <div class="副">${异地.lastSyncAt ? `最近 ${转义(异地.lastSyncAt)}` : '支持坚果云 / Nextcloud / NAS'}</div>
+        </button>
       </div>
-      <div class="卡片">
-        <h2>人机验证（Cloudflare Turnstile）${已开 ? ' <span class="徽章 已核收">已开启</span>' : ''}${密钥由环境 ? ' <span class="徽章">环境变量</span>' : ''}</h2>
-        <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">在 Cloudflare 后台申请 Turnstile 小组件（推荐选「不可见」模式，静默防爆破且不遮挡壁纸）。推荐通过服务端环境变量 <code>TURNSTILE_SITE_KEY</code> / <code>TURNSTILE_SECRET_KEY</code> 注入，其次存本地数据文件。</p>
-        <div class="表单">
-          <div class="字段">
-            <label>Site Key（站点密钥）${站点由环境 ? ' · 已由环境变量注入' : ''}</label>
-            <div style="position:relative;display:flex;align-items:center">
-              <input id="设TS站点" type="password" placeholder="0x4AAAAAAA..." value="${转义(s.TurnstileSiteKey || '')}" autocomplete="new-password" data-lpignore="true" ${站点由环境 ? 'disabled' : ''} style="width:100%;padding-right:38px">
-              <button type="button" onclick="切换密码框显隐('设TS站点', this)" aria-label="显示或隐藏 Site Key" title="显示或隐藏 Site Key" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;padding:4px;cursor:pointer;color:var(--次文字);display:flex;align-items:center;justify-content:center">${TS眼睛图标.闭}</button>
+
+      <div class="高设页签栏">
+        <button type="button" class="高设页签${当前页签 === 'auth' ? ' 激活' : ''}" data-安全页签="auth" onclick="切安全页签('auth')">身份与访问控制</button>
+        <button type="button" class="高设页签${当前页签 === 'backup' ? ' 激活' : ''}" data-安全页签="backup" onclick="切安全页签('backup')">加密备份与灾备${备份已解锁 ? '' : '<i class="页签状态点" title="备份密钥待解锁"></i>'}</button>
+        <button type="button" class="高设页签${当前页签 === 'ai' ? ' 激活' : ''}" data-安全页签="ai" onclick="切安全页签('ai')">API 与外部连接</button>
+      </div>
+
+      <div class="安全凭据栈" data-安全面板="auth" ${当前页签 === 'auth' ? '' : 'hidden'}>
+        <div class="高设卡 安全策略组卡">
+          <div class="高设卡头" style="margin-bottom:4px">
+            <div>
+              <h2>身份认证与防护策略</h2>
+              <p>所有账号凭据与风控策略集中管理，需要修改参数时点击右侧操作按需展开。</p>
             </div>
           </div>
-          <div class="字段">
-            <label>Secret Key（密钥）${密钥已配 && !密钥由环境 ? ' · 已配置' : ''}${密钥由环境 ? ' · 已由环境变量注入' : ''}</label>
-            <div style="position:relative;display:flex;align-items:center">
-              <input id="设TS密钥" type="password" placeholder="${密钥占位}" value="" autocomplete="new-password" data-lpignore="true" ${密钥由环境 ? 'disabled' : ''} style="width:100%;padding-right:38px">
-              ${(!密钥由环境 && 密钥已配) ? `<button type="button" id="显TS密钥钮" onclick="切换显示TS密钥()" title="点击查看 Secret Key（30秒后自动隐藏）" aria-label="显示或隐藏密钥" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;padding:4px;cursor:pointer;color:var(--次文字);display:flex;align-items:center;justify-content:center">${TS眼睛图标.闭}</button>` : ''}
+          <div class="安全策略表">
+            <div class="安全策略项">
+              <div class="安全策略行">
+                <div class="安全策略左">
+                  <div class="安全策略标" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></div>
+                  <div class="安全策略文">
+                    <div class="安全策略题">登录账号与密码 <span class="徽章 已核收">${转义(账号.用户名 || '管理员')}</span></div>
+                    <div class="安全策略述">支持更改管理员用户名与登录密码；修改成功后当前会话作废，需使用新密码重新登录。</div>
+                  </div>
+                </div>
+                <div class="安全策略右">
+                  <button type="button" class="btn 次 行内" id="改密折叠钮" onclick="切换安全内联面板('密码')">${_安全展开项 === '密码' ? '收起' : '修改密码'}</button>
+                </div>
+              </div>
+              <div class="安全内联抽屉" id="安全面板_密码" ${_安全展开项 === '密码' ? '' : 'hidden'}>
+                <div class="表单 两列">
+                  <div class="字段"><label>当前密码</label>${密码框HTML('密当前', 'current-password')}</div>
+                  <div class="字段"><label>新用户名（留空则不变）</label><input id="密用户" autocomplete="username"></div>
+                  <div class="字段"><label>新密码（至少 8 位）</label>${密码框HTML('密新', 'new-password')}</div>
+                  <div class="字段"><label>确认新密码（再输一次）</label>${密码框HTML('密新2', 'new-password')}</div>
+                </div>
+                <div class="工具栏" style="margin:12px 0 0">
+                  <button type="button" class="btn" onclick="修改密码()">确认修改密码</button>
+                  <button type="button" class="btn 次" onclick="切换安全内联面板('密码')">取消</button>
+                </div>
+              </div>
             </div>
-            <div id="设TS密钥提示" style="font-size:12px;color:var(--次文字);margin-top:4px;min-height:16px"></div>
+
+            <div class="安全策略项">
+              <div class="安全策略行">
+                <div class="安全策略左">
+                  <div class="安全策略标" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg></div>
+                  <div class="安全策略文">
+                    <div class="安全策略题">两步验证（TOTP 动态口令）${二步已开 ? ' <span class="徽章 已核收">已开启</span>' : ' <span class="徽章">可选 · 未开启</span>'}</div>
+                    <div class="安全策略述">${二步已开 ? `已绑定手机认证器；当前剩余 ${Number(账号.恢复码剩余 || 0)} 组一次性恢复码，登录支持「信任设备 30 天」。` : '默认关闭。可绑定 Google / 微软认证器 6 位动态密码，防止密码泄露后被异地登录。'}</div>
+                  </div>
+                </div>
+                <div class="安全策略右">
+                  ${二步已开
+                    ? `<button type="button" class="btn 次 行内" onclick="打开停用TOTP弹窗()">停用两步验证</button>`
+                    : `<button type="button" class="btn 行内" onclick="打开绑定TOTP弹窗()">启用两步验证</button>`}
+                </div>
+              </div>
+            </div>
+
+            <div class="安全策略项">
+              <div class="安全策略行">
+                <div class="安全策略左">
+                  <div class="安全策略标" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div>
+                  <div class="安全策略文">
+                    <div class="安全策略题">高危操作二次验证密码${二次验密开 ? ' <span class="徽章 已核收">已开启</span>' : ' <span class="徽章">可选 · 未开启</span>'}</div>
+                    <div class="安全策略述">开启后，在「解锁已锁月份」「导出/导入整库备份」「读写 AI 密钥」「清空日志」「版本回退」前需再输一次登录密码。</div>
+                  </div>
+                </div>
+                <div class="安全策略右">
+                  <label class="ai容灾胶囊" style="flex-shrink:0">
+                    <input type="checkbox" ${二次验密开 ? 'checked' : ''} onchange="切换敏感二次验密(this.checked)">
+                    <span class="ai拨杆轨"></span>
+                    <span>${二次验密开 ? '已开启' : '未开启'}</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="安全策略项">
+              <div class="安全策略行">
+                <div class="安全策略左">
+                  <div class="安全策略标" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></div>
+                  <div class="安全策略文">
+                    <div class="安全策略题">人机验证（Cloudflare Turnstile）${已开 ? ' <span class="徽章 已核收">已开启</span>' : ' <span class="徽章">未开启</span>'}${密钥由环境 ? ' <span class="徽章">环境变量</span>' : ''}</div>
+                    <div class="安全策略述">登录页静默防爆破与人机校验；推荐在服务端通过 <code>TURNSTILE_SITE_KEY</code> / <code>TURNSTILE_SECRET_KEY</code> 环境变量注入。</div>
+                  </div>
+                </div>
+                <div class="安全策略右">
+                  <button type="button" class="btn 次 行内" id="TS折叠钮" data-label="${TS按钮文}" onclick="切换安全内联面板('ts')">${_安全展开项 === 'ts' ? '收起' : TS按钮文}</button>
+                </div>
+              </div>
+              <div class="安全内联抽屉" id="安全面板_ts" ${_安全展开项 === 'ts' ? '' : 'hidden'}>
+                <div class="表单 两列">
+                  <div class="字段">
+                    <label>Site Key（站点密钥）${站点由环境 ? ' · 已由环境变量注入' : ''}</label>
+                    <div style="position:relative;display:flex;align-items:center">
+                      <input id="设TS站点" type="password" placeholder="0x4AAAAAAA..." value="${转义(s.TurnstileSiteKey || '')}" autocomplete="new-password" data-lpignore="true" ${站点由环境 ? 'disabled' : ''} style="width:100%;padding-right:38px">
+                      <button type="button" onclick="切换密码框显隐('设TS站点', this)" aria-label="显示或隐藏 Site Key" title="显示或隐藏 Site Key" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;padding:4px;cursor:pointer;color:var(--次文字);display:flex;align-items:center;justify-content:center">${TS眼睛图标.闭}</button>
+                    </div>
+                  </div>
+                  <div class="字段">
+                    <label>Secret Key（密钥）${密钥已配 && !密钥由环境 ? ' · 已配置' : ''}${密钥由环境 ? ' · 已由环境变量注入' : ''}</label>
+                    <div style="position:relative;display:flex;align-items:center">
+                      <input id="设TS密钥" type="password" placeholder="${密钥占位}" value="" autocomplete="new-password" data-lpignore="true" ${密钥由环境 ? 'disabled' : ''} style="width:100%;padding-right:38px">
+                      ${(!密钥由环境 && 密钥已配) ? `<button type="button" id="显TS密钥钮" onclick="切换显示TS密钥()" title="点击查看 Secret Key（30秒后自动隐藏）" aria-label="显示或隐藏密钥" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;padding:4px;cursor:pointer;color:var(--次文字);display:flex;align-items:center;justify-content:center">${TS眼睛图标.闭}</button>` : ''}
+                    </div>
+                    <div id="设TS密钥提示" style="font-size:12px;color:var(--次文字);margin-top:4px;min-height:16px"></div>
+                  </div>
+                </div>
+                <div class="工具栏" style="margin:10px 0 0">
+                  ${!(站点由环境 && 密钥由环境) ? `<button type="button" class="btn" onclick="保存Turnstile()">保存人机验证</button>` : ''}
+                  <button type="button" class="btn 次" id="测TS连接钮" onclick="测试Turnstile()">测试连接</button>
+                  ${(已开 && !(站点由环境 && 密钥由环境)) ? `<button type="button" class="btn 次" onclick="关闭Turnstile()">清空并关闭</button>` : ''}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-        <div class="工具栏" style="margin:12px 0 0">
-          ${!(站点由环境 && 密钥由环境) ? `<button class="btn" onclick="保存Turnstile()">保存人机验证</button>` : ''}
-          <button class="btn 次" id="测TS连接钮" onclick="测试Turnstile()">测试连接</button>
-          ${(已开 && !(站点由环境 && 密钥由环境)) ? `<button class="btn 次" onclick="关闭Turnstile()">清空并关闭</button>` : ''}
-        </div>
-      </div>
-      <div class="卡片">
-        <div class="高设卡头" style="margin-bottom:8px">
-          <div>
-            <h2>两步验证（TOTP 动态口令）${二步已开 ? ' <span class="徽章 已核收">已开启</span>' : ' <span class="徽章">可选 · 未开启</span>'}</h2>
-            <p style="margin:4px 0 0;color:var(--次文字);font-size:13px">${二步已开 ? `已绑定手机认证器；当前剩余 ${Number(账号.恢复码剩余 || 0)} 组一次性恢复码。登录可勾选「信任设备 30 天」免重复输入。` : '默认关闭。如需额外防护，可绑定 Google / 微软认证器 6 位动态密码（支持信任常用设备 30 天免输）。'}</p>
+
+        <div class="高设卡">
+          <div class="高设卡头" style="margin-bottom:10px">
+            <div>
+              <h2>在线登录设备 <span style="color:var(--ink-3);font-weight:500">${会话列表.length}</span></h2>
+              <p>查看当前有效的登录会话，发现陌生设备可立即一键踢下线（服务端即刻作废 Cookie）。</p>
+            </div>
+            ${会话列表.some(x => !x.当前设备) ? `<button type="button" class="btn 次 行内" onclick="踢出其它设备()">踢出其它全部设备</button>` : ''}
           </div>
-          <div>
-            ${二步已开
-              ? `<button type="button" class="btn 次" onclick="打开停用TOTP弹窗()">停用两步验证</button>`
-              : `<button type="button" class="btn" onclick="打开绑定TOTP弹窗()">启用两步验证</button>`}
-          </div>
+          <div class="高设表框"><table>
+            <tr><th>设备</th><th>IP</th><th>登录时间</th><th>最后活跃</th><th class="高设操头">操作</th></tr>
+            ${会话列表.length ? 会话列表.map(sess => `<tr>
+              <td><b>${转义(sess.设备 || '浏览器')}</b>${sess.当前设备 ? ' <span class="徽章 已核收">当前设备</span>' : ''}</td>
+              <td style="font-variant-numeric:tabular-nums;color:var(--次文字)">${转义(sess.ip || '—')}</td>
+              <td style="font-variant-numeric:tabular-nums;color:var(--次文字);font-size:12.5px">${转义(sess.登录时间 || '—')}</td>
+              <td style="font-variant-numeric:tabular-nums;color:var(--次文字);font-size:12.5px">${转义(sess.最后活跃 || '—')}</td>
+              <td class="高设操列"><button type="button" class="文字链 危" data-sid="${转义(sess.sid)}" data-cur="${sess.当前设备 ? '1' : '0'}" onclick="踢出登录设备(this.dataset.sid, this.dataset.cur === '1')">${sess.当前设备 ? '退出' : '踢下线'}</button></td>
+            </tr>`).join('') : '<tr><td colspan="5" class="空">暂无在线会话记录</td></tr>'}
+          </table></div>
         </div>
       </div>
-      <div class="卡片">
-        <div class="高设卡头" style="margin-bottom:0">
-          <div>
-            <h2>高危操作二次验证密码${二次验密开 ? ' <span class="徽章 已核收">已开启</span>' : ' <span class="徽章">可选 · 未开启</span>'}</h2>
-            <p style="margin:4px 0 0;color:var(--次文字);font-size:13px">默认关闭。开启后，在「解锁已锁月份」「导入备份覆盖」「修改或删除 AI 密钥」「关闭此保护」前会弹窗要求再输一次登录密码。</p>
-          </div>
-          <label class="ai容灾胶囊" style="flex-shrink:0">
-            <input type="checkbox" ${二次验密开 ? 'checked' : ''} onchange="切换敏感二次验密(this.checked)">
-            <span class="ai拨杆轨"></span>
-            <span>${二次验密开 ? '已开启' : '未开启'}</span>
-          </label>
-        </div>
+
+      <div class="安全凭据栈" data-安全面板="backup" ${当前页签 === 'backup' ? '' : 'hidden'}>
+        ${渲染加密灾备面板HTML(s, { 异地, 演练 })}
       </div>
-      <div class="卡片">
-        <div class="高设卡头" style="margin-bottom:10px">
-          <div>
-            <h2>在线登录设备 <span style="color:var(--ink-3);font-weight:500">${(window._会话列表缓存 || []).length}</span></h2>
-            <p style="margin:4px 0 0;color:var(--次文字);font-size:13px">查看当前有效的登录会话，发现陌生设备可立即一键踢下线（服务端即刻作废 Cookie）。</p>
-          </div>
-          ${(window._会话列表缓存 || []).some(x => !x.当前设备) ? `<button type="button" class="btn 次 行内" onclick="踢出其它设备()">踢出其它全部设备</button>` : ''}
-        </div>
-        <div class="高设表框"><table>
-          <tr><th>设备</th><th>IP</th><th>登录时间</th><th>最后活跃</th><th class="高设操头">操作</th></tr>
-          ${(window._会话列表缓存 || []).length ? (window._会话列表缓存 || []).map(sess => `<tr>
-            <td><b>${转义(sess.设备 || '浏览器')}</b>${sess.当前设备 ? ' <span class="徽章 已核收">当前设备</span>' : ''}</td>
-            <td style="font-variant-numeric:tabular-nums;color:var(--次文字)">${转义(sess.ip || '—')}</td>
-            <td style="font-variant-numeric:tabular-nums;color:var(--次文字);font-size:12.5px">${转义(sess.登录时间 || '—')}</td>
-            <td style="font-variant-numeric:tabular-nums;color:var(--次文字);font-size:12.5px">${转义(sess.最后活跃 || '—')}</td>
-            <td class="高设操列"><button type="button" class="文字链 危" data-sid="${转义(sess.sid)}" data-cur="${sess.当前设备 ? '1' : '0'}" onclick="踢出登录设备(this.dataset.sid, this.dataset.cur === '1')">${sess.当前设备 ? '退出' : '踢下线'}</button></td>
-          </tr>`).join('') : '<tr><td colspan="5" class="空">暂无在线会话记录</td></tr>'}
-        </table></div>
-      </div>
-    </div>
-    <div class="卡片" data-安全面板="ai" ${当前页签 === 'ai' ? '' : 'hidden'}>
-      ${渲染AI设置面板HTML()}
-    </div>
-    <div class="卡片" data-安全面板="test" ${当前页签 === 'test' ? '' : 'hidden'}>
-      <div class="高设卡头" style="margin-bottom:12px">
-        <div>
-          <h2>系统全量回归测试</h2>
-          <p>在独立临时沙箱目录中端到端执行全部财务口径、换房隔离、日租预订、附件加密归档、AI 脱敏代理及真实账本只读影子审计（零触碰线上数据、不落盘测试日志）。</p>
-        </div>
-        <div class="回归页头操">
-          <button type="button" class="btn" id="安全回归运行钮" onclick="运行安全页回归测试()">开始全量回归测试</button>
-          <button type="button" class="btn 次" id="安全回归停止钮" onclick="停止安全页回归测试()" hidden>停止测试</button>
-        </div>
-      </div>
-      <div class="回归套件条">
-        <span class="徽章">核心财务与日租预订</span>
-        <span class="徽章">附件加密与退房归档</span>
-        <span class="徽章">快照与纯函数单测</span>
-        <span class="徽章">真账整数分影子审计</span>
-        <span class="徽章">安全加固 · 换房 · AI 代理</span>
-      </div>
-      <div id="安全回归状态" class="回归状态条">就绪 · 点击右上「开始全量回归测试」实时查看各检查项通过情况。</div>
-      <div id="安全回归终端" class="核验终端 回归页终端">
-        <div class="行"><span class="时">[就绪]</span><span class="info">等待启动隔离测试进程（约需 20–30 秒完成全部端到端校验）…</span></div>
+
+      <div class="高设卡" data-安全面板="ai" ${当前页签 === 'ai' ? '' : 'hidden'}>
+        ${渲染AI设置面板HTML()}
       </div>
     </div>`;
 }
@@ -1663,44 +1773,64 @@ window.关闭Turnstile = async function() {
   提示('人机验证已关闭');
   刷新设置详情();
 };
-// 导出：整库备份 / 迁移 + 按月按类型导 CSV
-function 设置_导出(附加 = {}) {
-  const s = 全局.settings || {};
+function 渲染加密灾备面板HTML(s, 附加 = {}) {
   const 异地 = 附加.异地 || s.异地备份 || {};
   const 演练 = 附加.演练 || s.最近备份演练 || null;
-  const 回收站 = Array.isArray(附加.回收站) ? 附加.回收站 : (Array.isArray(全局.回收站) ? 全局.回收站 : []);
-  const 上次 = s.上次手动备份 ? `上次手动下载：${转义(s.上次手动备份)}` : '尚未手动下载过完整备份';
-  const 自动提示 = s.自动备份已启用
-    ? '<span style="color:var(--绿)">每日自动备份已启用（密钥已加载到内存，加密存储）</span>'
-    : '<span style="color:var(--warn-text)">未解锁自动备份密钥，每日自动与更新前备份已暂停（不影响任何其它功能）</span> <button type="button" class="btn 小" style="margin-left:6px" onclick="弹出备份密钥解锁(true)">输入密钥解锁</button>';
+  const 备份已解锁 = Boolean(s.自动备份已启用);
+  const 上次 = s.上次手动备份 ? `上次下载：${转义(s.上次手动备份)}` : '尚未手动下载过完整备份';
   const 演练提示 = 演练
     ? (演练.通过
-      ? `<span style="color:var(--绿)">最近恢复演练通过（${转义(演练.时间 || '')} · ${转义(演练.文件名 || '')} · 影子审计 ${演练.审计通过数}/${演练.审计总数} 项通过）</span>`
-      : `<span style="color:var(--红)">最近演练异常（${转义(演练.时间 || '')}）：${转义(演练.错误 || '校验未通过')}</span>`)
-    : '<span style="color:var(--次文字)">尚未执行过自动解密恢复演练（首次运行每日备份或点击下方按钮即可校验）</span>';
+      ? `<span style="color:var(--ok-text)">通过（${转义(演练.时间 || '')} · ${转义(演练.文件名 || '')} · 影子审计 ${演练.审计通过数}/${演练.审计总数} 项）</span>`
+      : `<span style="color:var(--danger-text)">异常（${转义(演练.时间 || '')}）：${转义(演练.错误 || '校验未通过')}</span>`)
+    : '<span style="color:var(--次文字)">尚未执行过自动解密恢复演练</span>';
   const 同步提示 = 异地.lastSyncAt
-    ? `<span style="color:${异地.lastSyncOk ? 'var(--绿)' : 'var(--红)'}">最近同步（${转义(异地.lastSyncAt)}）：${转义(异地.lastSyncMsg || (异地.lastSyncOk ? '成功' : '失败'))}</span>`
+    ? `<span style="color:${异地.lastSyncOk ? 'var(--ok-text)' : 'var(--danger-text)'}">最近同步（${转义(异地.lastSyncAt)}）：${转义(异地.lastSyncMsg || (异地.lastSyncOk ? '成功' : '失败'))}</span>`
     : '<span style="color:var(--次文字)">尚未同步过异地备份</span>';
 
   return `
-    <div class="卡片">
-      <h2>数据备份 / 迁移</h2>
-      <p style="color:var(--次文字);font-size:13px;margin-bottom:8px">导出：输入 ≥12 位加密口令，生成密文完整备份（含账目、登录凭据与客人档案）；导入：自动识别加密/明文备份并还原。</p>
-      <p style="color:var(--次文字);font-size:12.5px;margin-bottom:6px">${上次}</p>
-      <p style="font-size:12.5px;margin-bottom:6px">${自动提示}</p>
-      <p style="font-size:12.5px;margin-bottom:12px">${演练提示}</p>
-      <div class="工具栏">
-        <button type="button" class="btn" onclick="导出加密备份弹窗()">导出加密备份</button>
-        <input type="file" id="导入文件" accept=".json,application/json" style="display:none" onchange="导入数据(this.files[0]);this.value=''">
-        <button class="btn 次" onclick="document.getElementById('导入文件').click()">导入数据备份</button>
-        <button type="button" class="btn 次" onclick="运行备份恢复演练()">立即恢复演练校验</button>
+    <div class="灾备双栏">
+      <div class="高设卡 灾备子卡">
+        <div class="高设卡头" style="margin-bottom:10px">
+          <div>
+            <h2>备份与附件加密主密钥 ${备份已解锁 ? '<span class="徽章 已核收">已解锁</span>' : '<span class="徽章">未解锁</span>'}</h2>
+            <p>所有每日自动备份、合同附件及退房归档均采用 <code>scrypt + AES-256-GCM</code> 强加密存储。</p>
+          </div>
+        </div>
+        <div class="灾备状态盒">
+          <div class="灾备状态行"><span>内存密钥</span><b>${备份已解锁 ? '已载入（不写磁盘）' : '未加载（重启动后需输入）'}</b></div>
+          <div class="灾备状态行"><span>自动备份与归档</span><span>${备份已解锁 ? '正常运行中' : '已暂停（不影响收租/抄表）'}</span></div>
+          <div class="灾备状态行"><span>自动注入变量</span><code>BACKUP_KEY</code></div>
+        </div>
+        <div class="灾备卡底">
+          <button type="button" class="btn" onclick="弹出备份密钥解锁(true)">${备份已解锁 ? '重新校验 / 更换密钥' : '输入密钥解锁'}</button>
+        </div>
+      </div>
+
+      <div class="高设卡 灾备子卡">
+        <div class="高设卡头" style="margin-bottom:10px">
+          <div>
+            <h2>整库备份、迁移与恢复演练</h2>
+            <p>输入 ≥12 位口令生成整库密文迁移包（含账目、凭据与附件归档），支持自动解密自检。</p>
+          </div>
+        </div>
+        <div class="灾备状态盒">
+          <div class="灾备状态行"><span>手动完整备份</span><span>${上次}</span></div>
+          <div class="灾备状态行"><span>最近恢复演练</span>${演练提示}</div>
+        </div>
+        <div class="灾备卡底 工具栏" style="margin:0">
+          <button type="button" class="btn" onclick="导出加密备份弹窗()">导出加密备份</button>
+          <input type="file" id="导入文件" accept=".json,application/json" style="display:none" onchange="导入数据(this.files[0]);this.value=''">
+          <button type="button" class="btn 次" onclick="document.getElementById('导入文件').click()">导入数据备份</button>
+          <button type="button" class="btn 次" onclick="运行备份恢复演练()">恢复演练校验</button>
+        </div>
       </div>
     </div>
-    <div class="卡片">
-      <div class="高设卡头" style="margin-bottom:10px">
+
+    <div class="高设卡">
+      <div class="高设卡头" style="margin-bottom:12px">
         <div>
           <h2>自动异地加密备份（WebDAV）${异地.enabled ? ' <span class="徽章 已核收">已开启</span>' : ' <span class="徽章">可选</span>'}</h2>
-          <p style="margin:4px 0 0;color:var(--次文字);font-size:13px">每日自动备份完成后，自动把高强度加密密文包（<code>AES-256-GCM</code>）同步到坚果云 / Nextcloud / 自建 NAS，绝不传输明文。</p>
+          <p>每日自动备份完成后，自动将高强度密文包（<code>AES-256-GCM</code>）推送至坚果云 / Nextcloud / 自建 NAS，绝不传输明文。</p>
         </div>
         <label class="ai容灾胶囊" style="flex-shrink:0">
           <input type="checkbox" id="异地启用" ${异地.enabled ? 'checked' : ''}>
@@ -1713,17 +1843,23 @@ function 设置_导出(附加 = {}) {
         <div class="字段"><label>账号</label><input id="异地用户" autocomplete="off" placeholder="WebDAV 用户名/邮箱" value="${转义(异地.username || '')}"></div>
         <div class="字段"><label>应用密码${异地.hasPassword ? '（已配置，留空保持不变）' : ''}</label><input id="异地密码" type="password" autocomplete="new-password" placeholder="${异地.hasPassword ? '••••••••••••' : 'WebDAV 授权密码'}"></div>
       </div>
-      <p style="font-size:12.5px;margin:10px 0 12px">${同步提示}</p>
-      <div class="工具栏">
-        <button type="button" class="btn" onclick="保存异地备份()">保存异地配置</button>
-        <button type="button" class="btn 次" onclick="测试异地备份()">测试并立即同步</button>
+      <div class="高设卡底">
+        <span class="注">${同步提示}</span>
+        <div class="工具栏" style="margin:0">
+          <button type="button" class="btn 次" onclick="测试异地备份()">测试并立即同步</button>
+          <button type="button" class="btn" onclick="保存异地备份()">保存异地配置</button>
+        </div>
       </div>
-    </div>
-    <div class="卡片">
-      <div class="高设卡头" style="margin-bottom:10px">
+    </div>`;
+}
+
+function 渲染回收站卡片HTML(回收站 = []) {
+  return `
+    <div class="高设卡">
+      <div class="高设卡头" style="margin-bottom:12px">
         <div>
           <h2>误删回收站 <span style="color:var(--ink-3);font-weight:500">${回收站.length}</span></h2>
-          <p style="margin:4px 0 0;color:var(--次文字);font-size:13px">误删的支出、抄表、月租/日租账单、预缴、退房记录与备忘会隔离暂存 30 天（不参与任何算账统计，恢复前先过账务自检）。</p>
+          <p>误删的支出、抄表、月租/日租账单、预缴、退房记录与备忘会隔离暂存 30 天（不参与任何算账统计，恢复前先过账务自检）。</p>
         </div>
         ${回收站.length ? `<button type="button" class="btn 次 行内" onclick="清空回收站()">清空回收站</button>` : ''}
       </div>
@@ -1736,24 +1872,51 @@ function 设置_导出(附加 = {}) {
           <td class="高设操列"><button type="button" class="文字链 主" data-id="${Number(item.回收id)}" onclick="恢复回收站项(Number(this.dataset.id))">恢复</button></td>
         </tr>`).join('') : '<tr><td colspan="4" class="空">回收站为空</td></tr>'}
       </table></div>
-    </div>
-    <div class="卡片">
-      <h2>账单导出</h2>
-      <p style="color:var(--次文字);font-size:13px;margin-bottom:12px">选择月份和账单类型导出（CSV，可用 Excel 打开；日租按天汇总、没客人的天也占一行）。</p>
+    </div>`;
+}
+
+function 渲染报表导出卡片HTML(s) {
+  return `
+    <div class="高设卡">
+      <div class="高设卡头" style="margin-bottom:12px">
+        <div>
+          <h2>月度财务报表导出</h2>
+          <p>选择月份和账单类型导出（UTF-8 BOM CSV，可用 Excel 直接打开；日租按天汇总、空置日亦保留完整日历行）。</p>
+        </div>
+      </div>
       <div class="工具栏">
-        <input type="month" id="导月份" value="${s.当前月份}">
-        <select id="导类型" style="width:150px">
+        <input type="month" id="导月份" value="${转义(s.当前月份 || '')}">
+        <select id="导类型" style="width:160px">
           <option value="月租" selected>月租账单</option>
           <option value="日租">日租账单</option>
           <option value="支出">支出账单</option>
           <option value="总账单">总账单</option>
           <option value="全部">全部账单</option>
         </select>
-        <button class="btn" onclick="导出账单()">导出</button>
+        <button type="button" class="btn" onclick="导出账单()">导出 CSV</button>
+      </div>
+      <div class="高设卡底 仅注"><span class="注">导出字段自动执行 Excel 公式注入安全转义，可直接用于财务留档或外部对账。</span></div>
+    </div>`;
+}
+
+function 渲染底部备案卡片HTML(s) {
+  return `
+    <div class="高设卡">
+      <div class="高设卡头">
+        <div><h2>网站底部备案信息</h2><p>填写后自动展示在登录页和主界面底部（留空则不显示），仅保存在服务器数据文件中</p></div>
+      </div>
+      <div class="表单 两列">
+        <div class="字段"><label>ICP 备案号</label><input id="设ICP备案" placeholder="如：粤ICP备2025487295号" value="${转义(s.ICP备案 || '')}"></div>
+        <div class="字段"><label>公安联网备案号</label><input id="设公安备案" placeholder="如：粤公网安备44051302000259号" value="${转义(s.公安备案 || '')}"></div>
+      </div>
+      <div class="高设卡底">
+        <span class="注">不提交到代码仓库</span>
+        <button type="button" class="btn" onclick="保存备案信息()">保存备案信息</button>
       </div>
     </div>`;
 }
-window.切换高级页签 = function(页签) { 高级设置页签 = 页签; if (typeof 写入当前路由 === 'function') 写入当前路由(); 刷新设置详情(); };
+
+window.切换高级页签 = function(页签) { 高级设置页签 = 归一化运营页签(页签); if (typeof 写入当前路由 === 'function') 写入当前路由(); 刷新设置详情(); };
 function 规范日志项() {
   const ops = (日志原始缓存.操作日志 || []).map((x, idx) => ({
     uid: `op-${x.id || idx}-${x.时间 || ''}`,
@@ -2019,13 +2182,14 @@ function 重绘日志视图() {
   }
 }
 
-// 高级设置：五分页卡片布局（账单与月份 / 变量设置 / 房源信息 / 备案信息 / 日志）
+// 运营配置：四分页卡片布局（账期与锁月 / 计费与成本 / 房源档案 / 报表导出）
 async function 设置_参数() {
   const s = 全局.settings;
+  高级设置页签 = 归一化运营页签(高级设置页签);
   const [房源, rooms, 房态包] = await Promise.all([
     api('/api/houses'),
     api('/api/rooms'),
-    高级设置页签 === '房源信息' ? api('/api/roomstatus').catch(() => ({ 房间: [] })) : Promise.resolve({ 房间: [] })
+    高级设置页签 === '房源档案' ? api('/api/roomstatus').catch(() => ({ 房间: [] })) : Promise.resolve({ 房间: [] })
   ]);
   const 在租集合 = new Set(rooms.filter(r => r.月租金 !== '' && r.月租金 != null).map(r => r.房号));
   const 日租态Map = new Map(((房态包 && 房态包.房间) || []).map(x => [x.房号, x]));
@@ -2044,20 +2208,19 @@ async function 设置_参数() {
   const 锁定列表 = [...历史月集].sort().map(月份 => ({ 月份, 快照: 快照Map.get(月份) || null }));
   const 未锁数 = 锁定列表.length - 快照Map.size;
 
-  const 页签列表 = ['账单与月份', '变量设置', '房源信息', '备案信息', '日志'];
-  if (!页签列表.includes(高级设置页签)) 高级设置页签 = '账单与月份';
+  const 页签列表 = ['账期与锁月', '计费与成本', '房源档案', '报表导出'];
   const 页头 = `
     <div class="高设页头">
-      <div class="高设面包屑">设置 / 高级设置</div>
-      <h1>高级设置</h1>
-      <p>这里的修改会影响账单计算，请谨慎操作。</p>
+      <div class="高设面包屑">设置 / 运营配置</div>
+      <h1>运营配置</h1>
+      <p>管理账期月结与锁定月份、全楼计费单价与底租摊销、房源档案清单及财务报表导出。</p>
     </div>
     <div class="高设页签栏">
       ${页签列表.map(t => `<button type="button" class="高设页签${高级设置页签 === t ? ' 激活' : ''}" onclick="切换高级页签('${t}')">${t}</button>`).join('')}
     </div>`;
 
   let 主体 = '';
-  if (高级设置页签 === '账单与月份') {
+  if (高级设置页签 === '账期与锁月') {
     主体 = `
       <div class="高设卡">
         <div class="高设卡头">
@@ -2083,7 +2246,7 @@ async function 设置_参数() {
         </div>`, `
         <div class="锁月列表">${锁定列表.map(锁月卡HTML).join('')}</div>
         <p class="锁月脚注">2026-08 之前的历史汇总永久锁定，不在此列。</p>`) : ''}`;
-  } else if (高级设置页签 === '变量设置') {
+  } else if (高级设置页签 === '计费与成本') {
     主体 = `
       <div class="高设卡">
         <div class="高设卡头">
@@ -2143,37 +2306,13 @@ async function 设置_参数() {
           <button class="btn 次" onclick="添加房租分段()">添加</button>
         </div>
       </div>`;
-  } else if (高级设置页签 === '备案信息') {
-    主体 = `
-      <div class="高设卡">
-        <div class="高设卡头">
-          <div><h2>网站底部备案信息</h2><p>填写后自动展示在登录页和主界面底部（留空则不显示），仅保存在服务器数据文件中</p></div>
-        </div>
-        <div class="表单 两列">
-          <div class="字段"><label>ICP 备案号</label><input id="设ICP备案" placeholder="如：粤ICP备2025487295号" value="${转义(s.ICP备案 || '')}"></div>
-          <div class="字段"><label>公安联网备案号</label><input id="设公安备案" placeholder="如：粤公网安备44051302000259号" value="${转义(s.公安备案 || '')}"></div>
-        </div>
-        <div class="高设卡底">
-          <span class="注">不提交到代码仓库</span>
-          <button class="btn" onclick="保存备案信息()">保存备案信息</button>
-        </div>
-      </div>`;
-  } else if (高级设置页签 === '日志') {
-    const [日志数据, 账号] = await Promise.all([
-      api('/api/logs').catch(() => ({ 操作日志: [], 系统错误日志: [] })),
-      api('/api/account').catch(() => ({ 用户名: '管理员' }))
-    ]);
-    日志原始缓存 = {
-      操作日志: 日志数据.操作日志 || [],
-      系统错误日志: 日志数据.系统错误日志 || [],
-      用户名: (账号 && 账号.用户名) || '管理员'
-    };
-    主体 = `<div id="日志视图容器">${渲染日志HTML()}</div>`;
+  } else if (高级设置页签 === '报表导出') {
+    主体 = 渲染报表导出卡片HTML(s);
   } else {
     主体 = `
       <div class="高设卡">
         <div class="高设卡头">
-          <div><h2>房源信息 <span style="color:var(--ink-3);font-weight:500">${房源.length}</span></h2><p>全楼房号唯一清单，总览空置与房间档案均以此为准；在租、日租、自住房不可删除</p></div>
+          <div><h2>房源档案 <span style="color:var(--ink-3);font-weight:500">${房源.length}</span></h2><p>全楼房号唯一清单，总览空置与房间档案均以此为准；在租、日租、自住房不可删除</p></div>
         </div>
         <div class="工具栏" style="margin-bottom:12px">
           <input id="新房号" placeholder="房号，如 1101" style="width:150px">
@@ -2213,33 +2352,78 @@ window.保存备案信息 = async function() {
   if (typeof 更新备案底栏 === 'function') 更新备案底栏();
   提示('备案信息已保存');
 };
-// 关于：数据备份迁移/导出 + 恢复演练 + 异地备份 + 回收站 + 版本回退与在线更新
+// 系统与维护：误删回收站 / 系统回归测试 / 运行与审计日志 / 关于与更新（含备案信息）
 async function 设置_关于() {
-  const [v, 异地包, 回收包, 历史包] = await Promise.all([
+  const [v, 回收包, 历史包, 日志数据, 账号] = await Promise.all([
     api('/api/version').catch(() => null),
-    api('/api/backup/offsite').catch(() => null),
     api('/api/recycle-bin').catch(() => null),
     api('/api/update/history').catch(() => null),
+    api('/api/logs').catch(() => ({ 操作日志: [], 系统错误日志: [] })),
+    api('/api/account').catch(() => ({ 用户名: '管理员' })),
   ]);
   if (v) 当前版本信息 = v;   // 拉不到（更新重启中）就沿用上一次的，别把版本号抹成「未知」
   if (历史包 && 历史包.ok) 更新历史缓存 = 历史包;
-  const 附加 = {
-    异地: 异地包 && 异地包.配置 ? 异地包.配置 : null,
-    演练: 异地包 && 异地包.演练 ? 异地包.演练 : null,
-    回收站: 回收包 && Array.isArray(回收包.列表) ? 回收包.列表 : [],
+  日志原始缓存 = {
+    操作日志: (日志数据 && 日志数据.操作日志) || [],
+    系统错误日志: (日志数据 && 日志数据.系统错误日志) || [],
+    用户名: (账号 && 账号.用户名) || '管理员'
   };
+  const s = 全局.settings || {};
+  const 回收站 = (回收包 && Array.isArray(回收包.列表)) ? 回收包.列表 : (Array.isArray(全局.回收站) ? 全局.回收站 : []);
+  const 当前页签 = 归一化维护页签(关于页签);
+  关于页签 = 当前页签;
+
   return `
-    <div class="高设页头">
-      <div class="高设面包屑">设置 / 关于</div>
-      <h1>关于</h1>
-      <p>数据完整备份、自动异地加密同步、误删回收站及在线更新回退。</p>
-    </div>
-    <div class="高设页签栏">
-      <button type="button" class="高设页签${关于页签 === 'backup' ? ' 激活' : ''}" data-关于页签="backup" onclick="切关于页签('backup')">数据备份与迁移</button>
-      <button type="button" class="高设页签${关于页签 === 'update' ? ' 激活' : ''}" data-关于页签="update" onclick="切关于页签('update')">版本与在线更新</button>
-    </div>
-    <div data-关于面板="backup" ${关于页签 === 'backup' ? '' : 'hidden'}>${设置_导出(附加)}</div>
-    <div data-关于面板="update" ${关于页签 === 'update' ? '' : 'hidden'}>${在线更新卡片()}</div>`;
+    <div class="高设容器">
+      <div class="高设页头">
+        <div class="高设面包屑">设置 / 系统与维护</div>
+        <h1>系统与维护</h1>
+        <p>集中管理误删记录隔离恢复、全量沙箱回归自检、运行与操作审计日志及系统版本更新。</p>
+      </div>
+      <div class="高设页签栏">
+        <button type="button" class="高设页签${当前页签 === 'recycle' ? ' 激活' : ''}" data-关于页签="recycle" onclick="切关于页签('recycle')">误删回收站${回收站.length ? ` <span class="页签微数">${回收站.length}</span>` : ''}</button>
+        <button type="button" class="高设页签${当前页签 === 'test' ? ' 激活' : ''}" data-关于页签="test" onclick="切关于页签('test')">系统回归测试</button>
+        <button type="button" class="高设页签${当前页签 === 'logs' ? ' 激活' : ''}" data-关于页签="logs" onclick="切关于页签('logs')">运行与审计日志</button>
+        <button type="button" class="高设页签${当前页签 === 'about' ? ' 激活' : ''}" data-关于页签="about" onclick="切关于页签('about')">关于与更新</button>
+      </div>
+
+      <div data-关于面板="recycle" ${当前页签 === 'recycle' ? '' : 'hidden'}>
+        ${渲染回收站卡片HTML(回收站)}
+      </div>
+
+      <div class="高设卡" data-关于面板="test" ${当前页签 === 'test' ? '' : 'hidden'}>
+        <div class="高设卡头" style="margin-bottom:12px">
+          <div>
+            <h2>系统全量回归测试</h2>
+            <p>在独立临时沙箱目录中端到端执行全部财务口径、换房隔离、日租预订、附件加密归档、AI 脱敏代理及真实账本只读影子审计（零触碰线上数据、不落盘测试日志）。</p>
+          </div>
+          <div class="回归页头操">
+            <button type="button" class="btn" id="安全回归运行钮" onclick="运行安全页回归测试()">开始全量回归测试</button>
+            <button type="button" class="btn 次" id="安全回归停止钮" onclick="停止安全页回归测试()" hidden>停止测试</button>
+          </div>
+        </div>
+        <div class="回归套件条">
+          <span class="徽章">核心财务与日租预订</span>
+          <span class="徽章">附件加密与退房归档</span>
+          <span class="徽章">快照与纯函数单测</span>
+          <span class="徽章">真账整数分影子审计</span>
+          <span class="徽章">安全加固 · 换房 · AI 代理</span>
+        </div>
+        <div id="安全回归状态" class="回归状态条">就绪 · 点击右上「开始全量回归测试」实时查看各检查项通过情况。</div>
+        <div id="安全回归终端" class="核验终端 回归页终端">
+          <div class="行"><span class="时">[就绪]</span><span class="info">等待启动隔离测试进程（约需 20–30 秒完成全部端到端校验）…</span></div>
+        </div>
+      </div>
+
+      <div data-关于面板="logs" ${当前页签 === 'logs' ? '' : 'hidden'}>
+        <div id="日志视图容器">${渲染日志HTML()}</div>
+      </div>
+
+      <div data-关于面板="about" ${当前页签 === 'about' ? '' : 'hidden'}>
+        ${在线更新卡片()}
+        ${渲染底部备案卡片HTML(s)}
+      </div>
+    </div>`;
 }
 window.切换主色调 = function(色调) {
   if (!主色调清单.some(x => x.名 === 色调)) return;
@@ -4397,7 +4581,7 @@ function 刷新AI设置区DOM() {
   const panel = document.querySelector('[data-安全面板="ai"]');
   if (panel) panel.innerHTML = 渲染AI设置面板HTML();
   const tabBtn = document.querySelector('[data-安全页签="ai"]');
-  if (tabBtn) tabBtn.textContent = 'API 设置';
+  if (tabBtn) tabBtn.textContent = 'API 与外部连接';
 }
 
 window.套用AI预设 = function(键) {

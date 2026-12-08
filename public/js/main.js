@@ -29,6 +29,8 @@ function 构建路由状态() {
     页: 当前页,
     设置节点: typeof 设置节点 !== 'undefined' ? 设置节点 : undefined,
     高级设置页签: typeof 高级设置页签 !== 'undefined' ? 高级设置页签 : undefined,
+    安全设置页签: typeof 安全设置页签 !== 'undefined' ? 安全设置页签 : undefined,
+    关于页签: typeof 关于页签 !== 'undefined' ? 关于页签 : undefined,
     汇总类型: typeof 汇总类型 !== 'undefined' ? 汇总类型 : undefined,
     汇总月份: typeof 汇总月份 !== 'undefined' ? 汇总月份 : undefined,
     账单状态筛选: typeof 账单状态筛选 !== 'undefined' ? 账单状态筛选 : undefined,
@@ -44,8 +46,18 @@ function 构建路由状态() {
 function 应用路由状态(st) {
   if (!st || typeof st !== 'object') return;
   if (st.页 && 页面渲染[st.页]) 当前页 = st.页;
-  if (st.设置节点 !== undefined && typeof 设置节点 !== 'undefined') 设置节点 = st.设置节点;
-  if (st.高级设置页签 !== undefined && typeof 高级设置页签 !== 'undefined') 高级设置页签 = st.高级设置页签;
+  if (st.设置节点 !== undefined && typeof 设置节点 !== 'undefined') {
+    设置节点 = typeof 归一化设置节点 === 'function' ? 归一化设置节点(st.设置节点) : st.设置节点;
+  }
+  if (st.高级设置页签 !== undefined && typeof 高级设置页签 !== 'undefined') {
+    高级设置页签 = typeof 归一化运营页签 === 'function' ? 归一化运营页签(st.高级设置页签) : st.高级设置页签;
+  }
+  if (st.安全设置页签 !== undefined && typeof 安全设置页签 !== 'undefined') {
+    安全设置页签 = typeof 归一化安全页签 === 'function' ? 归一化安全页签(st.安全设置页签) : st.安全设置页签;
+  }
+  if (st.关于页签 !== undefined && typeof 关于页签 !== 'undefined') {
+    关于页签 = typeof 归一化维护页签 === 'function' ? 归一化维护页签(st.关于页签) : st.关于页签;
+  }
   if (st.汇总类型 !== undefined && typeof 汇总类型 !== 'undefined') 汇总类型 = st.汇总类型;
   if (st.汇总月份 !== undefined && typeof 汇总月份 !== 'undefined') 汇总月份 = st.汇总月份;
   if (st.账单状态筛选 !== undefined && typeof 账单状态筛选 !== 'undefined') {
@@ -78,7 +90,10 @@ function 应用路由状态(st) {
 }
 function 生成路由片段() {
   if (当前页 === '设置') {
-    return 设置节点 === '参数' ? `设置/${设置节点}/${高级设置页签}` : `设置/${设置节点}`;
+    if (设置节点 === '参数' && typeof 高级设置页签 !== 'undefined') return `设置/参数/${高级设置页签}`;
+    if (设置节点 === '安全' && typeof 安全设置页签 !== 'undefined') return `设置/安全/${安全设置页签}`;
+    if (设置节点 === '关于' && typeof 关于页签 !== 'undefined') return `设置/关于/${关于页签}`;
+    return `设置/${设置节点}`;
   }
   if (当前页 === '月度账单') {
     const 类 = typeof 汇总类型 !== 'undefined' ? 汇总类型 : '月租';
@@ -118,8 +133,30 @@ function 恢复当前路由() {
     const [页, p1, p2, p3, p4] = saved.split('/');
     if (页 && 页面渲染[页]) {
       当前页 = 页;
-      if (页 === '设置' && p1) 设置节点 = p1;
-      if (页 === '设置' && p1 === '参数' && p2) 高级设置页签 = p2;
+      if (页 === '设置' && p1) {
+        if (p1 === '参数' && p2 === '日志') {
+          设置节点 = '关于';
+          if (typeof 关于页签 !== 'undefined') 关于页签 = 'logs';
+        } else if (p1 === '参数' && p2 === '备案信息') {
+          设置节点 = '关于';
+          if (typeof 关于页签 !== 'undefined') 关于页签 = 'about';
+        } else if (p1 === '安全' && p2 === 'test') {
+          设置节点 = '关于';
+          if (typeof 关于页签 !== 'undefined') 关于页签 = 'test';
+        } else if (p1 === '关于' && p2 === 'backup') {
+          设置节点 = '安全';
+          if (typeof 安全设置页签 !== 'undefined') 安全设置页签 = 'backup';
+        } else {
+          设置节点 = typeof 归一化设置节点 === 'function' ? 归一化设置节点(p1) : p1;
+          if (设置节点 === '参数' && p2 && typeof 高级设置页签 !== 'undefined') {
+            高级设置页签 = typeof 归一化运营页签 === 'function' ? 归一化运营页签(p2) : p2;
+          } else if (设置节点 === '安全' && p2 && typeof 安全设置页签 !== 'undefined') {
+            安全设置页签 = typeof 归一化安全页签 === 'function' ? 归一化安全页签(p2) : p2;
+          } else if (设置节点 === '关于' && p2 && typeof 关于页签 !== 'undefined') {
+            关于页签 = typeof 归一化维护页签 === 'function' ? 归一化维护页签(p2) : p2;
+          }
+        }
+      }
       if (页 === '月度账单') {
         if (p1 && typeof 汇总类型 !== 'undefined') 汇总类型 = p1;
         if (p2 !== undefined && typeof 汇总月份 !== 'undefined') 汇总月份 = p2 || null;

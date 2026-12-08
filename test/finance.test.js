@@ -1514,6 +1514,102 @@ async function main() {
       assert.strictEqual(dRestored.金额, 280);
     });
 
+    await test('39. 设置中心四维架构：运营配置/安全与灾备/系统与维护渲染无异常且旧路由自动兼容映射', async () => {
+      const vm = require('vm');
+      const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      for (const label of ['个性设置', '运营配置', '安全与灾备', '系统与维护']) {
+        assert.ok(htmlSrc.includes(`<span class="菜单字">${label}</span>`), `左侧导航应包含「${label}」`);
+      }
+
+      const jsDir = path.join(__dirname, '..', 'public', 'js');
+      const order = [...htmlSrc.matchAll(/<script\s+src="js\/([^"?]+)/g)].map(m => m[1]);
+      const noop = () => {};
+      const el = () => ({
+        style: {}, hidden: false, classList: { toggle: noop, add: noop, remove: noop }, dataset: {},
+        toggleAttribute: noop, addEventListener: noop, querySelectorAll: () => [], querySelector: () => null,
+        getAttribute: () => '', setAttribute: noop, innerHTML: '', textContent: '', value: ''
+      });
+      const mockFetch = async (url) => {
+        const u = String(url);
+        const mk = (data) => ({ ok: true, status: 200, json: async () => data });
+        if (u.includes('/api/houses')) return mk([{ id: 1, 房号: '201', 房型: '月租' }]);
+        if (u.includes('/api/rooms')) return mk([]);
+        if (u.includes('/api/roomstatus')) return mk({ 房间: [] });
+        if (u.includes('/api/account')) return mk({ 用户名: 'admin', totpEnabled: true, 恢复码剩余: 6 });
+        if (u.includes('/api/ai/providers')) return mk({ autoFallback: true, providers: [] });
+        if (u.includes('/api/sessions')) return mk({ 列表: [{ sid: 's1', 设备: 'Chrome', ip: '127.0.0.1', 当前设备: true }] });
+        if (u.includes('/api/digest/config')) return mk({ enabled: false, hasToken: false, tokenMask: '' });
+        if (u.includes('/api/backup/offsite')) return mk({ 配置: { enabled: true, url: 'https://dav.example.com/bak', username: 'u', hasPassword: true, lastSyncOk: true, lastSyncAt: '2026-12-09 01:00' }, 演练: { 通过: true, 审计通过数: 8, 审计总数: 8 } });
+        if (u.includes('/api/version')) return mk({ 版本: '2.2.2', 提交: '4d54cec', 日期: '2026-12-09' });
+        if (u.includes('/api/recycle-bin')) return mk({ 列表: [{ 回收id: 9, 类型: '支出', 标题: '测试误删', 删除时间: '2026-12-09' }] });
+        if (u.includes('/api/update/history')) return mk({ ok: false });
+        if (u.includes('/api/logs')) return mk({ 操作日志: [], 系统错误日志: [] });
+        if (u.includes('/api/summary')) return mk({ 数据不齐: [], 欠费: [], 空置: [], 月租已收: 0, 日租已收: 0, 支出: 0, 工资: 0, 合计: 0 });
+        if (u.includes('/api/all')) return mk({ settings: { 当前月份: '2026-03' }, 房源: [], rooms: [], meters: [], bills: [], daily: [], transactions: [], 退房记录: [], 历史总账单: [], 预缴记录: [], 月度快照: [], 备忘录: [], 日租房态: [] });
+        return mk([]);
+      };
+      const sandbox = {
+        console, Math, Date, Number, String, Array, Object, Set, Map, JSON, RegExp, Error, Promise, URLSearchParams, Intl,
+        setTimeout: noop, clearTimeout: noop, setInterval: noop, clearInterval: noop, requestAnimationFrame: noop,
+        fetch: mockFetch,
+        localStorage: { getItem: () => null, setItem: noop },
+        sessionStorage: { getItem: () => null, setItem: noop },
+        history: { pushState: noop, replaceState: noop },
+        location: { replace: noop, reload: noop, hash: '' },
+        document: {
+          documentElement: { setAttribute: noop, style: { setProperty: noop } },
+          body: { classList: { toggle: noop, add: noop, remove: noop }, insertAdjacentHTML: noop },
+          getElementById: () => el(), querySelectorAll: () => [], querySelector: () => null, addEventListener: noop
+        },
+        window: {},
+        全局: {
+          settings: { 当前月份: '2026-03', 水价: 5, 电价: 1.5, 钟点房默认价: 60, 自动备份已启用: true },
+          月度快照: [], 历史总账单: [], bills: [], daily: [], transactions: [], 回收站: []
+        }
+      };
+      sandbox.window = sandbox;
+      const ctx = vm.createContext(sandbox);
+      for (const f of order) {
+        vm.runInContext(fs.readFileSync(path.join(jsDir, f), 'utf8'), ctx, { filename: f });
+      }
+      // 还原测试全局（main.js 顶部会覆盖全局但 fetch 返回同一口径，补全水电默认参数）
+      vm.runInContext(`全局.settings = Object.assign({ 当前月份: '2026-03', 水价: 5, 电价: 1.5, 钟点房默认价: 60, 自动备份已启用: true }, 全局.settings || {});`, ctx);
+
+      // 1) 运营配置：4 个页签均可正常渲染，且「报表导出」归入运营配置
+      for (const tab of ['账期与锁月', '计费与成本', '房源档案', '报表导出']) {
+        const htmlOut = await vm.runInContext(`(async () => { 高级设置页签 = '${tab}'; return await 设置_参数(); })()`, ctx);
+        assert.ok(htmlOut.includes('<h1>运营配置</h1>'), `${tab} 应渲染在运营配置下`);
+        if (tab === '报表导出') assert.ok(htmlOut.includes('月度财务报表导出') && htmlOut.includes('id="导类型"'), '报表导出应在运营配置中渲染');
+      }
+
+      // 2) 安全与灾备：态势四格 + 身份策略内联抽屉 + 加密主密钥/演练 + WebDAV 异地同步 + API 与外部连接
+      const secHtml = await vm.runInContext(`设置_安全()`, ctx);
+      for (const piece of ['安全与灾备态势概览', '身份认证与防护策略', '加密备份与灾备', '自动异地加密备份（WebDAV）', '恢复演练校验', 'API 与外部连接', '安全面板_密码', '安全面板_ts']) {
+        assert.ok(secHtml.includes(piece), `安全与灾备应包含「${piece}」`);
+      }
+
+      // 3) 系统与维护：页签顺序 误删回收站 → 系统回归测试 → 运行与审计日志 → 关于与更新（含备案）
+      const sysHtml = await vm.runInContext(`设置_关于()`, ctx);
+      const idxRec = sysHtml.indexOf('误删回收站');
+      const idxTest = sysHtml.indexOf('系统回归测试');
+      const idxLog = sysHtml.indexOf('运行与审计日志');
+      const idxAbout = sysHtml.indexOf('关于与更新');
+      assert.ok(idxRec > 0 && idxRec < idxTest && idxTest < idxLog && idxLog < idxAbout, '系统与维护页签顺序必须为：回收站 → 回归测试 → 日志 → 关于与更新');
+      assert.ok(sysHtml.includes('id="设ICP备案"') && sysHtml.includes('id="安全回归运行钮"'), '系统与维护应包含回归测试终端与底部备案设置');
+
+      // 4) 旧历史 hash 自动兼容映射到新四维目录
+      const mapCheck = vm.runInContext(`(() => {
+        const res = [];
+        location.hash = '#' + encodeURIComponent('设置/参数/日志'); 恢复当前路由(); res.push(设置节点 + ':' + 关于页签);
+        location.hash = '#' + encodeURIComponent('设置/参数/备案信息'); 恢复当前路由(); res.push(设置节点 + ':' + 关于页签);
+        location.hash = '#' + encodeURIComponent('设置/安全/test'); 恢复当前路由(); res.push(设置节点 + ':' + 关于页签);
+        location.hash = '#' + encodeURIComponent('设置/关于/backup'); 恢复当前路由(); res.push(设置节点 + ':' + 安全设置页签);
+        location.hash = '#' + encodeURIComponent('设置/参数/变量设置'); 恢复当前路由(); res.push(设置节点 + ':' + 高级设置页签);
+        return res;
+      })()`, ctx);
+      assert.deepStrictEqual(Array.from(mapCheck), ['关于:logs', '关于:about', '关于:test', '安全:backup', '参数:计费与成本']);
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();
