@@ -1525,7 +1525,7 @@ async function main() {
       const order = [...htmlSrc.matchAll(/<script\s+src="js\/([^"?]+)/g)].map(m => m[1]);
       const noop = () => {};
       const el = () => ({
-        style: {}, hidden: false, classList: { toggle: noop, add: noop, remove: noop }, dataset: {},
+        style: { setProperty: noop }, hidden: false, classList: { toggle: noop, add: noop, remove: noop }, dataset: {},
         toggleAttribute: noop, addEventListener: noop, querySelectorAll: () => [], querySelector: () => null,
         getAttribute: () => '', setAttribute: noop, innerHTML: '', textContent: '', value: ''
       });
@@ -1545,7 +1545,7 @@ async function main() {
         if (u.includes('/api/update/history')) return mk({ ok: false });
         if (u.includes('/api/logs')) return mk({ 操作日志: [], 系统错误日志: [] });
         if (u.includes('/api/summary')) return mk({ 数据不齐: [], 欠费: [], 空置: [], 月租已收: 0, 日租已收: 0, 支出: 0, 工资: 0, 合计: 0 });
-        if (u.includes('/api/all')) return mk({ settings: { 当前月份: '2026-03' }, 房源: [], rooms: [], meters: [], bills: [], daily: [], transactions: [], 退房记录: [], 历史总账单: [], 预缴记录: [], 月度快照: [], 备忘录: [], 日租房态: [] });
+        if (u.includes('/api/all')) return mk({ settings: { 当前月份: '2026-03', 水价: 5, 电价: 1.5, 钟点房默认价: 60, 自动备份已启用: true }, 房源: [], rooms: [], meters: [], bills: [], daily: [], transactions: [], 退房记录: [], 历史总账单: [], 预缴记录: [], 月度快照: [], 备忘录: [], 日租房态: [] });
         return mk([]);
       };
       const sandbox = {
@@ -1575,6 +1575,14 @@ async function main() {
       // 还原测试全局（main.js 顶部会覆盖全局但 fetch 返回同一口径，补全水电默认参数）
       vm.runInContext(`全局.settings = Object.assign({ 当前月份: '2026-03', 水价: 5, 电价: 1.5, 钟点房默认价: 60, 自动备份已启用: true }, 全局.settings || {});`, ctx);
 
+      // 0) 个性设置：全站统一 .高设页头 + 下划线 .高设页签栏 + 四大清晰页签（工作台默认隐藏登录预览）
+      const themeHtml = await vm.runInContext(`设置_主题()`, ctx);
+      for (const piece of ['class="高设页头"', '<h1>个性设置</h1>', 'class="高设页签栏"', '工作台主题', '登录页背景与品牌', '登录表单与挂件', '装饰与自定义 CSS', '外设操作卡', '外设放大预览()']) {
+        assert.ok(themeHtml.includes(piece), `个性设置应包含「${piece}」`);
+      }
+      const themeLegacy = vm.runInContext(`(() => { 外设切标签('logo'); return 外设当前标签; })()`, ctx);
+      assert.strictEqual(themeLegacy, 'login-bg', '旧个性页签键名应自动映射到新页签');
+
       // 1) 运营配置：4 个页签均可正常渲染，且「报表导出」归入运营配置
       for (const tab of ['账期与锁月', '计费与成本', '房源档案', '报表导出']) {
         const htmlOut = await vm.runInContext(`(async () => { 高级设置页签 = '${tab}'; return await 设置_参数(); })()`, ctx);
@@ -1582,11 +1590,14 @@ async function main() {
         if (tab === '报表导出') assert.ok(htmlOut.includes('月度财务报表导出') && htmlOut.includes('id="导类型"'), '报表导出应在运营配置中渲染');
       }
 
-      // 2) 安全与灾备：态势四格 + 身份策略内联抽屉 + 加密主密钥/演练 + WebDAV 异地同步 + API 与外部连接
+      // 2) 安全与灾备：正常无冗余四格/提醒条，密钥未解锁或同步异常时按需浮现单行快捷处理条
       const secHtml = await vm.runInContext(`设置_安全()`, ctx);
-      for (const piece of ['安全与灾备态势概览', '身份认证与防护策略', '加密备份与灾备', '自动异地加密备份（WebDAV）', '恢复演练校验', 'API 与外部连接', '安全面板_密码', '安全面板_ts']) {
+      assert.ok(!secHtml.includes('安全态势四格') && !secHtml.includes('安全提醒条'), '正常状态下安全与灾备不应展示多余的态势卡或提醒条');
+      for (const piece of ['身份认证与防护策略', '加密备份与灾备', '自动异地加密备份（WebDAV）', '恢复演练校验', 'API 与外部连接', '安全面板_密码', '安全面板_ts']) {
         assert.ok(secHtml.includes(piece), `安全与灾备应包含「${piece}」`);
       }
+      const secWarnHtml = await vm.runInContext(`(async () => { 全局.settings.自动备份已启用 = false; return await 设置_安全(); })()`, ctx);
+      assert.ok(secWarnHtml.includes('安全提醒条') && secWarnHtml.includes('立即输入密钥'), '备份密钥未解锁时应按需出现单行快捷解锁提醒条');
 
       // 3) 系统与维护：页签顺序 误删回收站 → 系统回归测试 → 运行与审计日志 → 关于与更新（含备案）
       const sysHtml = await vm.runInContext(`设置_关于()`, ctx);
@@ -1605,9 +1616,10 @@ async function main() {
         location.hash = '#' + encodeURIComponent('设置/安全/test'); 恢复当前路由(); res.push(设置节点 + ':' + 关于页签);
         location.hash = '#' + encodeURIComponent('设置/关于/backup'); 恢复当前路由(); res.push(设置节点 + ':' + 安全设置页签);
         location.hash = '#' + encodeURIComponent('设置/参数/变量设置'); 恢复当前路由(); res.push(设置节点 + ':' + 高级设置页签);
+        location.hash = '#' + encodeURIComponent('设置/主题/form'); 恢复当前路由(); res.push(设置节点 + ':' + 外设当前标签);
         return res;
       })()`, ctx);
-      assert.deepStrictEqual(Array.from(mapCheck), ['关于:logs', '关于:about', '关于:test', '安全:backup', '参数:计费与成本']);
+      assert.deepStrictEqual(Array.from(mapCheck), ['关于:logs', '关于:about', '关于:test', '安全:backup', '参数:计费与成本', '主题:login-ui']);
     });
 
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);

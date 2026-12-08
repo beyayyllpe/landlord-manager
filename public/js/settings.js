@@ -869,14 +869,17 @@ function 外设分段HTML(键, 选项列表, 当前值) {
   ).join('')}</div>`;
 }
 
-let 外设当前标签 = 'look';
+function 归一化外设页签(键) {
+  const 映射 = { look: 'app', bg: 'login-bg', logo: 'login-bg', form: 'login-ui', widget: 'login-adv', adv: 'login-adv' };
+  const 目标 = 映射[键] || 键;
+  return ['app', 'login-bg', 'login-ui', 'login-adv'].includes(目标) ? 目标 : 'app';
+}
+let 外设当前标签 = 归一化外设页签(读状态('外设当前标签', 'app'));
 const 外设标签列表 = [
-  ['look', '外观'],
-  ['bg', '背景'],
-  ['logo', 'Logo'],
-  ['form', '表单'],
-  ['widget', '控件'],
-  ['adv', '高级'],
+  ['app', '工作台主题'],
+  ['login-bg', '登录页背景与品牌'],
+  ['login-ui', '登录表单与挂件'],
+  ['login-adv', '装饰与自定义 CSS'],
 ];
 
 function 外设微调同步(el, val) {
@@ -995,12 +998,13 @@ const 外设滑块推荐 = 获取外观推荐提示表();
 function 外设滑块HTML(键, 最小, 最大, 步长, 当前) {
   const 单位 = ['blur', 'bgBlur', 'appBlur', 'formWidth', 'inputRadius', 'cardRadius'].includes(键) ? 'px' : '%';
   const 推荐 = 外设滑块推荐[键] ? `<span class="外设推注">${外设滑块推荐[键]}</span>` : '';
-  return `
+  return `<div class="外设滑块包">
     <div class="外设滑块">
       <input id="外设滑_${键}" type="range" min="${最小}" max="${最大}" step="${步长}" value="${当前}" oninput="外设滑('${键}',this.value,'range')">
       <input id="外设数_${键}" class="外设数字框" type="number" min="${最小}" max="${最大}" step="${步长}" value="${当前}" oninput="外设滑('${键}',this.value,'num')">
       <span class="外设单位">${单位}</span>
-    </div>${推荐}`;
+    </div>${推荐}
+  </div>`;
 }
 
 function 外设开关HTML(键, 开) {
@@ -1082,9 +1086,29 @@ function 外设文删(idx) {
 }
 
 function 外设切标签(键) {
-  外设当前标签 = 键;
-  document.querySelectorAll('[data-面板]').forEach(el => { el.hidden = el.dataset.面板 !== 键; });
-  document.querySelectorAll('[data-页签]').forEach(el => el.classList.toggle('选中', el.dataset.页签 === 键));
+  const 目标 = 归一化外设页签(键);
+  外设当前标签 = 目标;
+  写状态('外设当前标签', 目标);
+  if (typeof 写入当前路由 === 'function') 写入当前路由();
+  document.querySelectorAll('[data-面板]').forEach(el => {
+    const 隐 = el.dataset.面板 !== 目标;
+    el.hidden = 隐;
+    if (typeof el.toggleAttribute === 'function') el.toggleAttribute('hidden', 隐);
+  });
+  document.querySelectorAll('[data-页签]').forEach(el => el.classList.toggle('激活', el.dataset.页签 === 目标));
+  const 页盒 = document.getElementById('外设页');
+  if (页盒) 页盒.classList.toggle('工作台态', 目标 === 'app');
+  const 双栏 = document.getElementById('外设双栏');
+  if (双栏) 双栏.classList.toggle('单栏模式', 目标 === 'app');
+  const 预区 = document.getElementById('外设预览区');
+  if (预区) {
+    预区.hidden = 目标 === 'app';
+    if (typeof 预区.toggleAttribute === 'function') 预区.toggleAttribute('hidden', 目标 === 'app');
+  }
+  if (目标 !== 'app') {
+    更新外设预览();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => 更新外设预览());
+  }
 }
 
 async function 设置_主题() {
@@ -1103,186 +1127,200 @@ async function 设置_主题() {
   if (!c.widgets || typeof c.widgets !== 'object') c.widgets = 深拷贝外观(默认外观配置().widgets);
   const logoSrc = 外设meta.logoHasBg ? `/api/login-bg?target=logo&t=${外设图版本}` : '';
 
-  setTimeout(更新外设预览, 0);
+  外设当前标签 = 归一化外设页签(外设当前标签);
+  const 是工作台 = 外设当前标签 === 'app';
+  if (!是工作台) setTimeout(更新外设预览, 0);
 
   const 页签HTML = 外设标签列表.map(([键, 名]) =>
-    `<button type="button" class="外设页签 ${键 === 外设当前标签 ? '选中' : ''}" data-页签="${键}" onclick="外设切标签('${键}')">${名}</button>`
+    `<button type="button" class="高设页签${键 === 外设当前标签 ? ' 激活' : ''}" data-页签="${键}" onclick="外设切标签('${键}')">${名}</button>`
   ).join('');
   const 面板 = (键, 内容) =>
-    `<section class="外设面板" data-面板="${键}" ${键 === 外设当前标签 ? '' : 'hidden'}>${内容}</section>`;
+    `<section class="外设面板栈" data-面板="${键}" ${键 === 外设当前标签 ? '' : 'hidden'}>${内容}</section>`;
+  const 卡盒 = (标题, 副标, 内容) => `
+    <div class="高设卡">
+      <div class="高设卡头" style="margin-bottom:8px">
+        <div><h2>${标题}</h2>${副标 ? `<p>${副标}</p>` : ''}</div>
+      </div>
+      ${内容}
+    </div>`;
 
   const 实际暗 = 解析实际暗黑();
   const 预设命中 = 当前风格预设名(c);
   const 推荐字色提示 = 外设meta.appLuma != null
     ? (外设meta.appLuma < 125 ? '（检测到背景偏暗，推荐「提亮纯白」）' : '（检测到背景偏亮，推荐「加深纯黑」）')
     : '（深色图选提亮纯白，浅色图选加深纯黑）';
-  const 外观面板 = 面板('look', [
-    外设行HTML('主题模式', '明亮黑底白字 / 暗黑模式白底黑字，本设备独立记忆',
-      外设分段HTML('theme', [['明亮', '明亮'], ['暗黑', '暗黑'], ['跟随系统', '跟随系统']], c.theme)),
-    外设行HTML(`主色调（${实际暗 ? '暗黑' : '明亮'}模式独立）`, `仅对当前「${实际暗 ? '暗黑' : '明亮'}」模式生效，切换明暗互不影响；决定按钮、高亮与选中态`,
-      主色调选择器HTML()),
-    外设行HTML('紧凑模式', '减少卡片内边距，适合小屏或信息多的页面',
-      外设开关HTML('compact', c.compact), '', 'compact'),
-    外设行HTML('减少动效', '关掉过渡、动画与移动端背景模糊，提升流畅度',
-      外设开关HTML('reduceMotion', c.reduceMotion), '', 'reduceMotion'),
-    外设行HTML('卡片圆角', '全局统一按比例缩放大卡片与小控件圆角',
-      外设滑块HTML('cardRadius', 0, 32, 1, c.cardRadius ?? 12), '', 'cardRadius'),
-    外设行HTML('界面字号缩放', '照顾不同分辨率屏幕',
-      外设滑块HTML('fontScale', 75, 150, 1, c.fontScale ?? 100), '', 'fontScale'),
-    外设分组HTML('整体背景（工作台全站）'),
-    外设行HTML('整体背景图', '登录后主界面全站背景，支持 JPG/PNG/WebP/GIF',
-      `<div class="外设磁贴列 单格">
-        ${外设磁贴HTML('工作台背景', 'app', Boolean(外设meta.appHasBg), 'image', '')}
-      </div>`, '顶对齐'),
-    外设行HTML('风格预设', '一键套用常用透明度、模糊与圆角搭配',
-      `<div class="外设分段">
-        <button type="button" class="外设分段钮 ${预设命中 === 'glass' ? '选中' : ''}" data-外观预设="glass" onclick="套用外观预设('glass')">通透玻璃</button>
-        <button type="button" class="外设分段钮 ${预设命中 === 'paper' ? '选中' : ''}" data-外观预设="paper" onclick="套用外观预设('paper')">温润纸感</button>
-        <button type="button" class="外设分段钮 ${预设命中 === 'solid' ? '选中' : ''}" data-外观预设="solid" onclick="套用外观预设('solid')">纯色简约</button>
-      </div>`),
-    外设行HTML('整体背景明暗', '调暗或提亮工作台整体背景图（0% 为纯黑）',
-      外设滑块HTML('appBrightness', 0, 200, 1, c.appBrightness ?? 100), '', 'appBrightness'),
-    外设行HTML('整体背景模糊', '给工作台整体背景图添加柔和模糊',
-      外设滑块HTML('appBlur', 0, 30, 1, c.appBlur ?? 0), '', 'appBlur'),
-    外设行HTML('卡片与侧栏不透明度', '0% 为全透明，100% 为纯实色不透明',
-      外设滑块HTML('appGlass', 0, 100, 1, c.appGlass ?? 72), '', 'appGlass'),
-    外设行HTML('全局字体加深', `有背景图时提升文字清晰度${推荐字色提示}`,
-      外设分段HTML('appTextMode', [['auto', '默认'], ['dark', '加深纯黑'], ['light', '提亮纯白']], c.appTextMode || 'auto'), '', 'appTextMode'),
+
+  const 工作台面板 = 面板('app', [
+    卡盒('主题配色与界面质感', '控制工作台明暗基调、强调色、卡片圆角与排版密度', [
+      外设行HTML('主题模式', '明亮深墨白底 / 暗黑护眼深底，本设备独立记忆',
+        外设分段HTML('theme', [['明亮', '明亮'], ['暗黑', '暗黑'], ['跟随系统', '跟随系统']], c.theme)),
+      外设行HTML(`主色调（${实际暗 ? '暗黑' : '明亮'}模式独立）`, `仅对当前「${实际暗 ? '暗黑' : '明亮'}」模式生效，切换明暗互不影响`,
+        主色调选择器HTML()),
+      外设行HTML('紧凑模式', '收紧卡片与列表间距，适合小屏或高密度看数',
+        外设开关HTML('compact', c.compact), '', 'compact'),
+      外设行HTML('减少动效', '关掉过渡、动画与移动端背景模糊，提升流畅度',
+        外设开关HTML('reduceMotion', c.reduceMotion), '', 'reduceMotion'),
+      外设行HTML('卡片圆角', '全局统一按比例缩放大卡片与小控件圆角',
+        外设滑块HTML('cardRadius', 0, 32, 1, c.cardRadius ?? 12), '', 'cardRadius'),
+      外设行HTML('界面字号缩放', '照顾不同屏幕分辨率的整体阅读比例',
+        外设滑块HTML('fontScale', 75, 150, 1, c.fontScale ?? 100), '', 'fontScale'),
+    ].join('')),
+    卡盒('工作台整体背景', '登录后全站主界面底图与磨砂玻璃通透质感，支持一键风格预设', [
+      外设行HTML('整体背景图', '支持 JPG / PNG / WebP / GIF',
+        `<div class="外设磁贴列 单格">
+          ${外设磁贴HTML('工作台背景', 'app', Boolean(外设meta.appHasBg), 'image', '')}
+        </div>`, '顶对齐'),
+      外设行HTML('风格预设', '一键套用常用透明度、模糊与圆角搭配',
+        `<div class="外设分段">
+          <button type="button" class="外设分段钮 ${预设命中 === 'glass' ? '选中' : ''}" data-外观预设="glass" onclick="套用外观预设('glass')">通透玻璃</button>
+          <button type="button" class="外设分段钮 ${预设命中 === 'paper' ? '选中' : ''}" data-外观预设="paper" onclick="套用外观预设('paper')">温润纸感</button>
+          <button type="button" class="外设分段钮 ${预设命中 === 'solid' ? '选中' : ''}" data-外观预设="solid" onclick="套用外观预设('solid')">纯色简约</button>
+        </div>`),
+      外设行HTML('整体背景明暗', '调暗或提亮工作台整体背景图（0% 为纯黑）',
+        外设滑块HTML('appBrightness', 0, 200, 1, c.appBrightness ?? 100), '', 'appBrightness'),
+      外设行HTML('整体背景模糊', '给工作台整体背景图添加柔和模糊',
+        外设滑块HTML('appBlur', 0, 30, 1, c.appBlur ?? 0), '', 'appBlur'),
+      外设行HTML('卡片不透明度', '0% 为全透明，100% 为纯实色不透明',
+        外设滑块HTML('appGlass', 0, 100, 1, c.appGlass ?? 72), '', 'appGlass'),
+      外设行HTML('全局字体加深', `有背景图时提升文字清晰度${推荐字色提示}`,
+        外设分段HTML('appTextMode', [['auto', '默认'], ['dark', '加深纯黑'], ['light', '提亮纯白']], c.appTextMode || 'auto'), '', 'appTextMode'),
+    ].join('')),
   ].join(''));
 
-  const 背景面板 = 面板('bg', [
-    外设行HTML('背景图片', '',
-      `<div class="外设磁贴列 双格">
-        ${外设磁贴HTML('16:9', 'desktop', Boolean(外设meta.hasBg), 外设meta.kind, '')}
-        ${外设磁贴HTML('9:16', 'mobile', Boolean(外设meta.mobileHasBg), 外设meta.mobileKind, '竖')}
-      </div>`, '顶对齐'),
-    外设行HTML('背景填充', '',
-      外设分段HTML('bgFit', [['fill', '铺满裁切'], ['fit', '完整显示']], c.bgFit), '', 'bgFit'),
-    外设行HTML('遮罩强度', '压暗背景，提升文字可读性',
-      外设滑块HTML('overlay', 0, 100, 1, c.overlay), '', 'overlay'),
-    外设行HTML('背景模糊', '给登录页背景图添加高斯模糊效果',
-      外设滑块HTML('bgBlur', 0, 30, 1, c.bgBlur ?? 0), '', 'bgBlur'),
-  ].join(''));
-
-  const Logo面板 = 面板('logo', [
-    外设行HTML('Logo', '推荐透明背景 PNG',
-      `<div class="外设磁贴列 单格">
-        ${外设磁贴HTML('Logo', 'logo', Boolean(外设meta.logoHasBg), 'image', 'Logo框')}
-      </div>`, '顶对齐'),
-    外设行HTML('Logo 染色', '透明 PNG 可任意染色',
-      `<input type="color" id="外设Logo取色" class="外设取色" value="${c.logoTint || '#f6d594'}" oninput="外设调色('logoTint',this.value)" title="选择 Logo 染色">
-       <button type="button" class="外设小钮" onclick="外设调色('logoTint','#ffffff')">纯白</button>
-       <button type="button" class="外设小钮" onclick="外设调色('logoTint','#1f2329')">深黑</button>
-       <button type="button" class="外设小钮" onclick="外设清除Logo色()">还原</button>`, '', 'logoTint'),
-    外设行HTML('Logo 大小', '',
-      外设滑块HTML('logoSize', 10, 400, 1, c.logoSize), '', 'logoSize'),
-    外设行HTML('Logo 位置', '距离顶部的百分比',
-      外设滑块HTML('titleY', 0, 100, 1, c.titleY), '', 'titleY'),
-  ].join(''));
-
-  const 表单面板 = 面板('form', [
-    外设行HTML('表单样式', '',
-      外设分段HTML('formStyle', [['glass', '玻璃'], ['solid', '实色'], ['outline', '描边'], ['minimal', '极简']], c.formStyle || 'glass'), '', 'formStyle'),
-    外设行HTML('表单宽度', '',
-      外设滑块HTML('formWidth', 180, 600, 1, c.formWidth || 320), '', 'formWidth'),
-    外设行HTML('表单位置', '距离顶部的百分比',
-      外设滑块HTML('formY', 0, 100, 1, c.formY), '', 'formY'),
-    外设行HTML('输入框圆角', '',
-      外设滑块HTML('inputRadius', 0, 40, 1, c.inputRadius ?? 23), '', 'inputRadius'),
-    外设行HTML('玻璃模糊', '透明表单的磨砂强度',
-      外设滑块HTML('blur', 0, 40, 1, c.blur), '', 'blur'),
-    外设行HTML('按钮文字', '',
-      `<input type="text" class="外设输入框" value="${转义(c.btnText || '登 录')}" maxlength="20" oninput="外设字('btnText',this.value)" placeholder="登 录">`, '', 'btnText'),
+  const 登录背景面板 = 面板('login-bg', [
+    卡盒('登录页双端壁纸', '分别为桌面宽屏与手机竖屏配置登录背景与遮罩氛围，右侧实时预览', [
+      外设行HTML('背景图片', '支持静态图片或循环短视频背景',
+        `<div class="外设磁贴列 双格">
+          ${外设磁贴HTML('16:9 电脑端', 'desktop', Boolean(外设meta.hasBg), 外设meta.kind, '')}
+          ${外设磁贴HTML('9:16 手机端', 'mobile', Boolean(外设meta.mobileHasBg), 外设meta.mobileKind, '竖')}
+        </div>`, '顶对齐'),
+      外设行HTML('背景填充', '裁切铺满屏幕或完整居中留边显示',
+        外设分段HTML('bgFit', [['fill', '铺满裁切'], ['fit', '完整显示']], c.bgFit), '', 'bgFit'),
+      外设行HTML('遮罩强度', '压暗背景，提升前景文字与卡片可读性',
+        外设滑块HTML('overlay', 0, 100, 1, c.overlay), '', 'overlay'),
+      外设行HTML('背景模糊', '给登录页背景图添加高斯模糊效果',
+        外设滑块HTML('bgBlur', 0, 30, 1, c.bgBlur ?? 0), '', 'bgBlur'),
+    ].join('')),
+    卡盒('品牌 Logo 与排版位置', '上传透明 PNG 图标并动态着色、调整大小与纵坐标', [
+      外设行HTML('品牌 Logo', '推荐透明背景 PNG',
+        `<div class="外设磁贴列 单格">
+          ${外设磁贴HTML('Logo', 'logo', Boolean(外设meta.logoHasBg), 'image', 'Logo框')}
+        </div>`, '顶对齐'),
+      外设行HTML('Logo 染色', '透明 PNG 可任意叠加单色遮罩',
+        `<input type="color" id="外设Logo取色" class="外设取色" value="${c.logoTint || '#f6d594'}" oninput="外设调色('logoTint',this.value)" title="选择 Logo 染色">
+         <button type="button" class="外设小钮" onclick="外设调色('logoTint','#ffffff')">纯白</button>
+         <button type="button" class="外设小钮" onclick="外设调色('logoTint','#1f2329')">深黑</button>
+         <button type="button" class="外设小钮" onclick="外设清除Logo色()">还原</button>`, '', 'logoTint'),
+      外设行HTML('Logo 大小', '按默认高度等比缩放',
+        外设滑块HTML('logoSize', 10, 400, 1, c.logoSize), '', 'logoSize'),
+      外设行HTML('Logo 位置', '距离屏幕顶部的百分比',
+        外设滑块HTML('titleY', 0, 100, 1, c.titleY), '', 'titleY'),
+    ].join('')),
   ].join(''));
 
   const ws = c.widgets;
   const clk = ws.clock || { on: false, style: 'dial', color: '#ffffff', y: 14, x: 50, size: 100 };
   const lun = ws.lunar || { mode: 'hide', solarTerm: true, color: '#ffffff', y: 26, x: 50, size: 100 };
-  const 控件面板 = 面板('widget', [
-    `<div class="外设文卡" style="margin-top:0;margin-bottom:10px">
-      <div class="外设文头" style="justify-content:space-between">
-        <div><b style="font-size:13.5px">实时时钟</b> <small style="color:var(--ink-2);font-size:12px;margin-left:6px">圆表盘 / 翻页 / 杂志 / 胶囊</small></div>
-        <label class="外设开关"><input type="checkbox" ${clk.on ? 'checked' : ''} onchange="外设件改('clock','on',this.checked)"><span class="外设开关轨"></span></label>
+  const 登录UI面板 = 面板('login-ui', [
+    卡盒('登录表单样式与排版', '自定义登录框材质、宽度、垂直位置与提交按钮文案', [
+      外设行HTML('表单样式', '选择磨砂玻璃、纯色、描边或极简无框',
+        外设分段HTML('formStyle', [['glass', '玻璃'], ['solid', '实色'], ['outline', '描边'], ['minimal', '极简']], c.formStyle || 'glass'), '', 'formStyle'),
+      外设行HTML('表单宽度', '桌面视口下的登录卡片最大宽度',
+        外设滑块HTML('formWidth', 180, 600, 1, c.formWidth || 320), '', 'formWidth'),
+      外设行HTML('表单位置', '距离屏幕顶部的百分比',
+        外设滑块HTML('formY', 0, 100, 1, c.formY), '', 'formY'),
+      外设行HTML('输入框圆角', '登录输入框与主按钮圆角半径',
+        外设滑块HTML('inputRadius', 0, 40, 1, c.inputRadius ?? 23), '', 'inputRadius'),
+      外设行HTML('玻璃模糊', '透明表单的磨砂强度',
+        外设滑块HTML('blur', 0, 40, 1, c.blur), '', 'blur'),
+      外设行HTML('按钮文字', '自定义登录主按钮显示文案',
+        `<input type="text" class="外设输入框" value="${转义(c.btnText || '登 录')}" maxlength="20" oninput="外设字('btnText',this.value)" placeholder="登 录">`, '', 'btnText'),
+    ].join('')),
+    卡盒('实时时钟与农历挂件', '在登录页任意坐标叠加时间、公历与传统节气信息', `
+      <div class="外设文卡" style="margin-top:0;margin-bottom:10px">
+        <div class="外设文头" style="justify-content:space-between">
+          <div><b style="font-size:13.5px">实时时钟</b> <small style="color:var(--ink-2);font-size:12px;margin-left:6px">圆表盘 / 翻页 / 杂志 / 胶囊</small></div>
+          <label class="外设开关"><input type="checkbox" ${clk.on ? 'checked' : ''} onchange="外设件改('clock','on',this.checked)"><span class="外设开关轨"></span></label>
+        </div>
+        <div id="外设件体_clock" ${clk.on ? '' : 'hidden'} style="padding-top:8px;border-top:1px solid color-mix(in srgb, var(--border) 70%, transparent)">
+          <div class="外设文头" style="margin-bottom:8px;justify-content:space-between">
+            <div class="外设分段">${[['dial','圆形表盘'],['flip','翻页卡片'],['editorial','极细杂志'],['pill','玻璃胶囊']].map(([v, t]) =>
+              `<button type="button" class="外设分段钮 ${(clk.style || 'dial') === v ? '选中' : ''}" onclick="外设件改('clock','style','${v}',this)">${t}</button>`
+            ).join('')}</div>
+            <input type="color" class="外设取色" value="${clk.color || '#ffffff'}" oninput="外设件改('clock','color',this.value)" title="时钟颜色">
+          </div>
+          <div class="外设文格">
+            ${外设微调HTML('上下', 0, 100, clk.y ?? 14, '%', `外设件改('clock','y',this.value,this)`)}
+            ${外设微调HTML('左右', 0, 100, clk.x ?? 50, '%', `外设件改('clock','x',this.value,this)`)}
+            ${外设微调HTML('大小', 10, 400, clk.size ?? 100, '%', `外设件改('clock','size',this.value,this)`)}
+          </div>
+        </div>
       </div>
-      <div id="外设件体_clock" ${clk.on ? '' : 'hidden'} style="padding-top:8px;border-top:1px dashed var(--border)">
-        <div class="外设文头" style="margin-bottom:8px;justify-content:space-between">
-          <div class="外设分段">${[['dial','圆形表盘'],['flip','翻页卡片'],['editorial','极细杂志'],['pill','玻璃胶囊']].map(([v, t]) =>
-            `<button type="button" class="外设分段钮 ${(clk.style || 'dial') === v ? '选中' : ''}" onclick="外设件改('clock','style','${v}',this)">${t}</button>`
+      <div class="外设文卡" style="margin-top:0">
+        <div class="外设文头" style="justify-content:space-between">
+          <div><b style="font-size:13.5px">今日农历</b> <small style="color:var(--ink-2);font-size:12px;margin-left:6px">完整农历 / 仅日期 / 隐藏</small></div>
+          <div class="外设分段">${[['full','完整农历'],['date','仅日期'],['hide','隐藏']].map(([v, t]) =>
+            `<button type="button" class="外设分段钮 ${(lun.mode || 'hide') === v ? '选中' : ''}" onclick="外设件改('lunar','mode','${v}',this)">${t}</button>`
           ).join('')}</div>
-          <input type="color" class="外设取色" value="${clk.color || '#ffffff'}" oninput="外设件改('clock','color',this.value)" title="时钟颜色">
         </div>
-        <div class="外设文格">
-          ${外设微调HTML('上下', 0, 100, clk.y ?? 14, '%', `外设件改('clock','y',this.value,this)`)}
-          ${外设微调HTML('左右', 0, 100, clk.x ?? 50, '%', `外设件改('clock','x',this.value,this)`)}
-          ${外设微调HTML('大小', 10, 400, clk.size ?? 100, '%', `外设件改('clock','size',this.value,this)`)}
+        <div id="外设件体_lunar" ${(lun.mode && lun.mode !== 'hide') ? '' : 'hidden'} style="padding-top:8px;border-top:1px solid color-mix(in srgb, var(--border) 70%, transparent)">
+          <div class="外设文头" style="margin-bottom:8px;justify-content:space-between">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);cursor:pointer">
+              <input type="checkbox" ${lun.solarTerm !== false ? 'checked' : ''} onchange="外设件改('lunar','solarTerm',this.checked)">显示节气
+            </label>
+            <input type="color" class="外设取色" value="${lun.color || '#ffffff'}" oninput="外设件改('lunar','color',this.value)" title="农历颜色">
+          </div>
+          <div class="外设文格">
+            ${外设微调HTML('上下', 0, 100, lun.y ?? 26, '%', `外设件改('lunar','y',this.value,this)`)}
+            ${外设微调HTML('左右', 0, 100, lun.x ?? 50, '%', `外设件改('lunar','x',this.value,this)`)}
+            ${外设微调HTML('大小', 10, 400, lun.size ?? 100, '%', `外设件改('lunar','size',this.value,this)`)}
+          </div>
         </div>
-      </div>
-    </div>`,
-    `<div class="外设文卡" style="margin-top:0;margin-bottom:10px">
-      <div class="外设文头" style="justify-content:space-between">
-        <div><b style="font-size:13.5px">今日农历</b> <small style="color:var(--ink-2);font-size:12px;margin-left:6px">完整农历 / 仅日期 / 隐藏</small></div>
-        <div class="外设分段">${[['full','完整农历'],['date','仅日期'],['hide','隐藏']].map(([v, t]) =>
-          `<button type="button" class="外设分段钮 ${(lun.mode || 'hide') === v ? '选中' : ''}" onclick="外设件改('lunar','mode','${v}',this)">${t}</button>`
-        ).join('')}</div>
-      </div>
-      <div id="外设件体_lunar" ${(lun.mode && lun.mode !== 'hide') ? '' : 'hidden'} style="padding-top:8px;border-top:1px dashed var(--border)">
-        <div class="外设文头" style="margin-bottom:8px;justify-content:space-between">
-          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);cursor:pointer">
-            <input type="checkbox" ${lun.solarTerm !== false ? 'checked' : ''} onchange="外设件改('lunar','solarTerm',this.checked)">显示节气
-          </label>
-          <input type="color" class="外设取色" value="${lun.color || '#ffffff'}" oninput="外设件改('lunar','color',this.value)" title="农历颜色">
-        </div>
-        <div class="外设文格">
-          ${外设微调HTML('上下', 0, 100, lun.y ?? 26, '%', `外设件改('lunar','y',this.value,this)`)}
-          ${外设微调HTML('左右', 0, 100, lun.x ?? 50, '%', `外设件改('lunar','x',this.value,this)`)}
-          ${外设微调HTML('大小', 10, 400, lun.size ?? 100, '%', `外设件改('lunar','size',this.value,this)`)}
-        </div>
-      </div>
-    </div>`,
-    外设分组HTML('装饰细线'),
-    `<div id="外设装饰线列表">${外设线HTML(c.dividers)}</div>`,
-    `<button type="button" class="外设文增钮" onclick="外设线增()" title="添加装饰细线"><span class="外设文增标">＋</span></button>`,
-    外设分组HTML('添加文字'),
-    `<div id="外设自由文字列表">${外设自由文字HTML(c.texts)}</div>`,
-    `<button type="button" class="外设文增钮" onclick="外设文增()" title="添加文字"><span class="外设文增标">＋</span></button>`,
+      </div>`),
   ].join(''));
 
-  const 高级面板 = 面板('adv', [
-    外设行HTML('登录页自定义 CSS', '仅作用于登录页与右侧实时预览，不影响后台工作台样式',
-      `<textarea class="外设代码框" oninput="外设字('customCss',this.value)" placeholder="示例：\n.双线英 { color: #f6d594; font-weight: 700; }">${转义(c.customCss || '')}</textarea>`, '顶对齐', 'customCss'),
+  const 装饰高级面板 = 面板('login-adv', [
+    卡盒('标语文字与装饰细线', '自由添加多行主题文案、分割细线与字距排版', `
+      <h4 class="外设分组名" style="margin-top:0;padding-top:0;border-top:0">自由文字</h4>
+      <div id="外设自由文字列表">${外设自由文字HTML(c.texts)}</div>
+      <button type="button" class="外设文增钮" onclick="外设文增()" title="添加文字"><span class="外设文增标">＋ 添加文字</span></button>
+      <h4 class="外设分组名">装饰细线</h4>
+      <div id="外设装饰线列表">${外设线HTML(c.dividers)}</div>
+      <button type="button" class="外设文增钮" onclick="外设线增()" title="添加装饰细线"><span class="外设文增标">＋ 添加细线</span></button>`),
+    卡盒('登录页自定义 CSS', '仅作用于登录页与右侧实时预览（已自动过滤外部脚本与外链 URL），不影响后台样式',
+      `<textarea class="外设代码框" oninput="外设字('customCss',this.value)" placeholder="示例：\n.双线英 { color: #f6d594; font-weight: 700; }">${转义(c.customCss || '')}</textarea>`),
   ].join(''));
 
   return `
-  <div class="外设页">
-    <div class="外设顶栏">
-      <div class="外设顶栏标题">
-        <div class="高设面包屑">设置 / 个性设置</div>
-        <h2>个性设置</h2>
-        <p>调整后台主题与登录页视觉，右侧实时预览</p>
-      </div>
+  <div class="外设页${是工作台 ? ' 工作台态' : ''}" id="外设页">
+    <div class="高设页头">
+      <div class="高设面包屑">设置 / 个性设置</div>
+      <h1>个性设置</h1>
+      <p>定制后台工作台主题风格与登录页视觉展示，修改实时预览、保存后持久生效。</p>
     </div>
 
-    <div class="外设双栏">
+    <nav class="高设页签栏" role="tablist">${页签HTML}</nav>
+
+    <div class="外设双栏${是工作台 ? ' 单栏模式' : ''}" id="外设双栏">
       <div class="外设左列">
-        <nav class="外设页签栏" role="tablist">${页签HTML}</nav>
-        ${外观面板}
-        ${背景面板}
-        ${Logo面板}
-        ${表单面板}
-        ${控件面板}
-        ${高级面板}
-        <div class="外设底操作">
-          <span id="外设状态条" class="外设状态">${外设是否未保存() ? '有未保存的更改' : '已同步'}</span>
-          <button type="button" class="btn 次" onclick="外设撤销()">撤销</button>
-          <span class="外设重置组">
-            <button type="button" class="btn 次" onclick="外设重置分组('app')">重置工作台</button>
-            <button type="button" class="btn 次" onclick="外设重置分组('login')">重置登录页</button>
-          </span>
-          <button type="button" class="btn" onclick="外设保存()">保存设置</button>
+        ${工作台面板}
+        ${登录背景面板}
+        ${登录UI面板}
+        ${装饰高级面板}
+        <div class="高设卡 外设操作卡">
+          <span id="外设状态条" class="外设状态${外设是否未保存() ? ' 脏' : ''}">${外设是否未保存() ? '有未保存的更改' : '已同步'}</span>
+          <div class="外设底操作">
+            <span class="外设重置组">
+              <button type="button" class="btn 次" onclick="外设重置分组('app')">重置工作台</button>
+              <button type="button" class="btn 次" onclick="外设重置分组('login')">重置登录页</button>
+            </span>
+            <button type="button" class="btn 次" onclick="外设撤销()">撤销</button>
+            <button type="button" class="btn" onclick="外设保存()">保存设置</button>
+          </div>
         </div>
       </div>
 
-      <aside class="外设预览区">
+      <aside class="外设预览区" id="外设预览区" ${是工作台 ? 'hidden' : ''}>
         <div class="外设预览卡">
           <div class="外设预览顶">
             <span>实时预览</span>
@@ -1291,6 +1329,7 @@ async function 设置_主题() {
                 <button type="button" id="外设切手机钮" class="外设分段钮 ${外设预览设备 === 'phone' ? '选中' : ''}" onclick="外设切预览('phone')">手机</button>
                 <button type="button" id="外设切电脑钮" class="外设分段钮 ${外设预览设备 === 'desktop' ? '选中' : ''}" onclick="外设切预览('desktop')">电脑</button>
               </div>
+              <button type="button" class="外设小钮" onclick="外设放大预览()">放大</button>
             </div>
           </div>
           <div class="外设预览壳" id="外设预览壳" ondblclick="外设放大预览()" title="双击可放大预览">
@@ -1417,7 +1456,6 @@ function 切安全页签(键) {
     if (typeof el.toggleAttribute === 'function') el.toggleAttribute('hidden', 隐);
   });
   document.querySelectorAll('[data-安全页签]').forEach(el => el.classList.toggle('激活', el.dataset.安全页签 === 目标));
-  document.querySelectorAll('[data-安全态势目标]').forEach(el => el.classList.toggle('激活', el.dataset.安全态势目标 === 目标));
 }
 
 function 切关于页签(键) {
@@ -1496,8 +1534,29 @@ async function 设置_安全() {
     : (密钥已配 ? '••••••••••••••••••••••••' : '0x4AAAAAAA...');
   const 当前页签 = 归一化安全页签(安全设置页签);
   安全设置页签 = 当前页签;
-  const 防线分数 = (二步已开 ? 1 : 0) + (二次验密开 ? 1 : 0) + (已开 ? 1 : 0);
   const TS按钮文 = 已开 ? '管理密钥' : '配置密钥';
+  const 异常条列表 = [];
+  if (!备份已解锁) {
+    异常条列表.push(`
+      <div class="安全提醒条 警" role="status">
+        <span class="安全提醒左"><i class="点"></i><span>备份与附件主密钥尚未解锁，每日自动加密备份与退房归档暂已挂起（不影响收租与抄表）。</span></span>
+        <button type="button" class="btn 小" onclick="弹出备份密钥解锁(true)">立即输入密钥</button>
+      </div>`);
+  }
+  if (演练 && 演练.通过 === false) {
+    异常条列表.push(`
+      <div class="安全提醒条 危" role="alert">
+        <span class="安全提醒左"><i class="点"></i><span>最近一次备份恢复演练未通过（${转义(演练.错误 || '校验异常')}），请立即排查。</span></span>
+        <button type="button" class="btn 次 小" onclick="切安全页签('backup');运行备份恢复演练()">重新演练校验</button>
+      </div>`);
+  }
+  if (异地.enabled && 异地.lastSyncOk === false) {
+    异常条列表.push(`
+      <div class="安全提醒条 危" role="alert">
+        <span class="安全提醒左"><i class="点"></i><span>WebDAV 异地加密同步上次执行失败${异地.lastSyncMsg ? `（${转义(异地.lastSyncMsg)}）` : ''}。</span></span>
+        <button type="button" class="btn 次 小" onclick="切安全页签('backup')">检查异地配置</button>
+      </div>`);
+  }
 
   return `
     <div class="高设容器">
@@ -1507,28 +1566,7 @@ async function 设置_安全() {
         <p>管理身份认证防线、活跃登录设备、本地与 WebDAV 异地加密容灾及外部 API 网关鉴权。</p>
       </div>
 
-      <div class="安全态势四格" role="region" aria-label="安全与灾备态势概览">
-        <button type="button" class="安全态势卡${当前页签 === 'auth' ? ' 激活' : ''}" data-安全态势目标="auth" onclick="切安全页签('auth')">
-          <div class="键"><i class="点" style="background:${二步已开 ? 'var(--ok-text)' : 'var(--info-text)'}"></i>身份防线</div>
-          <div class="值">${二步已开 ? 'TOTP 已守护' : '基础密码'}</div>
-          <div class="副">二步验证${二步已开 ? '已启用' : '未启用'} · 二次验密${二次验密开 ? '已开启' : '未开启'}</div>
-        </button>
-        <button type="button" class="安全态势卡${当前页签 === 'auth' ? ' 激活' : ''}" data-安全态势目标="auth" onclick="切安全页签('auth')">
-          <div class="键"><i class="点" style="background:${已开 ? 'var(--ok-text)' : 'var(--warn-text)'}"></i>访问与会话</div>
-          <div class="值">${会话列表.length} 台在线</div>
-          <div class="副">人机防爆破${已开 ? '已生效' : '未开启'} · 防线 ${防线分数}/3</div>
-        </button>
-        <button type="button" class="安全态势卡${当前页签 === 'backup' ? ' 激活' : ''}" data-安全态势目标="backup" onclick="切安全页签('backup')">
-          <div class="键"><i class="点" style="background:${备份已解锁 ? 'var(--ok-text)' : 'var(--warn-text)'}"></i>本地加密灾备</div>
-          <div class="值">${备份已解锁 ? '主密钥已解锁' : '待解锁密钥'}</div>
-          <div class="副">${演练 ? (演练.通过 ? `演练 ${演练.审计通过数}/${演练.审计总数} 全绿` : '最近演练异常') : '每日定时滚动加密备份'}</div>
-        </button>
-        <button type="button" class="安全态势卡${当前页签 === 'backup' ? ' 激活' : ''}" data-安全态势目标="backup" onclick="切安全页签('backup')">
-          <div class="键"><i class="点" style="background:${异地.enabled ? (异地.lastSyncOk === false ? 'var(--danger-text)' : 'var(--ok-text)') : 'var(--ink-3)'}"></i>WebDAV 异地容灾</div>
-          <div class="值">${异地.enabled ? (异地.lastSyncOk === false ? '同步异常' : '自动同步中') : '未开启'}</div>
-          <div class="副">${异地.lastSyncAt ? `最近 ${转义(异地.lastSyncAt)}` : '支持坚果云 / Nextcloud / NAS'}</div>
-        </button>
-      </div>
+      ${异常条列表.length ? `<div class="安全提醒栈">${异常条列表.join('')}</div>` : ''}
 
       <div class="高设页签栏">
         <button type="button" class="高设页签${当前页签 === 'auth' ? ' 激活' : ''}" data-安全页签="auth" onclick="切安全页签('auth')">身份与访问控制</button>

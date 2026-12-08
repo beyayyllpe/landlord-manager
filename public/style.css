@@ -3632,7 +3632,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 :root {
   --app-radius: 12px;
 }
-body.compact .卡片, body.compact .外设面板 { padding: 11px 14px; }
+body.compact .卡片, body.compact .高设卡, body.compact .外设面板 { padding: 12px 16px; }
 body.compact th, body.compact td { padding: 7px 11px; }
 body.compact .外设行 { padding: 6px 0; }
 body.still *, body.still *::before, body.still *::after {
@@ -3664,35 +3664,35 @@ body.still *, body.still *::before, body.still *::after {
 [data-theme="dark"] .备份提醒条 .备份主钮 { background: var(--surface-muted); color: var(--ink); border-color: var(--border); }
 [data-theme="dark"] .备份提醒条 .备份次钮 { background: transparent; color: var(--ink-2); border-color: var(--border); }
 
-/* ============ 外观与登录页自定义（v3 双栏预览） ============ */
-.外设页 {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.外设顶栏 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin-bottom: 2px;
-}
+/* ============ 外观与登录页自定义（统一全站工作台语言） ============ */
+.外设页 { max-width: 1240px; }
+.外设页.工作台态 { max-width: 940px; }
 .外设预览区 {
   top: 76px;
 }
-.外设顶栏标题 h2 { margin: 0; font-size: 22px; font-weight: var(--fw-bold); color: var(--ink); }
-.外设顶栏标题 p { margin: 4px 0 0; font-size: 13px; color: var(--ink-3); }
-.外设顶栏操作,
-.外设底操作 { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
-.外设状态 { font-size: 12px; color: var(--ink-2); margin-right: 4px; }
-.外设状态.脏 { color: var(--warn-text); font-weight: 600; }
+.外设操作卡 {
+  margin-bottom: 0;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.外设底操作 { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.外设状态 { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-2); }
+.外设状态::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok-text); flex-shrink: 0; }
+.外设状态.脏 { color: var(--warn-text); font-weight: var(--fw-semibold); }
+.外设状态.脏::before { background: var(--warn-text); }
 
 .外设双栏 {
   display: grid;
-  grid-template-columns: minmax(520px, 1fr) 480px;
-  gap: 24px;
+  grid-template-columns: minmax(480px, 1fr) 440px;
+  gap: 20px;
   align-items: start;
+}
+.外设双栏.单栏模式 {
+  grid-template-columns: minmax(0, 940px);
 }
 .外设左列 {
   display: flex;
@@ -3700,50 +3700,22 @@ body.still *, body.still *::before, body.still *::after {
   gap: 14px;
   min-width: 0;
 }
-.外设页签栏 {
+.外设面板栈 {
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  width: fit-content;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 14px;
 }
-.外设页签 {
-  border: 0;
-  background: transparent;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  padding: 6px 15px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background .15s, color .15s;
-}
-.外设页签.选中 {
-  background: var(--accent);
-  color: var(--accent-fg);
-  font-weight: 600;
-}
-.外设面板 {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--app-radius, 14px);
-  padding: 16px 20px;
-  box-shadow: var(--阴影);
-}
-.外设面板[hidden] { display: none; }
+.外设面板栈[hidden] { display: none !important; }
+.外设面板栈 .高设卡 { margin-bottom: 0; }
 .外设分组名 {
-  margin: 16px 0 6px;
-  padding-top: 12px;
+  margin: 16px 0 8px;
+  padding-top: 14px;
   border-top: 1px solid var(--border);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
   color: var(--ink-2);
-  letter-spacing: .04em;
 }
+.外设滑块包 { display: flex; flex-direction: column; gap: 4px; width: 100%; }
 .外设滑块 { display: flex; align-items: center; gap: 10px; width: 100%; }
 .外设滑块 input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
 .外设开关 input:checked + .外设开关轨 { background: var(--accent); border-color: var(--accent); }
@@ -3870,15 +3842,15 @@ body.still *, body.still *::before, body.still *::after {
 
 .外设行 {
   display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 16px;
   align-items: center;
-  padding: 9px 0;
+  padding: 11px 0;
 }
-.外设行 + .外设行 { border-top: 1px dashed var(--border); }
+.外设行 + .外设行 { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 .外设行.顶对齐 { align-items: start; }
-.外设标签 { font-size: 13px; color: var(--ink); font-weight: 500; line-height: 1.4; }
-.外设标签 small { display: block; font-size: 11.5px; color: var(--ink-2); font-weight: 400; margin-top: 2px; }
+.外设标签 { font-size: 13.5px; color: var(--ink); font-weight: var(--fw-medium); line-height: 1.45; }
+.外设标签 small { display: block; font-size: 12px; color: var(--ink-3); font-weight: 400; margin-top: 2px; line-height: 1.45; }
 .外设控件 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 
 .外设分段 {
@@ -4076,9 +4048,8 @@ body.still *, body.still *::before, body.still *::after {
 .外设预览卡 {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--app-radius, 14px);
-  padding: 14px;
-  box-shadow: var(--阴影);
+  border-radius: 16px;
+  padding: 18px;
 }
 .外设预览顶 {
   display: flex;
@@ -4313,11 +4284,11 @@ body.still *, body.still *::before, body.still *::after {
   gap: 8px;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1100px) {
   .外设双栏 { grid-template-columns: 1fr; }
   .外设预览区 { position: static; }
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .外设行 { grid-template-columns: 1fr; gap: 6px; }
 }
 
@@ -6815,63 +6786,49 @@ tr:hover .账注轻钮,
   color: var(--accent);
 }
 
-.安全态势四格 {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 16px;
+.安全提醒栈 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
 }
-.安全态势卡 {
-  appearance: none;
-  font: inherit;
-  text-align: left;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 12px 14px;
-  cursor: pointer;
-  min-width: 0;
-  transition: border-color .15s, background .15s, transform .1s;
-}
-.安全态势卡:hover {
-  border-color: var(--ink-3);
-  background: var(--surface-subtle);
-}
-.安全态势卡:active { transform: scale(0.99); }
-.安全态势卡.激活 {
-  border-color: color-mix(in srgb, var(--ink) 36%, var(--border));
-  box-shadow: var(--shadow-sm);
-}
-.安全态势卡 .键 {
+.安全提醒条 {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--ink-3);
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.45;
 }
-.安全态势卡 .点 {
+.安全提醒条.警 {
+  background: color-mix(in srgb, var(--warn-bg) 52%, var(--surface));
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+.安全提醒条.危 {
+  background: color-mix(in srgb, var(--danger-bg) 52%, var(--surface));
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+.安全提醒左 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+.安全提醒左 .点 {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  background: currentColor;
   flex-shrink: 0;
 }
-.安全态势卡 .值 {
-  margin-top: 4px;
-  font-size: 15px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.安全态势卡 .副 {
-  margin-top: 2px;
-  font-size: 11.5px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.安全提醒条 .btn { flex-shrink: 0; }
 
 .安全策略组卡 { padding-bottom: 10px; }
 .安全策略表 { display: flex; flex-direction: column; }
@@ -6968,20 +6925,15 @@ tr:hover .账注轻钮,
 .灾备状态行 > :last-child { text-align: right; word-break: break-word; }
 .灾备卡底 { margin-top: auto; padding-top: 2px; }
 
-@media (max-width: 820px) {
-  .安全态势四格 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 760px) {
   .灾备双栏 { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .高设容器 .表单.两列 { grid-template-columns: 1fr; }
+  .安全提醒条 { flex-direction: column; align-items: stretch; }
   .安全策略行 { flex-direction: column; align-items: stretch; gap: 10px; }
   .安全策略右 { justify-content: flex-start; padding-left: 49px; }
   .安全内联抽屉 { margin-left: 0; padding: 12px; }
-}
-@media (max-width: 460px) {
-  .安全态势四格 { grid-template-columns: 1fr; }
 }
 
 

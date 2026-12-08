@@ -28,6 +28,7 @@ function 构建路由状态() {
   return {
     页: 当前页,
     设置节点: typeof 设置节点 !== 'undefined' ? 设置节点 : undefined,
+    外设当前标签: typeof 外设当前标签 !== 'undefined' ? 外设当前标签 : undefined,
     高级设置页签: typeof 高级设置页签 !== 'undefined' ? 高级设置页签 : undefined,
     安全设置页签: typeof 安全设置页签 !== 'undefined' ? 安全设置页签 : undefined,
     关于页签: typeof 关于页签 !== 'undefined' ? 关于页签 : undefined,
@@ -48,6 +49,9 @@ function 应用路由状态(st) {
   if (st.页 && 页面渲染[st.页]) 当前页 = st.页;
   if (st.设置节点 !== undefined && typeof 设置节点 !== 'undefined') {
     设置节点 = typeof 归一化设置节点 === 'function' ? 归一化设置节点(st.设置节点) : st.设置节点;
+  }
+  if (st.外设当前标签 !== undefined && typeof 外设当前标签 !== 'undefined') {
+    外设当前标签 = typeof 归一化外设页签 === 'function' ? 归一化外设页签(st.外设当前标签) : st.外设当前标签;
   }
   if (st.高级设置页签 !== undefined && typeof 高级设置页签 !== 'undefined') {
     高级设置页签 = typeof 归一化运营页签 === 'function' ? 归一化运营页签(st.高级设置页签) : st.高级设置页签;
@@ -90,6 +94,7 @@ function 应用路由状态(st) {
 }
 function 生成路由片段() {
   if (当前页 === '设置') {
+    if (设置节点 === '主题' && typeof 外设当前标签 !== 'undefined') return `设置/主题/${外设当前标签}`;
     if (设置节点 === '参数' && typeof 高级设置页签 !== 'undefined') return `设置/参数/${高级设置页签}`;
     if (设置节点 === '安全' && typeof 安全设置页签 !== 'undefined') return `设置/安全/${安全设置页签}`;
     if (设置节点 === '关于' && typeof 关于页签 !== 'undefined') return `设置/关于/${关于页签}`;
@@ -148,7 +153,9 @@ function 恢复当前路由() {
           if (typeof 安全设置页签 !== 'undefined') 安全设置页签 = 'backup';
         } else {
           设置节点 = typeof 归一化设置节点 === 'function' ? 归一化设置节点(p1) : p1;
-          if (设置节点 === '参数' && p2 && typeof 高级设置页签 !== 'undefined') {
+          if (设置节点 === '主题' && p2 && typeof 外设当前标签 !== 'undefined') {
+            外设当前标签 = typeof 归一化外设页签 === 'function' ? 归一化外设页签(p2) : p2;
+          } else if (设置节点 === '参数' && p2 && typeof 高级设置页签 !== 'undefined') {
             高级设置页签 = typeof 归一化运营页签 === 'function' ? 归一化运营页签(p2) : p2;
           } else if (设置节点 === '安全' && p2 && typeof 安全设置页签 !== 'undefined') {
             安全设置页签 = typeof 归一化安全页签 === 'function' ? 归一化安全页签(p2) : p2;
