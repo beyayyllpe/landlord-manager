@@ -1445,6 +1445,75 @@ async function main() {
       assert.ok(!shareSrc.includes('账务备注'), 'share-bill.js 不得包含内部账务备注展示');
     });
 
+    await test('38. 自动化核算事务会话：修改日租/支出/月租后点取消 100% 回滚（含回收站与日志），确认后持久生效', async () => {
+      // 确保使用未锁定的 2028-04 作为测试当前月，并预置基线日租与支出流水
+      const curM = '2028-04';
+      assert.strictEqual((await req('POST', '/api/settings', { 当前月份: curM })).status, 200);
+      await req('POST', '/api/houses', { 房号: '881', 房型: '日租' });
+      const dSeed = await req('POST', '/api/daily', { 日期: `${curM}-02`, 房号: '881', 金额: 180, 入住天数: 1, 房型: '全天', 客人: '测A' });
+      assert.strictEqual(dSeed.status, 200);
+      const tSeed = await req('POST', '/api/transactions', { 日期: `${curM}-02`, 事项: '核算回滚测试支出', 金额: 95 });
+      assert.strictEqual(tSeed.status, 200);
+
+      const snapBefore = (await req('GET', '/api/all')).json;
+      const baseDailyJson = JSON.stringify(snapBefore.daily);
+      const baseTxJson = JSON.stringify(snapBefore.transactions);
+      const baseBillsJson = JSON.stringify(snapBefore.bills);
+      const baseLogLen = (snapBefore.操作日志 || []).length;
+      const dId = dSeed.json.id;
+      const tId = tSeed.json.id;
+
+      // 1) 开启核算会话 → 试算改日租、加日租、删支出（会写回收站与日志）、改月租实收
+      const beg1 = await req('POST', '/api/audit-month/session/begin', { 月份: curM });
+      assert.strictEqual(beg1.status, 200);
+      assert.ok(beg1.json.token);
+      assert.strictEqual(beg1.json.核算.会话已修改, false);
+
+      assert.strictEqual((await req('PUT', `/api/daily/${dId}`, { 金额: 999, 核算修正: true })).status, 200);
+      assert.strictEqual((await req('POST', '/api/daily', { 日期: `${curM}-03`, 房号: '881', 金额: 220, 入住天数: 1, 房型: '全天', 客人: '' })).status, 200);
+      assert.strictEqual((await req('DELETE', `/api/transactions/${tId}`)).status, 200);
+      assert.strictEqual((await req('POST', '/api/bills/collect', { 房号: '908B', 月份: curM, 实收: 555 })).status, 200);
+
+      const midAudit = await req('POST', '/api/audit-month', { 月份: curM });
+      assert.strictEqual(midAudit.status, 200);
+      assert.strictEqual(midAudit.json.会话已修改, true, '试算修改后 会话已修改 必须为 true');
+
+      // 2) 点击「取消」：全量回滚至进入前
+      const cancel1 = await req('POST', '/api/audit-month/session/cancel', { token: beg1.json.token });
+      assert.strictEqual(cancel1.status, 200);
+      assert.strictEqual(cancel1.json.已还原, true);
+
+      const afterCancel = (await req('GET', '/api/all')).json;
+      assert.strictEqual(JSON.stringify(afterCancel.daily), baseDailyJson, '取消后日租必须 100% 还原');
+      assert.strictEqual(JSON.stringify(afterCancel.transactions), baseTxJson, '取消后支出必须 100% 还原');
+      assert.strictEqual(JSON.stringify(afterCancel.bills), baseBillsJson, '取消后月租账单必须 100% 还原');
+      assert.strictEqual((afterCancel.操作日志 || []).length, baseLogLen, '取消后操作日志必须一并还原不留试算垃圾');
+
+      // 3) 开启第二次会话 → 修改日租 → 显式 commit 确认保存，不再被 cancel 回滚
+      const beg2 = await req('POST', '/api/audit-month/session/begin', { 月份: curM });
+      assert.strictEqual(beg2.status, 200);
+      assert.strictEqual((await req('PUT', `/api/daily/${dId}`, { 金额: 280, 核算修正: true })).status, 200);
+      const cmt = await req('POST', '/api/audit-month/session/commit', { token: beg2.json.token });
+      assert.strictEqual(cmt.status, 200);
+      assert.strictEqual(cmt.json.已保存, true);
+
+      const noRollback = await req('POST', '/api/audit-month/session/cancel', { 清理残留: true });
+      assert.strictEqual(noRollback.status, 200);
+      assert.strictEqual(noRollback.json.已还原, false, '已确认保存的数据绝不得再被清理残留误回滚');
+      const dCommitted = (await req('GET', '/api/all')).json.daily.find(x => x.id === dId);
+      assert.strictEqual(dCommitted.金额, 280);
+
+      // 4) 开启第三次会话 → 修改但不保存 → 模拟页面刷新调 清理残留:true 自动还原至 280
+      const beg3 = await req('POST', '/api/audit-month/session/begin', { 月份: curM });
+      assert.strictEqual(beg3.status, 200);
+      assert.strictEqual((await req('PUT', `/api/daily/${dId}`, { 金额: 666, 核算修正: true })).status, 200);
+      const reloadCancel = await req('POST', '/api/audit-month/session/cancel', { 清理残留: true });
+      assert.strictEqual(reloadCancel.status, 200);
+      assert.strictEqual(reloadCancel.json.已还原, true);
+      const dRestored = (await req('GET', '/api/all')).json.daily.find(x => x.id === dId);
+      assert.strictEqual(dRestored.金额, 280);
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();

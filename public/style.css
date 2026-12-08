@@ -181,6 +181,7 @@ body {
   font-size: 16px;
   cursor: pointer;
 }
+.侧边时间条 { display: none; }
 
 .导航 {
   flex: 1;
@@ -429,13 +430,71 @@ body {
 .顶栏AI钮.激活 .顶栏AI点 { background: #6ee7b7; }
 .顶栏AI点.加载 { animation: ai点呼吸 1.1s ease-in-out infinite; }
 @keyframes ai点呼吸 { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.75); } }
+.导航 button,
+.顶栏搜索钮,
+.顶栏待办钮,
+.顶栏AI钮,
+.主题切钮,
+.菜单开关,
+.btn,
+.房态格,
+.待办行 {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#内容.页切入 {
+  animation: 页轻入 .16s cubic-bezier(.22, 1, .36, 1);
+  will-change: opacity, transform;
+}
+@keyframes 页轻入 {
+  from { opacity: .68; transform: translate3d(0, 4px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes 手机弹窗滑入 {
+  from { opacity: .82; transform: translate3d(0, 22px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #内容.页切入 { animation: none; }
+  .侧边栏, .侧边遮罩, .模态框 { transition: none !important; animation: none !important; }
+}
 @media (max-width: 760px) {
-  .顶栏AI钮 { width: 32px; padding: 0; }
+  .顶栏 { padding: 0 12px; height: 52px; gap: 8px; }
+  .顶栏左 { flex: 1; min-width: 0; gap: 8px; }
+  .顶栏右 { gap: 6px; flex-shrink: 0; }
+  .菜单开关 { width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0; }
+  .当前页标题 { font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .月份显示 { display: none !important; }
+  .顶栏搜索字,
+  .顶栏待办字,
   .顶栏AI字 { display: none; }
+  .顶栏搜索钮,
+  .顶栏待办钮,
+  .顶栏AI钮,
+  .主题切钮 {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 999px;
+    position: relative;
+    justify-content: center;
+    flex-shrink: 0;
+  }
   .顶栏AI点 { position: absolute; right: 5px; top: 5px; width: 5px; height: 5px; }
-  .顶栏AI钮 { position: relative; }
-  .顶栏待办钮 { padding: 0 8px; gap: 4px; }
-  .顶栏待办字 { display: none; }
+  .顶栏待办数:not(.有待办) { display: none; }
+  .顶栏待办数.有待办 {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 10px;
+    box-shadow: 0 0 0 2px var(--bg);
+  }
+}
+@media (max-width: 460px) {
+  .顶栏左:has(#顶栏汇总月切:not([hidden])) .当前页标题 { display: none; }
 }
 .菜单开关 {
   display: none;
@@ -2084,20 +2143,62 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   .表单.两列 { grid-template-columns: repeat(4, 1fr); }
 }
 
-/* 手机端 / 平板窄屏：侧边栏变抽屉 + 触控加大 */
+/* 手机端 / 平板窄屏：侧边栏变纯 GPU 合成层抽屉 + 触控加大 */
 @media (max-width: 860px) {
+  .侧边遮罩 {
+    display: block;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    will-change: opacity;
+    transition: opacity .2s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .2s;
+  }
+  body.抽屉开 .侧边遮罩 {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity .2s cubic-bezier(.22, 1, .36, 1), visibility 0s linear 0s;
+  }
   .侧边栏 {
     position: fixed;
     left: 0;
     top: 0;
     bottom: 0;
-    width: 260px;
-    transform: translateX(-100%);
-    transition: transform .24s cubic-bezier(.22, 1, .36, 1);
+    width: 264px;
+    transform: translate3d(-100%, 0, 0);
+    will-change: transform;
+    contain: layout paint;
+    backface-visibility: hidden;
+    transition: transform .21s cubic-bezier(.22, 1, .36, 1);
+    box-shadow: none;
+  }
+  body.抽屉开 .侧边栏 {
+    transform: translate3d(0, 0, 0);
     box-shadow: var(--阴影浮);
   }
-  body.抽屉开 .侧边栏 { transform: translateX(0); }
-  body.抽屉开 .侧边遮罩 { display: block; }
+  body.有全站背景 .侧边栏,
+  body.有全站背景 .顶栏,
+  .模态遮罩,
+  .确认遮罩 {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  body.有全站背景 .侧边栏 { background: var(--侧边背景); }
+  body.有全站背景 .顶栏 { background: var(--bg); }
+  .侧边时间条 {
+    display: block;
+    margin: 8px 10px 0;
+    padding: 7px 11px;
+    border-radius: 9px;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+  }
   .抽屉关 { display: flex; align-items: center; justify-content: center; }
   .菜单开关 { display: inline-flex; }
 
@@ -2107,6 +2208,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   main { padding: 14px 12px 28px; }
   .卡片 { padding: 14px; border-radius: 12px; margin-bottom: 14px; }
   .导航 button { padding: 12px 14px; font-size: 15px; }
+  .导航 button:active { transform: scale(0.98); }
   .btn { min-height: 40px; }
   .btn.小, .btn.行内 { min-height: 32px; }
 }
@@ -2124,7 +2226,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   .汇总行 { padding: 10px 12px; gap: 8px; }
   .汇总行 .应付 { margin-left: auto; margin-right: 0; }
   .模态遮罩 { align-items: flex-end; padding: 0; }
-  .模态框 { border-radius: 16px 16px 0 0; max-height: 86vh; padding: 20px 16px; }
+  .模态框 { border-radius: 16px 16px 0 0; max-height: 86vh; padding: 20px 16px; animation: 手机弹窗滑入 .18s cubic-bezier(.22, 1, .36, 1); will-change: transform, opacity; }
   .行, .行三, .行四 { grid-template-columns: 1fr; }
   .详情格, .详情格三 { grid-template-columns: 1fr; }
   .客人行 { grid-template-columns: 1fr 1fr; }
@@ -5980,7 +6082,25 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 .mb-pill.隐 { display: none !important; }
 .mb-pill b { background: #D99B07; color: #FFF; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; }
 @media (max-width: 720px) {
-  .mb-win.is-maximized { left: 6px !important; top: 6px !important; width: calc(100vw - 12px) !important; height: calc(100vh - 12px) !important; border-radius: 12px; }
+  .mb-win,
+  .mb-win.is-maximized {
+    left: 6px !important;
+    right: 6px !important;
+    top: max(8px, env(safe-area-inset-top, 8px)) !important;
+    bottom: max(8px, env(safe-area-inset-bottom, 8px)) !important;
+    width: auto !important;
+    height: auto !important;
+    border-radius: 14px;
+  }
+  .mb-dot-grid,
+  #mbBtnMax,
+  .mb-resize,
+  .mb-kbd-tip,
+  #mbViewSeg button[data-view="split"] { display: none !important; }
+  .mb-toolbar { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; gap: 6px; padding: 6px 10px; }
+  .mb-tb-l { flex-wrap: nowrap; flex-shrink: 0; }
+  .mb-seg { flex-shrink: 0; }
+  .mb-item-del { opacity: .75; }
   .mb-side { position: absolute; left: 0; top: 0; bottom: 0; z-index: 10; box-shadow: 8px 0 24px rgba(0,0,0,.12); }
   .mb-workspace { grid-template-columns: 1fr; }
   .mb-workspace.mode-split .mb-split-divider,
@@ -6503,8 +6623,6 @@ input[type="number"].滑调中 { border-color: var(--ink) !important; box-shadow
 }
 
 @media (max-width: 720px) {
-  .顶栏搜索字 { display: none; }
-  .顶栏搜索钮 { padding: 0 9px; }
   .秒搜行 { flex-direction: column; align-items: flex-start; }
   .未抄行 { gap: 10px; }
   .未抄操区 { width: 100%; justify-content: flex-end; }

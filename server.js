@@ -5978,6 +5978,7 @@ app.post('/api/settle', (req, res) => {
   记操作日志(data, 当前操作人(), '锁定/固化月份', 月份, 自检.通过 ? '已生成月度快照并锁定（数据自检一致）' : `已锁定，但自检发现差异：${自检.差异列表.join('；')}`);
   if (强制差异) 记操作日志(data, 当前操作人(), '强制锁定（未确认核算差异）', 月份, 强制差异.map(x => `${x.项目} ${x.旧值}→${x.新值}`).join('，'));
   写数据(data);
+  清理核算会话();
   res.json({ ...记录, 自检 });
 });
 
@@ -6062,17 +6063,114 @@ app.post('/api/system/regression-test', (req, res) => {
     }
   });
 });
+// ============ 自动化核算事务会话（进入建立基线快照，点「取消」全量无痕回滚） ============
+const 核算会话文件 = path.join(数据目录, '.audit_session.json');
+let 内存核算会话 = null;
+function 读核算会话() {
+  if (内存核算会话 && typeof 内存核算会话.快照串 === 'string') return 内存核算会话;
+  try {
+    if (!fs.existsSync(核算会话文件)) return null;
+    const raw = JSON.parse(fs.readFileSync(核算会话文件, 'utf8'));
+    if (raw && typeof raw.token === 'string' && typeof raw.快照串 === 'string') {
+      内存核算会话 = raw;
+      return raw;
+    }
+  } catch (e) {}
+  return null;
+}
+function 写核算会话(会话) {
+  内存核算会话 = 会话;
+  try {
+    const 临时 = 核算会话文件 + '.tmp.' + process.pid;
+    fs.writeFileSync(临时, JSON.stringify(会话), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(临时, 核算会话文件);
+  } catch (e) {}
+}
+function 清理核算会话() {
+  内存核算会话 = null;
+  try { fs.rmSync(核算会话文件, { force: true }); } catch (e) {}
+}
+function 回滚核算会话到基线(会话, 原因 = '取消核算试算') {
+  if (!会话 || typeof 会话.快照串 !== 'string') {
+    清理核算会话();
+    return { 已还原: false, 月份: '' };
+  }
+  const 当前 = 读数据();
+  const 当前串 = JSON.stringify(当前);
+  if (当前串 === 会话.快照串) {
+    清理核算会话();
+    return { 已还原: false, 月份: 会话.月份 || '' };
+  }
+  const 基线数据 = JSON.parse(会话.快照串);
+  写数据(基线数据);
+  追加独立审计(当前操作人(), 原因, 会话.月份 || '', '已撤销未确认的核算试算改动');
+  清理核算会话();
+  return { 已还原: true, 月份: 会话.月份 || '' };
+}
+
+// 开始核算事务会话：若存在上次未关闭的残留试算会话先自动回滚，再固化当前干净数据为基线快照
+app.post('/api/audit-month/session/begin', (req, res) => {
+  const 体 = req.body && typeof req.body === 'object' ? req.body : {};
+  const 月份 = String(体.月份 || '').slice(0, 7);
+  if (!月份) return res.status(400).json({ 错误: '缺少月份' });
+  const 已有 = 读核算会话();
+  let 自动还原 = false;
+  if (已有) {
+    const 回 = 回滚核算会话到基线(已有, '重开核算回滚未确认残留');
+    自动还原 = Boolean(回 && 回.已还原);
+  }
+  const data = 读数据();
+  if (是写死历史月(data, 月份)) return res.status(400).json({ 错误: `月份 ${月份} 为历史汇总数据，锁死不可核算修改` });
+  const token = crypto.randomBytes(16).toString('hex');
+  写核算会话({ token, 月份, 创建时间: Date.now(), 快照串: JSON.stringify(data) });
+  const 核算 = 核算月份差异(data, 月份);
+  核算.会话已修改 = false;
+  res.json({ ok: true, token, 月份, 自动还原, 核算 });
+});
+
+// 取消核算试算：彻底还原本次会话内对业务表、回收站、操作日志的全部未确认修改
+app.post('/api/audit-month/session/cancel', (req, res) => {
+  const 体 = req.body && typeof req.body === 'object' ? req.body : {};
+  const 已有 = 读核算会话();
+  if (!已有) return res.json({ ok: true, 已还原: false, 月份: '' });
+  if (体.token && String(体.token) !== 已有.token && 体.清理残留 !== true) {
+    return res.json({ ok: true, 已还原: false, 月份: 已有.月份 || '' });
+  }
+  const 结果 = 回滚核算会话到基线(已有, 体.清理残留 ? '页面重载回滚未确认核算' : '取消核算试算');
+  res.json({ ok: true, ...结果 });
+});
+
+// 确认保留核算试算修改（点「确认修改并核验」后显式提交时清理事务基线）
+app.post('/api/audit-month/session/commit', (req, res) => {
+  const 体 = req.body && typeof req.body === 'object' ? req.body : {};
+  const 已有 = 读核算会话();
+  if (!已有) return res.json({ ok: true, 已保存: false });
+  if (体.token && String(体.token) !== 已有.token) {
+    return res.json({ ok: true, 已保存: false });
+  }
+  const 已改 = JSON.stringify(读数据()) !== 已有.快照串;
+  清理核算会话();
+  res.json({ ok: true, 已保存: 已改, 月份: 已有.月份 || '' });
+});
+
 // 试算核算某月（纯只读，不改任何数据）
 app.post('/api/audit-month', (req, res) => {
   const data = 读数据();
-  const 月份 = String(req.body.月份 || '').slice(0, 7);
+  const 月份 = String((req.body && req.body.月份) || '').slice(0, 7);
   if (!月份) return res.status(400).json({ 错误: '缺少月份' });
   if (是写死历史月(data, 月份)) return res.status(400).json({ 错误: `月份 ${月份} 为历史汇总数据，锁死不可核算修改` });
-  res.json(核算月份差异(data, 月份));
+  const 结果 = 核算月份差异(data, 月份);
+  const 会话 = 读核算会话();
+  结果.会话已修改 = Boolean(会话 && JSON.stringify(data) !== 会话.快照串);
+  res.json(结果);
 });
-// 原样直接锁定：不理会此次核算结果，直接按解锁前快照重新锁定，不做任何数据修改
+// 原样直接锁定：不理会此次核算结果，先撤销本次未确认核算试算（如有），再按解锁前快照重新锁定
 app.post('/api/audit-month/restore-lock', (req, res) => {
-  const data = 读数据();
+  const 已有会话 = 读核算会话();
+  let data = 读数据();
+  if (已有会话 && typeof 已有会话.快照串 === 'string' && JSON.stringify(data) !== 已有会话.快照串) {
+    data = JSON.parse(已有会话.快照串);
+  }
   const 月份 = String(req.body.月份 || '').slice(0, 7);
   if (!月份) return res.status(400).json({ 错误: '缺少月份' });
   if (是写死历史月(data, 月份)) return res.status(400).json({ 错误: `月份 ${月份} 为历史汇总数据` });
@@ -6116,6 +6214,7 @@ app.post('/api/audit-month/restore-lock', (req, res) => {
   delete data.解锁前快照[月份]; if (data.解锁前流水) delete data.解锁前流水[月份];
   记操作日志(data, 当前操作人(), '原样恢复锁定', 月份, 流水 ? '已整月还原：房间账单、日租、支出、水电、历史总账单全部回到锁定前' : '旧版本解锁，无流水备份，仅恢复了房间账单');
   写数据(data);
+  清理核算会话();
   res.json({ ok: true, 月份 });
 });
 // 应用核算结果（支持前端确认或微调后的历史总账单数值，并可一步完成锁定）
@@ -6165,6 +6264,7 @@ app.post('/api/audit-month/apply', (req, res) => {
     记操作日志(data, 当前操作人(), '应用核算结果', 月份, `${旧文} → ${新文}`);
   }
   写数据(data);
+  清理核算会话();
   res.json({ ok: true, 月份, 记录, 已锁定: Boolean(req.body.同时锁定) });
 });
 // 解锁某月：删掉该月快照，该月回到「现算、可编辑」状态（改完可点核算确认后再锁定）
@@ -6230,6 +6330,7 @@ app.post('/api/unlock', (req, res) => {
   const 已解锁 = 前 > data.月度快照.length;
   if (已解锁) 记操作日志(data, 当前操作人(), '解锁月份', 月份, '已解除月度锁定，允许重新编辑');
   写数据(data);
+  清理核算会话();
   res.json({ ok: true, 已解锁, 月份 });
 });
 
@@ -6537,12 +6638,14 @@ app.post('/api/import', 导入解析中间件, (req, res) => {
         异地备份.写异地配置原始(数据目录, 上传.异地备份配置);
       }
       if (上传.文件) 还原附件文件(上传.文件);
+      清理核算会话();
       res.json({ ok: true, 完整: true });
     } else if (Array.isArray(上传.rooms)) {
       // 旧格式：纯数据.json，只覆盖数据，不动登录凭据和客人档案（向后兼容旧备份）
       迁移(上传);
       记操作日志(上传, 当前操作人(), '导入数据备份', '兼容数据格式', `rooms:${上传.rooms.length}`);
       写数据(上传, { 允许损坏恢复: true });
+      清理核算会话();
       res.json({ ok: true, 完整: false });
     } else {
       return res.status(400).json({ 错误: '数据格式不正确，请上传有效的备份文件' });

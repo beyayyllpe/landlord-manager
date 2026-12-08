@@ -262,6 +262,7 @@
   window.写板渲染MD = 写板渲染MD;
 
   function 找元素(id) { return document.getElementById(id); }
+  const 是窄屏写板 = () => typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 720;
 
   function 构建窗口DOM() {
     const 壳 = document.createElement('div');
@@ -881,6 +882,10 @@
     if (btn) btn.textContent = '保存修改';
     渲染侧栏列表();
     刷新实时预览();
+    if (是窄屏写板()) {
+      态.侧栏收起 = true;
+      找元素('mbSidebar')?.classList.add('is-collapsed');
+    }
   }
 
   async function 新建备忘模式() {
@@ -895,9 +900,13 @@
     同步历史按钮();
     const btn = 找元素('mbBtnSave');
     if (btn) btn.textContent = '添加到待办';
-    if (态.视图 === 'preview') 设视图('split');
+    if (态.视图 === 'preview' || (是窄屏写板() && 态.视图 === 'split')) 设视图(是窄屏写板() ? 'edit' : 'split');
     渲染侧栏列表();
     刷新实时预览();
+    if (是窄屏写板()) {
+      态.侧栏收起 = true;
+      找元素('mbSidebar')?.classList.add('is-collapsed');
+    }
     inp?.focus();
   }
 
@@ -1295,9 +1304,14 @@
     let 壳 = 找元素('悬浮备忘写板');
     if (!壳) 壳 = 构建窗口DOM();
     壳.style.display = 'flex';
+    if (是窄屏写板()) {
+      态.侧栏收起 = true;
+      找元素('mbSidebar')?.classList.add('is-collapsed');
+    }
     同步胶囊UI();
     await 拉取最新备忘();
     同步色板UI();
+    if (是窄屏写板() && (!态.视图 || 态.视图 === 'split')) 态.视图 = 'edit';
     设视图(态.视图 || 'split');
     if (编辑id != null && 态.列表.some(m => m.id === 编辑id)) {
       await 选中备忘(编辑id);

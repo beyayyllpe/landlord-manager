@@ -2714,13 +2714,40 @@ window.前往修改月份 = async function(目标页, 月份) {
 let 核算当前页签 = '月租';
 let 核算只看差异 = true;
 let 核算滚动位置 = 0;
+let _当前核算会话 = null;
+let _核算写队列 = Promise.resolve();
+if (typeof window !== 'undefined') window._核算正在取消 = false;
+function 排队核算写(任务) {
+  const 下个 = _核算写队列.then(任务, 任务);
+  _核算写队列 = 下个.catch(() => {});
+  return 下个;
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !window._已绑核算离开回滚) {
+  window._已绑核算离开回滚 = true;
+  window.addEventListener('pagehide', () => {
+    if (_当前核算会话 && _当前核算会话.token && typeof fetch === 'function') {
+      try {
+        fetch('/api/audit-month/session/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: _当前核算会话.token }),
+          keepalive: true,
+        }).catch(() => {});
+      } catch (e) {}
+    }
+  });
+}
 
 const 核算数 = n => Math.round((Number(n) || 0) * 100) / 100;
 const 核算元 = n => '¥' + 核算数(n);
 const 核算符号 = n => (核算数(n) > 0 ? '+' : '') + 核算数(n);
 const 核算天数 = 月份 => { const [y, m] = 月份.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
 const 核算排序 = (a, b) => String(a.日期 || '').localeCompare(String(b.日期 || '')) || String(a.房号 || '').localeCompare(String(b.房号 || ''), 'zh-Hans-CN', { numeric: true });
-const 核算刷新 = 月份 => { 核算滚动位置 = document.querySelector('.核算内容')?.scrollTop || 0; return 核算月(月份); };
+const 核算刷新 = 月份 => {
+  if (window._核算正在取消) return Promise.resolve();
+  核算滚动位置 = document.querySelector('.核算内容')?.scrollTop || 0;
+  return 核算月(月份);
+};
 
 window.核算切换页签 = function(月份, 页签) { 核算当前页签 = 页签; 核算滚动位置 = 0; return 核算月(月份); };
 window.核算切只看差异 = function(月份) { 核算只看差异 = !核算只看差异; 核算滚动位置 = 0; return 核算月(月份); };
@@ -3066,99 +3093,101 @@ window.核算刷新水电预览 = function() {
   if (s2 && g.表id) s2.innerHTML = `${电用} 度 · <b>${核算元(电费)}</b>`;
   if (s0 && g.表id) s0.innerHTML = `水 ${水用} 方 = <b>${核算元(水费)}</b> ｜ 电 ${电用} 度 = <b>${核算元(电费)}</b>`;
 };
-window.核算保存房详 = async function(房号, 月份) {
-  const 原 = window._房详原值 || {};
-  const 草 = window._房详草稿 || {};
-  const 等 = (a, b) => String(a ?? '') === String(b ?? '');
+window.核算保存房详 = function(房号, 月份) {
+  return 排队核算写(async () => {
+    const 原 = window._房详原值 || {};
+    const 草 = window._房详草稿 || {};
+    const 等 = (a, b) => String(a ?? '') === String(b ?? '');
 
-  const 改抄表 = 草.表id && (!等(草.上月水表, 原.上月水表) || !等(草.水表, 原.水表) || !等(草.上月电表, 原.上月电表) || !等(草.电表, 原.电表));
-  const 改房租 = !等(草.月租覆盖, 原.月租覆盖);
-  const 改管理 = !等(草.管理费覆盖, 原.管理费覆盖);
-  const 改水价 = !等(草.水费单价, 原.水费单价);
-  const 改电价 = !等(草.电费单价, 原.电费单价);
-  const 改损耗 = !等(草.房间损耗, 原.房间损耗);
-  const 改说明 = !等(草.损耗说明, 原.损耗说明);
-  const 改实收 = !等(草.实收, 原.实收);
-  const 改强制 = !!草.强制 !== !!原.强制;
-  const 改平账 = !!草.平账 !== !!原.平账;
-  const 改结转 = !等(草.结转, 原.结转);
-  const 改补缴 = !等(草.补缴, 原.补缴);
-  const 改滚存 = !等(草.转下月, 原.转下月);
-  const 改押金 = 草.可改押金 && (!等(草.押金, 原.押金) || !等(草.房卡押金, 原.房卡押金));
-  const 改交租 = !等(草.交租日, 原.交租日);
+    const 改抄表 = 草.表id && (!等(草.上月水表, 原.上月水表) || !等(草.水表, 原.水表) || !等(草.上月电表, 原.上月电表) || !等(草.电表, 原.电表));
+    const 改房租 = !等(草.月租覆盖, 原.月租覆盖);
+    const 改管理 = !等(草.管理费覆盖, 原.管理费覆盖);
+    const 改水价 = !等(草.水费单价, 原.水费单价);
+    const 改电价 = !等(草.电费单价, 原.电费单价);
+    const 改损耗 = !等(草.房间损耗, 原.房间损耗);
+    const 改说明 = !等(草.损耗说明, 原.损耗说明);
+    const 改实收 = !等(草.实收, 原.实收);
+    const 改强制 = !!草.强制 !== !!原.强制;
+    const 改平账 = !!草.平账 !== !!原.平账;
+    const 改结转 = !等(草.结转, 原.结转);
+    const 改补缴 = !等(草.补缴, 原.补缴);
+    const 改滚存 = !等(草.转下月, 原.转下月);
+    const 改押金 = 草.可改押金 && (!等(草.押金, 原.押金) || !等(草.房卡押金, 原.房卡押金));
+    const 改交租 = !等(草.交租日, 原.交租日);
 
-  const 有变动 = 改抄表 || 改房租 || 改管理 || 改水价 || 改电价 || 改损耗 || 改说明 || 改实收 || 改强制 || 改平账 || 改结转 || 改补缴 || 改滚存 || 改押金 || 改交租;
-  if (!有变动) return 核算月(月份);
+    const 有变动 = 改抄表 || 改房租 || 改管理 || 改水价 || 改电价 || 改损耗 || 改说明 || 改实收 || 改强制 || 改平账 || 改结转 || 改补缴 || 改滚存 || 改押金 || 改交租;
+    if (!有变动) return 核算月(月份);
 
-  if (改交租) {
-    const 日 = Math.round(Number(草.交租日));
-    if (!(日 >= 1 && 日 <= 31)) { 提示('交租日须为 1–31 号'); return; }
-  }
-  if (改抄表 && [草.上月水表, 草.水表, 草.上月电表, 草.电表].some(v => v === '' || v == null)) {
-    提示('水电度数不能为空'); return;
-  }
-  if (改押金 && (草.押金 === '' || 草.房卡押金 === '')) {
-    提示('押金不能为空，请输入数字'); return;
-  }
+    if (改交租) {
+      const 日 = Math.round(Number(草.交租日));
+      if (!(日 >= 1 && 日 <= 31)) { 提示('交租日须为 1–31 号'); return; }
+    }
+    if (改抄表 && [草.上月水表, 草.水表, 草.上月电表, 草.电表].some(v => v === '' || v == null)) {
+      提示('水电度数不能为空'); return;
+    }
+    if (改押金 && (草.押金 === '' || 草.房卡押金 === '')) {
+      提示('押金不能为空，请输入数字'); return;
+    }
 
-  const 需撤 = 草.已发送 && 全局.settings && 月份 === 全局.settings.当前月份 &&
-    (改抄表 || 改房租 || 改管理 || 改水价 || 改电价 || 改损耗 || 改说明 || 改实收 || 改结转 || 改补缴 || 改滚存 || 改押金);
-  if (需撤) {
-    if (!(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。保存修改后账单会回到「待发送」。`))) return;
-    const u = await api('/api/bills/unsent', { method: 'POST', body: { 房号, 月份 } });
-    if (u && u.错误) { 提示(u.错误); return; }
-  }
+    const 需撤 = 草.已发送 && 全局.settings && 月份 === 全局.settings.当前月份 &&
+      (改抄表 || 改房租 || 改管理 || 改水价 || 改电价 || 改损耗 || 改说明 || 改实收 || 改结转 || 改补缴 || 改滚存 || 改押金);
+    if (需撤) {
+      if (!(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。保存修改后账单会回到「待发送」。`))) return;
+      const u = await api('/api/bills/unsent', { method: 'POST', body: { 房号, 月份 } });
+      if (u && u.错误) { 提示(u.错误); return; }
+    }
 
-  if (改抄表) {
-    const 体 = { 核算修正: true };
-    if (!等(草.上月水表, 原.上月水表)) 体.上月水表 = Number(草.上月水表);
-    if (!等(草.水表, 原.水表)) 体.水表 = Number(草.水表);
-    if (!等(草.上月电表, 原.上月电表)) 体.上月电表 = Number(草.上月电表);
-    if (!等(草.电表, 原.电表)) 体.电表 = Number(草.电表);
-    const r = await api(`/api/meters/${草.表id}`, { method: 'PUT', body: 体 });
-    if (r && r.错误) { 提示(r.错误); return; }
-  }
-  if (改押金) {
-    const 体 = { 月份, 核算修正: true };
-    if (!等(草.押金, 原.押金)) 体.押金 = Number(草.押金) || 0;
-    if (!等(草.房卡押金, 原.房卡押金)) 体.房卡押金 = Number(草.房卡押金) || 0;
-    const r = await api(`/api/audit/deposit/${encodeURIComponent(房号)}`, { method: 'PUT', body: 体 });
-    if (r && r.错误) { 提示(r.错误); return; }
-  }
-  if (改交租) {
-    const r = await api('/api/audit/fix-rentday', { method: 'POST', body: { 月份, 房号, 日: Math.round(Number(草.交租日)) } });
-    if (r && r.错误) { 提示(r.错误); return; }
-  }
-  if (改房租 || 改管理 || 改水价 || 改电价 || 改损耗 || 改说明 || 改实收 || 改强制 || 改平账) {
-    const 体 = { 房号, 月份 };
-    if (改房租) 体.月租覆盖 = 草.月租覆盖 === '' ? '' : Number(草.月租覆盖);
-    if (改管理) 体.管理费覆盖 = 草.管理费覆盖 === '' ? '' : Number(草.管理费覆盖);
-    if (改水价) 体.水费单价 = 草.水费单价 === '' ? '' : Number(草.水费单价);
-    if (改电价) 体.电费单价 = 草.电费单价 === '' ? '' : Number(草.电费单价);
-    if (改损耗) 体.房间损耗 = Number(草.房间损耗) || 0;
-    if (改说明) 体.损耗说明 = String(草.损耗说明 || '');
-    if (改实收) 体.实收 = Number(草.实收) || 0;
-    if (改强制) 体.强制 = !!草.强制;
-    if (改平账) 体.平账 = !!草.平账;
-    const r = await api('/api/bills/collect', { method: 'POST', body: 体 });
-    if (r && r.错误) { 提示(r.错误); return; }
-  }
-  if (改结转) {
-    const r = await api('/api/bills/adjust', { method: 'POST', body: { 房号, 月份, 结转: 草.结转 } });
-    if (r && r.错误) { 提示(r.错误); return; }
-  }
-  if (改补缴) {
-    const r = await api('/api/bills/adjust', { method: 'POST', body: { 房号, 月份, 补缴: 草.补缴, 抄表前: true } });
-    if (r && r.错误) { 提示(r.错误); return; }
-  }
-  if (改滚存) {
-    const r = await api('/api/bills/adjust', { method: 'POST', body: { 房号, 月份, 转下月: 草.转下月, 同步下月结转: !!草.同步下月结转 } });
-    if (r && r.错误) { 提示(r.错误); return; }
-  }
+    if (改抄表) {
+      const 体 = { 核算修正: true };
+      if (!等(草.上月水表, 原.上月水表)) 体.上月水表 = Number(草.上月水表);
+      if (!等(草.水表, 原.水表)) 体.水表 = Number(草.水表);
+      if (!等(草.上月电表, 原.上月电表)) 体.上月电表 = Number(草.上月电表);
+      if (!等(草.电表, 原.电表)) 体.电表 = Number(草.电表);
+      const r = await api(`/api/meters/${草.表id}`, { method: 'PUT', body: 体 });
+      if (r && r.错误) { 提示(r.错误); return; }
+    }
+    if (改押金) {
+      const 体 = { 月份, 核算修正: true };
+      if (!等(草.押金, 原.押金)) 体.押金 = Number(草.押金) || 0;
+      if (!等(草.房卡押金, 原.房卡押金)) 体.房卡押金 = Number(草.房卡押金) || 0;
+      const r = await api(`/api/audit/deposit/${encodeURIComponent(房号)}`, { method: 'PUT', body: 体 });
+      if (r && r.错误) { 提示(r.错误); return; }
+    }
+    if (改交租) {
+      const r = await api('/api/audit/fix-rentday', { method: 'POST', body: { 月份, 房号, 日: Math.round(Number(草.交租日)) } });
+      if (r && r.错误) { 提示(r.错误); return; }
+    }
+    if (改房租 || 改管理 || 改水价 || 改电价 || 改损耗 || 改说明 || 改实收 || 改强制 || 改平账) {
+      const 体 = { 房号, 月份 };
+      if (改房租) 体.月租覆盖 = 草.月租覆盖 === '' ? '' : Number(草.月租覆盖);
+      if (改管理) 体.管理费覆盖 = 草.管理费覆盖 === '' ? '' : Number(草.管理费覆盖);
+      if (改水价) 体.水费单价 = 草.水费单价 === '' ? '' : Number(草.水费单价);
+      if (改电价) 体.电费单价 = 草.电费单价 === '' ? '' : Number(草.电费单价);
+      if (改损耗) 体.房间损耗 = Number(草.房间损耗) || 0;
+      if (改说明) 体.损耗说明 = String(草.损耗说明 || '');
+      if (改实收) 体.实收 = Number(草.实收) || 0;
+      if (改强制) 体.强制 = !!草.强制;
+      if (改平账) 体.平账 = !!草.平账;
+      const r = await api('/api/bills/collect', { method: 'POST', body: 体 });
+      if (r && r.错误) { 提示(r.错误); return; }
+    }
+    if (改结转) {
+      const r = await api('/api/bills/adjust', { method: 'POST', body: { 房号, 月份, 结转: 草.结转 } });
+      if (r && r.错误) { 提示(r.错误); return; }
+    }
+    if (改补缴) {
+      const r = await api('/api/bills/adjust', { method: 'POST', body: { 房号, 月份, 补缴: 草.补缴, 抄表前: true } });
+      if (r && r.错误) { 提示(r.错误); return; }
+    }
+    if (改滚存) {
+      const r = await api('/api/bills/adjust', { method: 'POST', body: { 房号, 月份, 转下月: 草.转下月, 同步下月结转: !!草.同步下月结转 } });
+      if (r && r.错误) { 提示(r.错误); return; }
+    }
 
-  全局 = await api('/api/all');
-  提示('已保存修改');
-  return 核算月(月份);
+    全局 = await api('/api/all');
+    提示('已更新试算（点「确认修改并核验」后正式生效）');
+    return 核算月(月份);
+  });
 };
 window.核算详改布尔 = async function(房号, 月份, 字段, 值) {
   const r = await api('/api/bills/collect', { method: 'POST', body: { 房号, 月份, [字段]: !!值 } });
@@ -3352,7 +3381,7 @@ window.核算终端核验 = async function(月份) {
   打开模态(`
     <h2>${转义(月份)} 核验终端</h2>
     <div id="核终端" class="核验终端"></div>
-    <div id="核终端底栏" class="核算底栏"><button type="button" class="btn 次" onclick="关闭模态()">关闭</button></div>`);
+    <div id="核终端底栏" class="核算底栏"><button type="button" class="btn 次" onclick="取消核算月('${转义(月份)}')">关闭</button></div>`);
   const 终端 = document.getElementById('核终端');
   const 底栏 = document.getElementById('核终端底栏');
   const 打行 = (级别, 文) => {
@@ -3361,7 +3390,7 @@ window.核算终端核验 = async function(月份) {
     终端.insertAdjacentHTML('beforeend', `<div class="行"><span class="时">[${t}]</span><span class="${级别}">${文}</span></div>`);
     终端.scrollTop = 终端.scrollHeight;
   };
-  const 跳 = (房, 文) => `<span class="文字链" onclick="关闭模态();核算房详情('${转义(房)}','${转义(月份)}')">${文}</span>`;
+  const 跳 = (房, 文) => `<span class="文字链" onclick="核算房详情('${转义(房)}','${转义(月份)}')">${文}</span>`;
   打行('info', `> 开始核验 ${转义(月份)} ...`);
   const 核 = await api('/api/audit-month', { method: 'POST', body: { 月份 } });
   if (核 && 核.错误) { 打行('err', `✕ 核验接口报错：${转义(核.错误)}`); return; }
@@ -3421,10 +3450,16 @@ window.核算终端核验 = async function(月份) {
   }
 
   const 全部通过 = 核.第一条通过 && 核.第二条通过 && (!核.影子审计 || 核.影子审计.ok);
-  打行(全部通过 ? 'ok' : 'err', 全部通过 ? `★ 核验与影子审计全部通过，可点击「关闭」或同步并锁定该月。` : `✕ 存在未通过项，请返回修改后重新核验。`);
+  const 有试算改动 = Boolean(核.会话已修改);
+  打行(全部通过 ? 'ok' : 'err', 全部通过 ? `★ 核验与影子审计全部通过，可点击「确认保存」或「同步并锁定该月」。` : `✕ 存在未通过项，请返回修改后重新核验，或点「取消并还原」放弃修改。`);
 
   const 可同步 = (结转.行 || []).filter(r => r.应为 !== null && r.差异 !== null).length;
-  底栏.innerHTML = `<button type="button" class="btn 次" onclick="关闭模态()">关闭</button>
+  const 左按钮 = 全部通过
+    ? (有试算改动
+      ? `<button type="button" class="btn 次" onclick="取消核算月('${转义(月份)}')">取消并还原</button><button type="button" class="btn 次" onclick="确认保存核算修改('${转义(月份)}')">确认保存(暂不锁定)</button>`
+      : `<button type="button" class="btn 次" onclick="确认保存核算修改('${转义(月份)}')">关闭</button>`)
+    : `<button type="button" class="btn 次" onclick="取消核算月('${转义(月份)}')">${有试算改动 ? '取消并还原' : '关闭'}</button>`;
+  底栏.innerHTML = `${左按钮}
     ${可同步 ? `<button type="button" class="btn 次" onclick="核算同步结转('${转义(月份)}')">同步 ${可同步} 户结转</button>` : ''}
     ${退差.length ? `<button type="button" class="btn 次" onclick="核算更新结算单('${转义(月份)}')">更新 ${退差.length} 张退租单</button>` : ''}
     ${!全部通过 || 退差.length || (核.汇总差异 && 核.汇总差异.length) ? `<button type="button" class="btn 次" data-ai诊键="${转义(构造AI诊断Key(月份, ''))}" onclick="触发AI核算诊断('${转义(月份)}','')">${有AI诊断缓存(月份, '') ? '✨ 查看诊断' : '✨ 智能归因'}</button>` : ''}
@@ -3432,17 +3467,21 @@ window.核算终端核验 = async function(月份) {
       ? `<button type="button" class="btn" onclick="应用核算结果('${转义(月份)}',false,true)">同步并锁定该月</button>`
       : `<button type="button" class="btn" onclick="核算月('${转义(月份)}')">← 返回修改</button>`}`;
 };
-window.核算更新结算单 = async function(月份) {
-  if (!(await 询问确认('用新版本更新退租单？', '只按旧记录的原始输入重算金额，不改动任何读数、押金和损耗。'))) return;
-  const r = await api('/api/audit/refresh-checkouts', { method: 'POST', body: { 月份 } });
-  if (r && r.错误) 提示(r.错误); else 提示(`已更新 ${r.同步} 张退租单`);
-  return 核算终端核验(月份);
+window.核算更新结算单 = function(月份) {
+  return 排队核算写(async () => {
+    if (!(await 询问确认('用新版本更新退租单？', '只按旧记录的原始输入重算金额，不改动任何读数、押金和损耗。'))) return;
+    const r = await api('/api/audit/refresh-checkouts', { method: 'POST', body: { 月份 } });
+    if (r && r.错误) 提示(r.错误); else 提示(`已更新 ${r.同步} 张退租单`);
+    return 核算终端核验(月份);
+  });
 };
-window.核算同步结转 = async function(月份) {
-  if (!(await 询问确认('同步上月结转？', `将 ${月份} 的结转改为上月转下月的应为值，只改本月；已发送的账单会撤回为未发送。`))) return;
-  const r = await api('/api/bills/sync-carry', { method: 'POST', body: { 月份 } });
-  if (r && r.错误) 提示(r.错误); else 提示(`已同步 ${r.同步} 户`);
-  return 核算月(月份);
+window.核算同步结转 = function(月份) {
+  return 排队核算写(async () => {
+    if (!(await 询问确认('同步上月结转？', `将 ${月份} 的结转改为上月转下月的应为值，只改本月；已发送的账单会撤回为未发送。`))) return;
+    const r = await api('/api/bills/sync-carry', { method: 'POST', body: { 月份 } });
+    if (r && r.错误) 提示(r.错误); else 提示(`已同步 ${r.同步} 户`);
+    return 核算月(月份);
+  });
 };
 window.核算详调整 = async function(房号, 月份, 体, 已发送) {
   const 需撤 = 已发送 && 全局.settings && 月份 === 全局.settings.当前月份;
@@ -3514,8 +3553,17 @@ function 核算支出区(月份, 列) {
 }
 
 window.核算月 = async function(月份, 预设结果) {
-  const 核 = 预设结果 || await api('/api/audit-month', { method: 'POST', body: { 月份 } });
-  if (核 && 核.错误) { 提示(核.错误); return; }
+  window._核算正在取消 = false;
+  let 核;
+  if (!_当前核算会话 || _当前核算会话.月份 !== 月份) {
+    const beg = await api('/api/audit-month/session/begin', { method: 'POST', body: { 月份 } });
+    if (beg && beg.错误) { 提示(beg.错误); return; }
+    _当前核算会话 = { token: beg.token, 月份 };
+    核 = beg.核算;
+  } else {
+    核 = 预设结果 || await api('/api/audit-month', { method: 'POST', body: { 月份 } });
+    if (核 && 核.错误) { 提示(核.错误); return; }
+  }
   const [全, 逐房原始, 房态] = await Promise.all([
     api('/api/all').catch(() => ({})),
     api(`/api/bills?month=${encodeURIComponent(月份)}`).catch(() => []),
@@ -3613,7 +3661,7 @@ window.核算月 = async function(月份, 预设结果) {
     ${平账段}
     ${倒补段}
     <div class="核算段">
-      <div class="核算段题">修正数据（改完自动重算）</div>
+      <div class="核算段题">修正数据（改完自动试算 · 点「取消」不生效）</div>
       <div class="核算页签栏" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
         ${页签栏}${切换只看}
         ${页签 === '月租' ? `<div style="margin-left:auto;display:inline-flex;align-items:center">
@@ -3623,7 +3671,7 @@ window.核算月 = async function(月份, 预设结果) {
       <div class="核算内容">${内容}</div>
     </div>
     <div class="核算底栏">
-      <button type="button" class="btn 次" onclick="关闭模态()">取消</button>
+      <button type="button" class="btn 次" onpointerdown="window._核算正在取消=true" onmousedown="window._核算正在取消=true" onclick="取消核算月('${月}')">取消</button>
       ${核.有参考快照 ? `<button type="button" class="btn 次" title="不理会本次修改，按解锁前快照原样锁定" onclick="原样锁定月('${月}')">直接锁定(原样)</button>` : `<button type="button" class="btn 次" onclick="强制锁定月('${月}')">直接锁定</button>`}
       <button type="button" class="btn" onclick="确认修改并核验('${月}')">确认修改并核验 →</button>
     </div>`);
@@ -3672,86 +3720,144 @@ window.核算同步日期字 = function(值) {
 };
 
 // 月租逐房：实收 / 房间损耗。仅当月已发送时提示撤销发送，历史月直接保存
-window.核算改逐房 = async function(房号, 月份, 字段, 值, 已发送) {
-  const 需撤 = 已发送 && 全局.settings && 月份 === 全局.settings.当前月份;
-  if (需撤) {
-    if (!(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。修改后账单会回到「待发送」，需要重新发送。`))) return 核算刷新(月份);
-    const u = await api('/api/bills/unsent', { method: 'POST', body: { 房号, 月份 } });
-    if (u && u.错误) { 提示(u.错误); return; }
-  }
-  const 体 = { 房号, 月份 };
-  体[字段] = Number(值) || 0;
-  const r = await api('/api/bills/collect', { method: 'POST', body: 体 });
-  if (r && r.错误) 提示(r.错误);
-  return 核算刷新(月份);
+window.核算改逐房 = function(房号, 月份, 字段, 值, 已发送) {
+  if (window._核算正在取消) return Promise.resolve();
+  return 排队核算写(async () => {
+    if (window._核算正在取消) return;
+    const 需撤 = 已发送 && 全局.settings && 月份 === 全局.settings.当前月份;
+    if (需撤) {
+      if (!(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。修改后账单会回到「待发送」，需要重新发送。`))) return 核算刷新(月份);
+      const u = await api('/api/bills/unsent', { method: 'POST', body: { 房号, 月份 } });
+      if (u && u.错误) { 提示(u.错误); return; }
+    }
+    const 体 = { 房号, 月份 };
+    体[字段] = Number(值) || 0;
+    const r = await api('/api/bills/collect', { method: 'POST', body: 体 });
+    if (r && r.错误) 提示(r.错误);
+    return 核算刷新(月份);
+  });
 };
 
 // 押金 / 房卡押金：仅当月入住、仅在租房间（服务端再校验）
-window.核算改押金收款 = async function(房号, 月份, 日期, 已发送) {
-  const 需撤 = 已发送 && 全局.settings && 月份 === 全局.settings.当前月份;
-  if (需撤 && !(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。押金收款日期变化后账单会回到「待发送」。`))) return 核算刷新(月份);
-  const r = await api(`/api/audit/deposit/${encodeURIComponent(房号)}`, { method: 'PUT', body: { 月份, 核算修正: true, 押金收款日期: 日期 || '' } });
-  if (r && r.错误) 提示(r.错误);
-  return 核算刷新(月份);
-};
-window.核算改押金 = async function(房号, 月份, 字段, 值, 已发送) {
-  if (值 === '') { 提示('不能为空，请输入数字'); return 核算刷新(月份); }
-  const 需撤 = 已发送 && 全局.settings && 月份 === 全局.settings.当前月份;
-  if (需撤 && !(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。新收押金变化后账单会回到「待发送」。`))) return 核算刷新(月份);
-  const 体 = { 月份, 核算修正: true };
-  体[字段 === '押金' ? '押金' : '房卡押金'] = Number(值) || 0;
-  const r = await api(`/api/audit/deposit/${encodeURIComponent(房号)}`, { method: 'PUT', body: 体 });
-  if (r && r.错误) 提示(r.错误);
-  return 核算刷新(月份);
-};
-
-// 日租 / 支出 / 水电读数：原地修改；日租、支出金额改为 0 即删除（也可点 × ）
-window.核算改记录 = async function(类型, id, 字段, 值, 月份) {
-  if (值 === '' || 值 == null) { 提示('不能为空，要删除请输入 0'); return 核算刷新(月份); }
-  const 地址 = { daily: '/api/daily', transactions: '/api/transactions', meters: '/api/meters' }[类型];
-  if (类型 !== 'meters' && Number(值) === 0) {
-    const 名 = 类型 === 'daily' ? '日租' : '支出';
-    if (!(await 询问确认(`删除这条${名}记录？`, `删除后不可恢复。`))) return 核算刷新(月份);
-    const d = await api(`${地址}/${id}`, { method: 'DELETE' });
-    if (d && d.错误) 提示(d.错误);
+window.核算改押金收款 = function(房号, 月份, 日期, 已发送) {
+  if (window._核算正在取消) return Promise.resolve();
+  return 排队核算写(async () => {
+    if (window._核算正在取消) return;
+    const 需撤 = 已发送 && 全局.settings && 月份 === 全局.settings.当前月份;
+    if (需撤 && !(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。押金收款日期变化后账单会回到「待发送」。`))) return 核算刷新(月份);
+    const r = await api(`/api/audit/deposit/${encodeURIComponent(房号)}`, { method: 'PUT', body: { 月份, 核算修正: true, 押金收款日期: 日期 || '' } });
+    if (r && r.错误) 提示(r.错误);
     return 核算刷新(月份);
-  }
-  if (类型 === 'meters' && 全局.settings && 月份 === 全局.settings.当前月份) {
+  });
+};
+window.核算改押金 = function(房号, 月份, 字段, 值, 已发送) {
+  if (window._核算正在取消) return Promise.resolve();
+  return 排队核算写(async () => {
+    if (window._核算正在取消) return;
+    if (值 === '') { 提示('不能为空，请输入数字'); return 核算刷新(月份); }
+    const 需撤 = 已发送 && 全局.settings && 月份 === 全局.settings.当前月份;
+    if (需撤 && !(await 询问确认('修改后需重新发送', `${转义(房号)}　${月份} 账单已发送给租客。新收押金变化后账单会回到「待发送」。`))) return 核算刷新(月份);
+    const 体 = { 月份, 核算修正: true };
+    体[字段 === '押金' ? '押金' : '房卡押金'] = Number(值) || 0;
+    const r = await api(`/api/audit/deposit/${encodeURIComponent(房号)}`, { method: 'PUT', body: 体 });
+    if (r && r.错误) 提示(r.错误);
+    return 核算刷新(月份);
+  });
+};
+
+// 日租 / 支出 / 水电读数：原地试算；日租、支出金额改为 0 即删除（也可点 × ）
+window.核算改记录 = function(类型, id, 字段, 值, 月份) {
+  if (window._核算正在取消) return Promise.resolve();
+  return 排队核算写(async () => {
+    if (window._核算正在取消) return;
+    if (值 === '' || 值 == null) { 提示('不能为空，要删除请输入 0'); return 核算刷新(月份); }
+    const 地址 = { daily: '/api/daily', transactions: '/api/transactions', meters: '/api/meters' }[类型];
+    if (类型 !== 'meters' && Number(值) === 0) {
+      const 名 = 类型 === 'daily' ? '日租' : '支出';
+      if (!(await 询问确认(`删除这条${名}记录？`, `试算删除后，点击底部「取消」仍可还原。`))) return 核算刷新(月份);
+      const d = await api(`${地址}/${id}`, { method: 'DELETE' });
+      if (d && d.错误) 提示(d.错误);
+      return 核算刷新(月份);
+    }
+    if (类型 === 'meters' && 全局.settings && 月份 === 全局.settings.当前月份) {
+      const 全 = await api('/api/all');
+      const m = (全.meters || []).find(x => String(x.id) === String(id));
+      const 已发 = m && (全.bills || []).some(b => b.房号 === m.房号 && b.月份 === String(m.日期 || '').slice(0, 7) && b.已发送);
+      if (已发 && !(await 询问确认('修改后需重新发送', `${转义(m.房号)}　该月账单已发送给租客。修改读数后账单会回到「待发送」。`))) return 核算刷新(月份);
+    }
+    const r = await api(`${地址}/${id}`, { method: 'PUT', body: { [字段]: Number(值), 核算修正: true } });
+    if (r && r.错误) 提示(r.错误);
+    return 核算刷新(月份);
+  });
+};
+
+window.核算加日租 = function(日, 月份) {
+  return 排队核算写(async () => {
+    if (window._核算正在取消) return;
+    const 房 = document.getElementById(`核算新房_${日}`).value;
+    const 额 = Number(document.getElementById(`核算新额_${日}`).value);
+    if (!房) { 提示('请选择日租房'); return; }
+    if (!(额 > 0)) { 提示('金额要大于 0'); return; }
+    const r = await api('/api/daily', { method: 'POST', body: { 日期: 日, 房号: 房, 金额: 额, 入住天数: 1, 房型: '全天', 客人: '' } });
+    if (r && r.错误) { 提示(r.错误); return; }
+    return 核算刷新(月份);
+  });
+};
+
+window.核算加支出 = function(月份) {
+  return 排队核算写(async () => {
+    if (window._核算正在取消) return;
+    const 日期 = document.getElementById('核算新日期').value;
+    const 事项 = document.getElementById('核算新事项').value.trim();
+    const 额 = Number(document.getElementById('核算新金额').value);
+    if (!日期 || !日期.startsWith(月份)) { 提示('日期要在本月内'); return; }
+    if (!事项) { 提示('请填写支出事项'); return; }
+    if (!(额 > 0)) { 提示('金额要大于 0'); return; }
+    // 与「收支」页保持一致：事项字段名为 事项
+    const r = await api('/api/transactions', { method: 'POST', body: { 日期, 事项, 金额: 额 } });
+    if (r && r.错误) { 提示(r.错误); return; }
+    return 核算刷新(月份);
+  });
+};
+
+// 取消核算：等待排队中的试算请求完成后全量回滚至进入核算前状态，保证取消零残留
+window.取消核算月 = async function(月份) {
+  window._核算正在取消 = true;
+  try { await _核算写队列; } catch (e) {}
+  const token = (_当前核算会话 && _当前核算会话.token) || '';
+  const r = await api('/api/audit-month/session/cancel', { method: 'POST', body: { token, 清理残留: !token } }).catch(() => null);
+  _当前核算会话 = null;
+  window._核算正在取消 = false;
+  关闭模态();
+  try {
     const 全 = await api('/api/all');
-    const m = (全.meters || []).find(x => String(x.id) === String(id));
-    const 已发 = m && (全.bills || []).some(b => b.房号 === m.房号 && b.月份 === String(m.日期 || '').slice(0, 7) && b.已发送);
-    if (已发 && !(await 询问确认('修改后需重新发送', `${转义(m.房号)}　该月账单已发送给租客。修改读数后账单会回到「待发送」。`))) return 核算刷新(月份);
-  }
-  const r = await api(`${地址}/${id}`, { method: 'PUT', body: { [字段]: Number(值), 核算修正: true } });
-  if (r && r.错误) 提示(r.错误);
-  return 核算刷新(月份);
+    if (全 && 全.settings) 全局 = 全;
+  } catch (e) {}
+  if (typeof 刷新设置详情 === 'function' && 当前页 === '设置') 刷新设置详情();
+  else if (typeof 渲染 === 'function') await 渲染();
+  if (r && r.已还原) 提示('已取消，未确认的修改已还原');
 };
 
-window.核算加日租 = async function(日, 月份) {
-  const 房 = document.getElementById(`核算新房_${日}`).value;
-  const 额 = Number(document.getElementById(`核算新额_${日}`).value);
-  if (!房) { 提示('请选择日租房'); return; }
-  if (!(额 > 0)) { 提示('金额要大于 0'); return; }
-  const r = await api('/api/daily', { method: 'POST', body: { 日期: 日, 房号: 房, 金额: 额, 入住天数: 1, 房型: '全天', 客人: '' } });
-  if (r && r.错误) { 提示(r.错误); return; }
-  return 核算刷新(月份);
+// 确认保存试算结果（暂不锁定月份）：显式清理事务基线使修改正式生效
+window.确认保存核算修改 = async function(月份) {
+  try { await _核算写队列; } catch (e) {}
+  const token = (_当前核算会话 && _当前核算会话.token) || '';
+  const r = await api('/api/audit-month/session/commit', { method: 'POST', body: { token } }).catch(() => null);
+  _当前核算会话 = null;
+  window._核算正在取消 = false;
+  关闭模态();
+  try {
+    const 全 = await api('/api/all');
+    if (全 && 全.settings) 全局 = 全;
+  } catch (e) {}
+  if (typeof 刷新设置详情 === 'function' && 当前页 === '设置') 刷新设置详情();
+  else if (typeof 渲染 === 'function') await 渲染();
+  if (r && r.已保存) 提示('已确认保存核算修改');
 };
 
-window.核算加支出 = async function(月份) {
-  const 日期 = document.getElementById('核算新日期').value;
-  const 事项 = document.getElementById('核算新事项').value.trim();
-  const 额 = Number(document.getElementById('核算新金额').value);
-  if (!日期 || !日期.startsWith(月份)) { 提示('日期要在本月内'); return; }
-  if (!事项) { 提示('请填写支出事项'); return; }
-  if (!(额 > 0)) { 提示('金额要大于 0'); return; }
-  // 与「收支」页保持一致：事项字段名为 事项
-  const r = await api('/api/transactions', { method: 'POST', body: { 日期, 事项, 金额: 额 } });
-  if (r && r.错误) { 提示(r.错误); return; }
-  return 核算刷新(月份);
-};
-
-// 确认修改并核验：自动弹出逐行核验终端，核验完成后可点击「关闭」或进入最终锁定确认
+// 确认修改并核验：等待排队请求落入试算态，再自动弹出逐行核验终端
 window.确认修改并核验 = async function(月份) {
+  try { await _核算写队列; } catch (e) {}
   return 核算终端核验(月份);
 };
 
@@ -3795,8 +3901,11 @@ window.进入最终锁定确认 = async function(月份) {
 // 不理会此次试算，按解锁前快照原样恢复锁定（不做任何数据修改）
 window.原样锁定月 = async function(月份) {
   if (!(await 询问确认('直接锁定（原样恢复）？', `不理会本次试算结果，直接按解锁前的快照原样重新锁定 ${转义(月份)}，不做任何修改。`))) return;
+  try { await _核算写队列; } catch (e) {}
   const r = await api('/api/audit-month/restore-lock', { method: 'POST', body: { 月份 } });
   if (r && r.错误) { 提示(r.错误); return; }
+  _当前核算会话 = null;
+  window._核算正在取消 = false;
   关闭模态();
   全局 = await api('/api/all');
   提示(`已按解锁前原样锁定 ${月份}`);
@@ -3806,14 +3915,18 @@ window.原样锁定月 = async function(月份) {
 // 不确定核算结果时，允许直接锁定（当前账目覆盖历史总账单，操作日志记为「未确认核算」）
 window.强制锁定月 = async function(月份) {
   if (!(await 询问确认('直接锁定？', `不管核算结果，直接锁定 ${转义(月份)}。锁定会<b>用当前账目覆盖历史总账单</b>，并在操作日志中记为「未确认核算」。`))) return;
+  try { await _核算写队列; } catch (e) {}
   const r = await api('/api/settle', { method: 'POST', body: { 月份, 强制覆盖: true } });
   if (r && r.错误) { 提示(r.错误); return; }
+  _当前核算会话 = null;
+  window._核算正在取消 = false;
   关闭模态();
   全局 = await api('/api/all');
   提示(`已锁定 ${月份}（未确认核算差异）`);
   刷新设置详情();
 };
 window.应用核算结果 = async function(月份, 以快照为准, 同时锁定) {
+  try { await _核算写队列; } catch (e) {}
   const 体 = { 月份, 以快照为准: !!以快照为准, 同时锁定: !!同时锁定 };
   const el月 = document.getElementById('终核月租');
   const el日 = document.getElementById('终核日租');
@@ -3825,6 +3938,8 @@ window.应用核算结果 = async function(月份, 以快照为准, 同时锁定
   }
   const r = await api('/api/audit-month/apply', { method: 'POST', body: 体 });
   if (r && r.错误) { 提示(r.错误); return; }
+  _当前核算会话 = null;
+  window._核算正在取消 = false;
   关闭模态();
   全局 = await api('/api/all');
   提示(同时锁定 ? `已完成 ${月份} 核算并锁定` : `已应用 ${月份} 的核算结果`);

@@ -1,4 +1,14 @@
-function 关闭抽屉() { document.body.classList.remove('抽屉开'); }
+let _抽屉关闭时刻 = 0;
+function 关闭抽屉() {
+  const 身体 = document.body;
+  const 开着 = Boolean(身体 && 身体.classList && typeof 身体.classList.contains === 'function' && 身体.classList.contains('抽屉开'));
+  if (身体 && 身体.classList) 身体.classList.remove('抽屉开');
+  if (开着) _抽屉关闭时刻 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  return 开着;
+}
+function 是窄屏视口() {
+  return typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 860;
+}
 function 同步导航高亮() {
   document.querySelectorAll('.侧边栏 button[data-page]').forEach(b => {
     const 匹配 = b.dataset.page === 当前页 && (当前页 !== '设置' || b.dataset.setting === 设置节点);
@@ -138,12 +148,13 @@ window.导航到 = async function(目标页, 预设fn) {
   写入当前路由(true);
   同步导航高亮();
   更新当前页标题();
-  关闭抽屉();
+  const 刚关抽屉 = 关闭抽屉();
   if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
+  if (刚关抽屉 && 是窄屏视口()) await new Promise(r => setTimeout(r, 185));
   await 渲染();
   if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
 };
-document.getElementById('侧边栏').addEventListener('click', e => {
+document.getElementById('侧边栏').addEventListener('click', async e => {
   const 组头 = e.target.closest('#设置折叠钮');
   if (组头) {
     document.getElementById('设置菜单组')?.classList.toggle('展开');
@@ -151,23 +162,28 @@ document.getElementById('侧边栏').addEventListener('click', e => {
   }
   const btn = e.target.closest('button[data-page]');
   if (!btn) return;
-  页面滚动位置[当前页] = window.scrollY || 0;
   const 原页 = 当前页;
   const 原设置 = 设置节点;
   const 目标页 = btn.dataset.page;
   const 目标设置 = btn.dataset.setting || 设置节点;
+  if (原页 === 目标页 && (!btn.dataset.setting || 原设置 === 目标设置)) {
+    关闭抽屉();
+    return;
+  }
+  页面滚动位置[当前页] = window.scrollY || 0;
   if (原页 === '设置' && 原设置 === '主题' && (目标页 !== '设置' || 目标设置 !== '主题')) {
     if (typeof window.离开个性设置还原未保存 === 'function') window.离开个性设置还原未保存();
   }
   当前页 = 目标页;
   if (btn.dataset.setting) 设置节点 = btn.dataset.setting;
   写入当前路由(true);
-  同步导航高亮(); 更新当前页标题(); 关闭抽屉();
+  同步导航高亮(); 更新当前页标题();
+  const 刚关抽屉 = 关闭抽屉();
   if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
-  渲染().then(() => {
-    const y = 页面滚动位置[目标页] || 0;
-    window.scrollTo(0, y);
-  });
+  if (刚关抽屉 && 是窄屏视口()) await new Promise(r => setTimeout(r, 185));
+  await 渲染();
+  const y = 页面滚动位置[目标页] || 0;
+  window.scrollTo(0, y);
 });
 
 function 获取农历与节日(d) {
@@ -206,11 +222,14 @@ function 获取农历与节日(d) {
 // 顶栏时钟：北京时间到分 + 农历 + 节假日/节气；凌晨 0–6 点时额外标出当前营业日
 function 更新顶栏时间() {
   const el = document.getElementById('月份显示');
-  if (!el) return;
+  const 侧时 = document.getElementById('侧边时间条');
+  if (!el && !侧时) return;
   const 业 = 营业日();
   const { 农历, 节 } = 获取农历与节日(new Date());
   const 附加 = [农历 ? `农历${农历}` : '', 节].filter(Boolean).join(' · ');
-  el.textContent = `${北京日期()} ${北京时分()}` + (附加 ? ` · ${附加}` : '') + (业 === 今天() ? '' : `　营业日 ${业.slice(5)}`);
+  const 文案 = `${北京日期()} ${北京时分()}` + (附加 ? ` · ${附加}` : '') + (业 === 今天() ? '' : `　营业日 ${业.slice(5)}`);
+  if (el) el.textContent = 文案;
+  if (侧时) 侧时.textContent = 文案;
 }
 let 上次渲染页 = null;
 async function 渲染() {
@@ -218,10 +237,16 @@ async function 渲染() {
   const 同页重绘 = 上次渲染页 === 当前页;
   const 原滚动 = 同页重绘 ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
   if (同页重绘 && 容器) 容器.style.minHeight = 容器.offsetHeight + 'px';
+  if (!同页重绘 && 容器 && 容器.classList) 容器.classList.remove('页切入');
   上次渲染页 = 当前页;
   if (容器) 容器.dataset.page = 当前页;
   更新顶栏时间();
   await 页面渲染[当前页](容器);
+  if (!同页重绘 && 容器 && 容器.classList) {
+    const 加动效 = () => 容器.classList.add('页切入');
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(加动效);
+    else 加动效();
+  }
   if (同页重绘 && 原滚动 > 0) window.scrollTo(0, 原滚动);
   if (容器) 容器.style.minHeight = '';
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
@@ -269,6 +294,7 @@ function 更新备案底栏() {
   同步导航高亮();
   更新当前页标题();
   await 校准时间();                                   // 先对表，再按北京时间渲染
+  await api('/api/audit-month/session/cancel', { method: 'POST', body: { 清理残留: true } }).catch(() => null);
   全局 = await api('/api/all');
   if (typeof window.同步悬浮待办胶囊 === 'function') window.同步悬浮待办胶囊(全局 && 全局.备忘录);
   if (typeof 应用全局外观 === 'function') 应用全局外观();
