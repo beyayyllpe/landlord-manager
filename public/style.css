@@ -6489,7 +6489,7 @@ body.有全站背景 .mb-win input:not([type="checkbox"]):not([type="radio"]):no
   .ai分析渠道盒 { min-width: 140px; max-width: none; }
 }
 
-/* ============ v2.2.0 顶栏秒搜 / 身份证防窥 / 抄表AI识图与手机触控 / 日志月筛 ============ */
+/* ============ v2.2.0 顶栏秒搜 / 身份证防窥 / 手机抄表触控 / 日志月筛 ============ */
 .顶栏搜索钮 {
   display: inline-flex;
   align-items: center;
@@ -6649,13 +6649,6 @@ body.有全站背景 .mb-win input:not([type="checkbox"]):not([type="radio"]):no
   border-left: 1px solid var(--border);
 }
 
-.未抄操区 { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.未抄拍钮 { padding: 0 10px; font-size: 12.5px; white-space: nowrap; }
-.读数本月.ai识表高亮 {
-  border-color: var(--ok-text, #16a34a) !important;
-  box-shadow: 0 0 0 3px rgba(22, 163, 74, .22);
-}
-
 .日志筛拼 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .日志月筛盒 {
   display: inline-flex;
@@ -6679,7 +6672,6 @@ body.有全站背景 .mb-win input:not([type="checkbox"]):not([type="radio"]):no
 @media (max-width: 720px) {
   .秒搜行 { flex-direction: column; align-items: flex-start; }
   .未抄行 { gap: 10px; }
-  .未抄操区 { width: 100%; justify-content: flex-end; }
   .读数胶囊 .读数本月 { min-height: 38px; font-size: 15px; }
 }
 

@@ -25,7 +25,6 @@ async function 渲染抄表(容器) {
         <span class="未抄示">点击上月底数可直接修改 · 回车跳下一格并保存</span>
       </div>
       <div class="未抄列表">
-        <input type="file" id="抄表识图输入" accept="image/*" capture="environment" style="display:none" onchange="处理抄表识图文件(this)">
         ${未抄表列表.map((x, idx) => {
           const 下一房 = 未抄表列表[idx + 1] ? 未抄表列表[idx + 1].房号 : '';
           return `<div class="未抄行">
@@ -50,10 +49,7 @@ async function 渲染抄表(容器) {
                 <input type="number" class="读数本月" id="快电${转义(x.房号)}" placeholder="本月电表" data-room="${转义(x.房号)}" data-next="${转义(下一房)}" onkeydown="if(event.key==='Enter'){event.preventDefault();window.抄表下个焦点=this.dataset.next;快速抄表(this.dataset.room);}">
               </div>
             </div>
-            <div class="未抄操区">
-              <button type="button" class="btn 次 行内 未抄拍钮" id="识表钮${转义(x.房号)}" data-room="${转义(x.房号)}" onclick="触发拍照识表(this.dataset.room)" title="AI 拍照识别水表/电表读数（只填格不自动保存）">📷 识表</button>
-              <button type="button" class="btn 行内 未抄录钮" data-room="${转义(x.房号)}" onclick="快速抄表(this.dataset.room)">记录</button>
-            </div>
+            <button type="button" class="btn 行内 未抄录钮" data-room="${转义(x.房号)}" onclick="快速抄表(this.dataset.room)">记录</button>
           </div>`;
         }).join('')}
       </div>
@@ -217,94 +213,4 @@ window.撤销抄表记录 = async function(房号, 日期) {
   提示('已撤销'); 渲染();
 };
 
-// AI 拍照识表：前端等比压缩照片至 1280px JPEG 后识别，只代填输入框、必须人工核对点「记录」才入账
-let 当前识表目标房号 = '';
-window.触发拍照识表 = function(房号) {
-  当前识表目标房号 = String(房号 || '');
-  const inp = document.getElementById('抄表识图输入');
-  if (!inp) return;
-  inp.value = '';
-  inp.click();
-};
-function 压缩表盘图片为DataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('读取图片失败'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('无法解析该图片格式'));
-      img.onload = () => {
-        const maxSide = 1280;
-        let w = img.naturalWidth || img.width || 800;
-        let h = img.naturalHeight || img.height || 600;
-        if (w > maxSide || h > maxSide) {
-          const r = Math.min(maxSide / w, maxSide / h);
-          w = Math.max(1, Math.round(w * r));
-          h = Math.max(1, Math.round(h * r));
-        }
-        const cv = document.createElement('canvas');
-        cv.width = w;
-        cv.height = h;
-        const ctx = cv.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(cv.toDataURL('image/jpeg', 0.84));
-      };
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
-  });
-}
-window.处理抄表识图文件 = async function(inp) {
-  const file = inp && inp.files && inp.files[0];
-  const 房号 = 当前识表目标房号;
-  if (!file || !房号) return;
-  const 钮 = document.getElementById('识表钮' + 房号);
-  const 原字 = 钮 ? 钮.textContent : '📷 识表';
-  if (钮) { 钮.disabled = true; 钮.textContent = '识别中…'; }
-  try {
-    const dataUrl = await 压缩表盘图片为DataUrl(file);
-    const 上月水表 = document.getElementById('快上月水' + 房号)?.value ?? '';
-    const 上月电表 = document.getElementById('快上月电' + 房号)?.value ?? '';
-    const r = await api('/api/ai/ocr-meter', {
-      method: 'POST',
-      body: { imageDataUrl: dataUrl, 房号, 上月水表, 上月电表 },
-    });
-    if (!r || !r.ok || r.错误) {
-      提示((r && r.错误) || '识表失败，请手动输入');
-      return;
-    }
-    const 水框 = document.getElementById('快水' + 房号);
-    const 电框 = document.getElementById('快电' + 房号);
-    const 填了 = [];
-    if (r.水表 != null && 水框) {
-      水框.value = String(r.水表);
-      水框.classList.add('ai识表高亮');
-      setTimeout(() => 水框.classList.remove('ai识表高亮'), 3200);
-      填了.push(`水表 ${r.水表}`);
-    }
-    if (r.电表 != null && 电框) {
-      电框.value = String(r.电表);
-      电框.classList.add('ai识表高亮');
-      setTimeout(() => 电框.classList.remove('ai识表高亮'), 3200);
-      填了.push(`电表 ${r.电表}`);
-    }
-    if (!填了.length && r.读数 != null) {
-      const 目标框 = (电框 && !电框.value) ? 电框 : 水框;
-      if (目标框) {
-        目标框.value = String(r.读数);
-        目标框.classList.add('ai识表高亮');
-        setTimeout(() => 目标框.classList.remove('ai识表高亮'), 3200);
-        填了.push(`读数 ${r.读数}`);
-      }
-    }
-    if (电框 && r.电表 != null) 电框.focus();
-    else if (水框 && r.水表 != null) 水框.focus();
-    提示(填了.length ? `📷 ${房号} 已填入${填了.join('、')}，请核对后点「记录」` : '未识出读数，请手动输入');
-  } catch (e) {
-    提示('识表出错：' + (e && e.message ? e.message : '请重试'));
-  } finally {
-    if (钮) { 钮.disabled = false; 钮.textContent = 原字; }
-    if (inp) inp.value = '';
-  }
-};
 

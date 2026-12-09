@@ -1615,7 +1615,7 @@ async function main() {
         assert.strictEqual(运行影子审计(allAfterRestore).ok, true, '回收站恢复后独立影子审计必须继续全绿');
       });
 
-      await test('AUDIT-V220-UX-DIGEST-OCR: 改账前后对比日志、底租分段零误差、n8n摘要鉴权与AI拍照识表', async () => {
+      await test('AUDIT-V220-UX-DIGEST: 改账前后对比日志、底租分段零误差、n8n摘要鉴权与识表功能下线校验', async () => {
         const { 运行影子审计 } = require('./财务影子审计');
         // 1. 账单修改前后对比日志
         await req('POST', '/api/bills/collect', { 房号: '713', 月份: '2034-03', 实收: 500, 强制: false });
@@ -1654,41 +1654,15 @@ async function main() {
         assert.ok(!JSON.stringify(okDigest.json).includes('713现任新客'), '摘要接口严禁返回租客个人姓名');
         await req('POST', '/api/digest/config', { action: 'disable' });
 
-        // 4. 多模态 AI 拍照识表 POST /api/ai/ocr-meter
-        const mockOcr = http.createServer((rq, rs) => {
-          let raw = '';
-          rq.on('data', c => raw += c);
-          rq.on('end', () => {
-            rs.writeHead(200, { 'Content-Type': 'application/json' });
-            rs.end(JSON.stringify({
-              choices: [{ message: { content: '```json\n{"kind":"电","water":null,"electric":1688.5,"reading":1688.5,"note":"电表读数清晰"}\n```' } }],
-            }));
-          });
-        });
-        await new Promise(resolve => mockOcr.listen(0, '127.0.0.1', resolve));
-        const oPort = mockOcr.address().port;
-        let ocrProviderId = '';
-        try {
-          const addP = await req('POST', '/api/ai/providers', {
-            name: 'OCR识表测试',
-            protocol: 'openai',
-            baseUrl: `http://127.0.0.1:${oPort}/v1`,
-            apiKey: 'ocr-test-key',
-            model: 'gpt-4o-mini',
-          });
-          assert.strictEqual(addP.status, 200);
-          ocrProviderId = addP.json.providers.find(p => p.name === 'OCR识表测试').id;
-
-          const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-          const ocrRes = await req('POST', '/api/ai/ocr-meter', { imageDataUrl: tinyPng, 房号: '713', providerId: ocrProviderId });
-          assert.strictEqual(ocrRes.status, 200, `识表接口应返回 200: ${JSON.stringify(ocrRes.json)}`);
-          assert.strictEqual(ocrRes.json.ok, true);
-          assert.strictEqual(ocrRes.json.电表, 1688.5);
-          assert.strictEqual(运行影子审计((await req('GET', '/api/all')).json).ok, true);
-        } finally {
-          if (ocrProviderId) await req('DELETE', `/api/ai/providers/${ocrProviderId}`).catch(() => {});
-          await new Promise(resolve => mockOcr.close(resolve));
+        // 4. 验证水电抄表 AI 拍照识表功能已彻底下线
+        const ocrGone = await req('POST', '/api/ai/ocr-meter', { 房号: '713' });
+        assert.strictEqual(ocrGone.status, 404, '下线后 POST /api/ai/ocr-meter 应返回 404');
+        assert.strictEqual(require('../lib/ai-client').调用AI识图, undefined, 'lib/ai-client.js 不应再导出 调用AI识图');
+        const metersCode = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'meters.js'), 'utf8');
+        for (const removed of ['触发拍照识表', '处理抄表识图文件', '/api/ai/ocr-meter', '📷 识表']) {
+          assert.ok(!metersCode.includes(removed), `meters.js 不应保留识表代码「${removed}」`);
         }
+        assert.strictEqual(运行影子审计((await req('GET', '/api/all')).json).ok, true);
       });
     } finally {
       await new Promise(resolve => mockAiServer.close(resolve));
