@@ -111,9 +111,9 @@
       const ok = 合法色值(col);
       return ok ? `<span style="color:${ok}">${body}</span>` : body;
     });
-    s = s.replace(/\[红\]([\s\S]*?)\[\/红\]/g, '<span style="color:#DC2626;font-weight:600">$1</span>');
-    s = s.replace(/\[绿\]([\s\S]*?)\[\/绿\]/g, '<span style="color:#16A34A;font-weight:600">$1</span>');
-    s = s.replace(/\[蓝\]([\s\S]*?)\[\/蓝\]/g, '<span style="color:#2563EB;font-weight:600">$1</span>');
+    s = s.replace(/\[红\]([\s\S]*?)\[\/红\]/g, '<span style="color:var(--danger-text);font-weight:600">$1</span>');
+    s = s.replace(/\[绿\]([\s\S]*?)\[\/绿\]/g, '<span style="color:var(--ok-text);font-weight:600">$1</span>');
+    s = s.replace(/\[蓝\]([\s\S]*?)\[\/蓝\]/g, '<span style="color:var(--info-text);font-weight:600">$1</span>');
     s = s.replace(/==([^=]+)==/g, '<mark class="mb-hl">$1</mark>');
     s = s.replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/gi, '<u>$1</u>');
     s = s.replace(/&lt;small&gt;([\s\S]*?)&lt;\/small&gt;/gi, '<small>$1</small>');
@@ -199,7 +199,7 @@
       if (todoM) {
         const pad = Math.floor(todoM[1].length / 2) * 16;
         const done = todoM[2].toLowerCase() === 'x';
-        html += `<div class="mb-todo-row${done ? ' is-done' : ''}" style="padding-left:${pad}px"><button type="button" class="mb-chk${done ? ' checked' : ''}" data-todo-line="${i}"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5 6.5 5 9 9.5 3.5"/></svg></button><span class="mb-todo-lbl">${写板内联解析(todoM[3])}</span></div>`;
+        html += `<div class="mb-todo-row${done ? ' is-done' : ''}" style="padding-left:${pad}px"><button type="button" class="mb-chk${done ? ' checked' : ''}" data-todo-line="${i}"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5 6.5 5 9 9.5 3.5"/></svg></button><span class="mb-todo-lbl">${写板内联解析(todoM[3])}</span></div>`;
         i++; continue;
       }
       if (/^\s*[-•*]\s+/.test(line)) {
@@ -841,7 +841,7 @@
       const act = m.id === 态.当前id;
       return `<div class="mb-item${act ? ' active' : ''}${m.完成 ? ' done' : ''}" data-id="${m.id}">
         <button type="button" class="mb-chk${m.完成 ? ' checked' : ''}" data-act="toggle" data-id="${m.id}" title="标记完成">
-          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5 6.5 5 9 9.5 3.5"/></svg>
+          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.5 6.5 5 9 9.5 3.5"/></svg>
         </button>
         <div class="mb-item-body">
           <div class="mb-item-title">${转义全(提取纯标题(m.内容))}</div>

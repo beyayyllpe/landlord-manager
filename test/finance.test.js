@@ -1620,6 +1620,18 @@ async function main() {
         return res;
       })()`, ctx);
       assert.deepStrictEqual(Array.from(mapCheck), ['关于:logs', '关于:about', '关于:test', '安全:backup', '参数:计费与成本', '主题:login-ui']);
+
+      // 5) 事项便签双主题与主色调适配核验
+      const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+      for (const token of [':root[data-theme="dark"] .mb-win', ':root[data-theme="dark"] .paper-pure', ':root[data-theme="dark"] .paper-rice', ':root[data-theme="dark"] .paper-linen', ':root[data-theme="dark"] .paper-dot', ':root[data-theme="dark"] .paper-cream', 'var(--accent)', 'var(--accent-fg)']) {
+        assert.ok(cssSrc.includes(token), `style.css 应包含事项便签主题/主色调规则「${token}」`);
+      }
+      assert.ok(/\.mb-save-btn\s*\{[^}]*background:\s*var\(--accent\)[^}]*color:\s*var\(--accent-fg\)/.test(cssSrc), '.mb-save-btn 应联动主色调');
+      assert.ok(/\.mb-chk\.checked\s*\{[^}]*background:\s*var\(--accent\)[^}]*color:\s*var\(--accent-fg\)/.test(cssSrc), '.mb-chk.checked 应联动主色调与对比前景色');
+      const memoSrc = fs.readFileSync(path.join(jsDir, 'memo-board.js'), 'utf8');
+      assert.ok(!memoSrc.includes('stroke="white"'), 'memo-board.js 不得写死 stroke="white"');
+      const todoPreview = vm.runInContext(`写板渲染MD('- [x] 测试待办')`, ctx);
+      assert.ok(todoPreview.includes('stroke="currentColor"'), '写板渲染待办勾选框应继承 currentColor');
     });
 
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
