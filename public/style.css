@@ -2811,32 +2811,6 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 .房卡.日租在住 .房卡底,
 .房卡.日租在住 .状态点标 { color: var(--text-daily-occupied); }
 
-@media (max-width: 1380px) {
-  .总览双栏 {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px;
-    align-items: start;
-  }
-  .总览左栏,
-  #总览工作台容器,
-  .总览全景双栏,
-  .总览右栏 { display: contents; }
-  .总览左栏 > .卡片 { grid-column: 1 / -1; order: -2; margin-bottom: 0; }
-  .总览全景双栏 > .全景卡 { grid-column: 1 / -1; order: 1; margin-bottom: 0; }
-  .总览全景双栏 > .待处理卡 { order: 2; margin-bottom: 0; }
-  .待处理卡 > .待处理表 { max-height: 520px; overflow-y: auto; }
-  .总览右栏 > .收支新卡 { order: 3; margin-bottom: 0; flex: none; overflow: visible; }
-}
-@media (max-width: 960px) {
-  .总览双栏 { display: flex; flex-direction: column; gap: 16px; }
-  .总览左栏 > .卡片 { order: -2; margin-bottom: 0; }
-  .总览右栏 > .收支新卡 { order: 1; margin-bottom: 0; flex: none; overflow: visible; }
-  .总览全景双栏 > .待处理卡 { order: 3; margin-bottom: 0; }
-  .待处理卡 > .待处理表 { max-height: 440px; }
-  .总览全景双栏 > .全景卡 { order: 5; margin-bottom: 0; }
-}
-
 /* ============ 当月收支新版（SVG环形图 + 收入/支出构成双堆叠条） ============ */
 .收支新卡 {
   --收支绿: #6a9c85;
@@ -3439,6 +3413,21 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   .全景房格 { padding: clamp(3px, 0.5vh, 7px) 7px; }
 }
 @media (max-width: 1380px) {
+  .总览双栏 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .总览左栏,
+  #总览工作台容器,
+  .总览全景双栏,
+  .总览右栏 { display: contents; }
+  .总览左栏 > .卡片 { grid-column: 1 / -1; order: -2; margin-bottom: 0; }
+  .总览全景双栏 > .全景卡 { grid-column: 1 / -1; order: 1; margin-bottom: 0; }
+  .总览全景双栏 > .待处理卡 { order: 2; margin-bottom: 0; }
+  .待处理卡 > .待处理表 { max-height: 520px; overflow-y: auto; }
+  .总览右栏 > .收支新卡 { order: 3; margin-bottom: 0; flex: none; overflow: visible; }
   .全景楼层表 { flex: none; gap: 8px; }
   .全景楼层行 { flex: none; }
   .全景房格行 { height: auto; }
@@ -3448,11 +3437,29 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   .总览指标六格 { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-left: 46px; }
   .全景房格行 { gap: 10px; }
 }
+@media (max-width: 960px) {
+  .总览双栏 {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .总览左栏 > .卡片 { order: -2; margin-bottom: 0; width: 100%; }
+  .总览全景双栏 > .待处理卡 { order: 1; margin-bottom: 0; width: 100%; }
+  .待处理卡 > .待处理表 { max-height: 440px; }
+  .总览全景双栏 > .全景卡 { order: 2; margin-bottom: 0; width: 100%; }
+  .总览右栏 > .收支新卡 { order: 3; margin-bottom: 0; width: 100%; flex: none; overflow: visible; }
+}
 @media (max-width: 720px) {
+  .全景卡, .待处理卡, .收支新卡 { padding: 14px; }
   .总览指标六格 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-left: 0; margin-right: 0; }
-  .全景楼层行 { gap: 8px; }
-  .全景房格行 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; height: auto; }
-  .全景房格 { min-height: 46px; padding: 6px 8px; }
+  .全景楼层行 { grid-template-columns: 28px minmax(0, 1fr); gap: 6px; padding: 0; }
+  .全景房格行 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; height: auto; }
+  .全景房格 { min-height: 46px; padding: 6px; }
+  .待办行 { grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 6px; padding: 10px 6px; margin: 0 -6px; }
+  .收支环区 { gap: 12px; }
+  .收支圆环 { width: 96px; height: 96px; }
+  .收支净区 .净数 { font-size: 24px; }
 }
 @media (max-width: 600px) {
   .工作台楼层 { grid-template-columns: 1fr; gap: 6px; }

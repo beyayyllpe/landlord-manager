@@ -1662,6 +1662,16 @@ async function main() {
         for (const removed of ['触发拍照识表', '处理抄表识图文件', '/api/ai/ocr-meter', '📷 识表']) {
           assert.ok(!metersCode.includes(removed), `meters.js 不应保留识表代码「${removed}」`);
         }
+
+        // 5. 手机端与中屏经营概览 CSS 级联防回归（防止 .总览全景双栏 基础规则覆盖 max-width: 1380px 及 max-width: 960px 漏重置 align-items: stretch）
+        const styleCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+        const basePanoramaIdx = styleCss.indexOf('.总览全景双栏 {');
+        const media1380BlockMatch = styleCss.match(/@media\s*\(max-width:\s*1380px\)\s*\{[\s\S]*?\.总览全景双栏[\s\S]*?display:\s*contents/);
+        assert.ok(basePanoramaIdx >= 0 && media1380BlockMatch, 'style.css 应包含 .总览全景双栏 基础定义与 1380px display:contents 规则');
+        assert.ok(media1380BlockMatch.index > basePanoramaIdx,
+          '@media (max-width: 1380px) 中包含 .总览全景双栏 { display: contents } 的规则必须出现在基础 .总览全景双栏 定义之后');
+        const media960Match = styleCss.match(/@media\s*\(max-width:\s*960px\)\s*\{[\s\S]*?\.总览双栏\s*\{[\s\S]*?align-items:\s*stretch/);
+        assert.ok(media960Match, '@media (max-width: 960px) 下 .总览双栏 必须显式设置 align-items: stretch 防止卡片按内容收缩');
         assert.strictEqual(运行影子审计((await req('GET', '/api/all')).json).ok, true);
       });
     } finally {
