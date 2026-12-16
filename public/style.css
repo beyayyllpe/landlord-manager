@@ -1612,7 +1612,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .热力图例 { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-3); }
 .热力图例 i { width: 12px; height: 8px; border-radius: 3px; display: inline-block; }
 .热力范围 { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.热力条 { position: relative; display: grid; grid-template-columns: repeat(60, 1fr); gap: 3px; height: 42px; cursor: pointer; user-select: none; touch-action: none; }
+.热力条 { position: relative; display: grid; grid-template-columns: repeat(60, 1fr); --热力隙: 3px; gap: var(--热力隙); height: 42px; cursor: pointer; user-select: none; touch-action: none; }
 .热力格 { position: relative; border-radius: 4px; background: var(--surface-muted); overflow: hidden; }
 .热力柱 { position: absolute; left: 0; right: 0; bottom: 0; background: var(--daily-occupied-text); border-radius: 0 0 4px 4px; transition: height .2s ease; }
 .热力格.月初 { box-shadow: inset 0 3px 0 var(--warn-text); }
@@ -1620,20 +1620,21 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .热力视口 { position: absolute; top: -4px; bottom: -4px; border-radius: 8px; border: 1.5px solid var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); pointer-events: none; transition: left .25s ease, width .25s ease; }
 .热力刻度 { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3); margin-top: 7px; font-variant-numeric: tabular-nums; }
 
-.时间线主卡 { padding: 0; overflow: hidden; }
+.时间线主卡 { padding: 0; overflow: hidden; margin-bottom: 14px; }
 .时间线工具头 { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px 12px; gap: 10px; flex-wrap: wrap; }
 .时间线工具头 h2 { font-size: 15px; font-weight: var(--fw-bold); }
-.时间线控 { display: flex; gap: 6px; align-items: center; }
+.时间线控 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .微丸钮 { font: inherit; font-size: 12.5px; height: 29px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); cursor: pointer; }
 .微丸钮:hover { background: var(--surface-muted); color: var(--ink); }
 .微丸钮.激活 { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: var(--fw-semibold); }
 .微丸钮.步 { width: 29px; padding: 0; font-size: 15px; line-height: 1; }
 
-.日历面板 { position: relative; border-top: 1px solid var(--border); overflow-x: auto; user-select: none; }
-.日历表头行, .日历房行 { display: grid; grid-template-columns: 88px 1fr; }
+.日历面板 { position: relative; border-top: 1px solid var(--border); overflow-x: auto; -webkit-overflow-scrolling: touch; user-select: none; --日历房列宽: 88px; --日历列宽: 60px; }
+.日历画布 { min-width: 100%; width: max-content; }
+.日历表头行, .日历房行 { display: grid; grid-template-columns: var(--日历房列宽) minmax(0, 1fr); }
 .日历表头行 { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 3; }
-.日历角 { padding: 10px 12px; font-size: 12px; color: var(--ink-3); display: flex; align-items: flex-end; border-right: 1px solid var(--border); }
-.日历日期列, .日历格行 { display: grid; position: relative; }
+.日历角 { padding: 10px 12px; font-size: 12px; color: var(--ink-3); display: flex; align-items: flex-end; border-right: 1px solid var(--border); position: sticky; left: 0; z-index: 5; background: var(--surface); box-shadow: 2px 0 6px -4px rgba(0,0,0,.14); }
+.日历日期列, .日历格行 { display: grid; grid-template-columns: repeat(var(--cols, 14), minmax(var(--日历列宽), 1fr)); position: relative; }
 .日历头格 { text-align: center; padding: 7px 2px 8px; border-right: 1px solid var(--border); position: relative; min-width: 0; }
 .日历头格.周末, .日历格.周末 { background: color-mix(in srgb, var(--surface-muted) 55%, transparent); }
 .日历头格 .周 { font-size: 10.5px; color: var(--ink-3); }
@@ -1657,10 +1658,11 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .日历头格.今天 .日 { display: inline-block; background: var(--ink); color: var(--surface); border-radius: 999px; padding: 0 7px; line-height: 21px; }
 .日历头格.今天 .周 { color: var(--warn-text); font-weight: var(--fw-semibold); }
 
-.日历楼层头 { font-size: 11.5px; letter-spacing: .04em; color: var(--ink-3); padding: 7px 14px; background: var(--surface-muted); border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: center; }
+.日历楼层头 { font-size: 11.5px; letter-spacing: .04em; color: var(--ink-3); padding: 7px 14px; background: var(--surface-muted); border-bottom: 1px solid var(--border); }
+.日历楼层标 { position: sticky; left: 14px; display: inline-flex; gap: 8px; align-items: center; }
 .日历楼层头 b { color: var(--ink); font-weight: var(--fw-semibold); }
 .日历房行 { border-bottom: 1px solid var(--border); }
-.日历房标 { padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-weight: var(--fw-bold); font-size: 13.5px; border-right: 1px solid var(--border); background: var(--surface); font-variant-numeric: tabular-nums; }
+.日历房标 { padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-weight: var(--fw-bold); font-size: 13.5px; border-right: 1px solid var(--border); background: var(--surface); font-variant-numeric: tabular-nums; position: sticky; left: 0; z-index: 4; box-shadow: 2px 0 6px -4px rgba(0,0,0,.14); }
 .日历房标 small { font-size: 10.5px; color: var(--daily-occupied-text); font-weight: var(--fw-medium); }
 .日历格行 { height: 44px; }
 .日历格 { border-right: 1px solid var(--border); cursor: pointer; transition: background .1s; }
@@ -1708,7 +1710,23 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 @media (max-width: 900px) {
   .预订摘要条 { flex-wrap: wrap; }
   .摘要格 { flex: 1 1 45%; border-bottom: 1px solid var(--border); }
-  .日历表头行, .日历房行 { grid-template-columns: 74px 1fr; }
+  .日历面板 { --日历房列宽: 74px; }
+}
+@media (max-width: 760px) {
+  .日历面板 { --日历房列宽: 62px; --日历列宽: 56px; }
+  .日历角 { padding: 8px; }
+  .日历房标 { padding: 0 8px; font-size: 12.5px; }
+  .日历房标 small { display: none; }
+  .日历楼层头 { padding: 6px 10px; }
+  .日历楼层标 { left: 10px; }
+  .日历格行 { height: 48px; }
+  .日历头格 .日 { font-size: 14px; }
+  .日历块 { font-size: 11.5px; padding: 0 6px; }
+  .时间线工具头 { padding: 12px 14px 10px; }
+  .日历图例 { padding: 10px 14px; gap: 10px; }
+  .日历图例 .提示 { margin-left: 0; }
+  .热力导航卡 { padding: 12px 14px 10px; }
+  .热力条 { --热力隙: 1px; height: 34px; }
 }
 .预订行高亮 { background: color-mix(in srgb, var(--warn-bg) 45%, transparent) !important; transition: background .3s; }
 

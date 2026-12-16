@@ -527,7 +527,8 @@ async function main() {
       assert(sandbox.__ovBox.innerHTML.includes('本月收租进度'), '总览渲染缺少本月收租进度');
     });
 
-    await test('13. 日租预订状态机：新增预订 -> 冲突拦截 -> 确认 -> 预订转入住自动核销并入账', async () => {
+    await test('13. 日租预订状态机：免填电话 -> 冲突拦截 -> 修改与换房 -> 确认 -> 转入住后锁改', async () => {
+      await req('POST', '/api/houses', { 房号: '802', 房型: '日租' });
       const bkList0 = await req('GET', '/api/bookings');
       const today = bkList0.json.今日;
       const b1 = await req('POST', '/api/bookings', {
@@ -536,6 +537,38 @@ async function main() {
       });
       assert.strictEqual(b1.status, 200);
       assert.strictEqual(b1.json.记录.状态, 'pending');
+
+      // 免填联系电话也应成功登记预订
+      const bNoPhone = await req('POST', '/api/bookings', {
+        房号: '802', 客户: '无号散客', 电话: '', 渠道: '到店', 人数: 1,
+        入住日: today, 天数: 1, 金额: 160
+      });
+      assert.strictEqual(bNoPhone.status, 200);
+      assert.strictEqual(bNoPhone.json.记录.电话, '');
+
+      // 修改预订：改天数不自撞冲突；换房到已占用的 801 应拦截 400
+      const selfEdit = await req('PUT', `/api/bookings/${bNoPhone.json.记录.id}`, {
+        房号: '802', 天数: 2, 金额: 300, 渠道: '携程', 备注: '已改期'
+      });
+      assert.strictEqual(selfEdit.status, 200);
+      assert.strictEqual(selfEdit.json.记录.金额, 300);
+      assert.strictEqual(selfEdit.json.记录.渠道, '携程');
+      assert.strictEqual(selfEdit.json.记录.备注, '已改期');
+
+      const moveConflict = await req('PUT', `/api/bookings/${bNoPhone.json.记录.id}`, {
+        房号: '801', 入住日: today, 天数: 2
+      });
+      assert.strictEqual(moveConflict.status, 400);
+
+      // 801 换房到空闲的 802（先错开日期）后再换回 801，验证换房落库
+      const nextWeek = new Date(new Date(today + 'T00:00:00Z').getTime() + 7 * 86400000).toISOString().slice(0, 10);
+      const swapOk = await req('PUT', `/api/bookings/${bNoPhone.json.记录.id}`, {
+        房号: '801', 入住日: nextWeek, 天数: 3, 金额: 480
+      });
+      assert.strictEqual(swapOk.status, 200);
+      assert.strictEqual(swapOk.json.记录.房号, '801');
+      assert.strictEqual(swapOk.json.记录.入住日, nextWeek);
+      assert.strictEqual(swapOk.json.记录.金额, 480);
 
       // 同房同区间应触发冲突拦截 400
       const dup = await req('POST', '/api/bookings', {
@@ -562,10 +595,16 @@ async function main() {
       const hit = list.json.列表.find(x => x.id === b1.json.记录.id);
       assert.strictEqual(hit.状态, 'checkedin');
 
+      // 已入住的预订不允许再修改房号/日期等核心住宿信息
+      const lockEdit = await req('PUT', `/api/bookings/${b1.json.记录.id}`, { 房号: '802' });
+      assert.strictEqual(lockEdit.status, 400);
+
       // 还原：撤销入住 + 删除测试预订
       await req('POST', '/api/roomstatus/undo-checkin', { 房号: '801' });
       const del = await req('DELETE', `/api/bookings/${b1.json.记录.id}`);
       assert.strictEqual(del.status, 200);
+      const del2 = await req('DELETE', `/api/bookings/${bNoPhone.json.记录.id}`);
+      assert.strictEqual(del2.status, 200);
     });
 
     await test('14. Turnstile Secret 脱敏、按需读取与操作审计日志', async () => {

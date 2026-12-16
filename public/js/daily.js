@@ -197,8 +197,8 @@ function 更新热力视口UI(d, 无动画 = false) {
   const 格位置 = Math.max(0, Math.min(未来总天数 - 时间线窗宽, 时间线起点偏移 + 回看天数));
   if (视口) {
     视口.style.transition = 无动画 ? 'none' : '';
-    视口.style.left = `calc(${格位置} * (100% - ${(未来总天数 - 1) * 3}px) / ${未来总天数} + ${格位置 * 3}px)`;
-    视口.style.width = `calc(${时间线窗宽} * (100% - ${(未来总天数 - 1) * 3}px) / ${未来总天数} + ${(时间线窗宽 - 1) * 3}px)`;
+    视口.style.left = `calc(${格位置} * (100% - ${未来总天数 - 1} * var(--热力隙, 3px)) / ${未来总天数} + ${格位置} * var(--热力隙, 3px))`;
+    视口.style.width = `calc(${时间线窗宽} * (100% - ${未来总天数 - 1} * var(--热力隙, 3px)) / ${未来总天数} + ${时间线窗宽 - 1} * var(--热力隙, 3px))`;
   }
   if (范围 && d) {
     const 今日 = d.今日 || 营业日();
@@ -730,8 +730,8 @@ function 渲染热力导航HTML(d) {
   }).join('');
 
   const 刻度 = 天列.map((dt, i) => (i === 0 || dt.endsWith('-01')) ? `<span>${Number(dt.slice(5, 7))}月${Number(dt.slice(8, 10))}日</span>` : '').join('');
-  const 左 = `calc(${格位置} * (100% - ${(未来总天数 - 1) * 3}px) / ${未来总天数} + ${格位置 * 3}px)`;
-  const 宽 = `calc(${时间线窗宽} * (100% - ${(未来总天数 - 1) * 3}px) / ${未来总天数} + ${(时间线窗宽 - 1) * 3}px)`;
+  const 左 = `calc(${格位置} * (100% - ${未来总天数 - 1} * var(--热力隙, 3px)) / ${未来总天数} + ${格位置} * var(--热力隙, 3px))`;
+  const 宽 = `calc(${时间线窗宽} * (100% - ${未来总天数 - 1} * var(--热力隙, 3px)) / ${未来总天数} + ${时间线窗宽 - 1} * var(--热力隙, 3px))`;
 
   return `
     <div class="卡片 热力导航卡" id="热力导航卡">
@@ -753,7 +753,6 @@ function 渲染时间线卡片HTML(d) {
   const cols = 时间线窗宽;
   const start = 时间线起点偏移;
   const winEnd = start + cols;
-  const colTpl = `repeat(${cols}, minmax(0, 1fr))`;
   const 楼层们 = 按楼层分日租房(d.房间 || []);
   const 有效 = 有效预订列表();
 
@@ -776,7 +775,7 @@ function 渲染时间线卡片HTML(d) {
 
   let 楼层行HTML = '';
   for (const [层, 房们] of 楼层们) {
-    楼层行HTML += `<div class="日历楼层头"><b>${转义(层)}</b><span>${房们.length} 间</span></div>`;
+    楼层行HTML += `<div class="日历楼层头"><span class="日历楼层标"><b>${转义(层)}</b><span>${房们.length} 间</span></span></div>`;
     for (const r of 房们) {
       let 格们 = '';
       for (let i = start; i < winEnd; i++) {
@@ -833,7 +832,7 @@ function 渲染时间线卡片HTML(d) {
       楼层行HTML += `
         <div class="日历房行" data-room="${转义(r.房号)}">
           <div class="日历房标"><span>${转义(r.房号)}</span>${r.状态 === '在住' ? '<small>在住</small>' : ''}</div>
-          <div class="日历格行" style="grid-template-columns:${colTpl}">${格们}${块们}</div>
+          <div class="日历格行">${格们}${块们}</div>
         </div>`;
     }
   }
@@ -843,7 +842,7 @@ function 渲染时间线卡片HTML(d) {
       <div class="时间线工具头">
         <div>
           <h2 style="margin:0">房间时间线</h2>
-          <div style="font-size:12px;color:var(--ink-3);margin-top:2px">双击空白格或拖拽多天创建预订 · 点击预订色块查看详情</div>
+          <div style="font-size:12px;color:var(--ink-3);margin-top:2px">桌面端可拖选或双击空白格创建预订 · 点击预订色块查看或修改</div>
         </div>
         <div class="时间线控">
           <button type="button" class="微丸钮 步" onclick="切时间线偏移(${start - cols})" title="向前">‹</button>
@@ -856,12 +855,14 @@ function 渲染时间线卡片HTML(d) {
         </div>
       </div>
 
-      <div class="日历面板" id="日历面板">
-        <div class="日历表头行">
-          <div class="日历角">房间</div>
-          <div class="日历日期列" style="grid-template-columns:${colTpl}">${表头日期}</div>
+      <div class="日历面板" id="日历面板" data-cols="${cols}" style="--cols:${cols}">
+        <div class="日历画布">
+          <div class="日历表头行">
+            <div class="日历角">房间</div>
+            <div class="日历日期列">${表头日期}</div>
+          </div>
+          ${楼层行HTML || '<p class="空" style="padding:24px">暂无日租房间</p>'}
         </div>
-        ${楼层行HTML || '<p class="空" style="padding:24px">暂无日租房间</p>'}
       </div>
 
       <div class="日历图例">
@@ -918,6 +919,16 @@ function 绑定日历面板交互(d) {
   面.addEventListener('wheel', e => {
     const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (Math.abs(dx) < 6) return;
+    const 可横滚 = 面.scrollWidth > 面.clientWidth + 2;
+    if (可横滚) {
+      const 靠左 = 面.scrollLeft <= 1;
+      const 靠右 = 面.scrollLeft + 面.clientWidth >= 面.scrollWidth - 1;
+      if ((dx > 0 && !靠右) || (dx < 0 && !靠左)) {
+        e.preventDefault();
+        面.scrollLeft += dx;
+        return;
+      }
+    }
     e.preventDefault();
     const now = performance.now();
     if (now - 滚锁 < 140) return;
@@ -939,6 +950,7 @@ function 绑定日历面板交互(d) {
     });
   };
   面.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch') return;
     if (e.target.closest('.日历块')) return;
     const c = e.target.closest('.日历格');
     const 行 = e.target.closest('.日历房行');
@@ -1060,6 +1072,7 @@ window.打开预订详情弹窗 = function(id) {
       <div class="分段操作栏">
         ${b.状态 === 'pending' ? `<button type="button" class="分段钮 绿" onclick="关闭模态();改预订状态(${b.id},'confirmed')">确认预订</button>` : ''}
         ${b.状态 === 'confirmed' && !未到入住日 ? `<button type="button" class="分段钮 绿" onclick="关闭模态();预订办理入住(${b.id})">办理入住</button>` : ''}
+        ${(b.状态 === 'pending' || b.状态 === 'confirmed') ? `<button type="button" class="分段钮 黄" onclick="关闭模态();编辑预订(${b.id})">修改</button>` : ''}
         ${(b.状态 === 'pending' || b.状态 === 'confirmed') ? `<button type="button" class="分段钮 红" onclick="关闭模态();取消预订(${b.id})">取消预订</button>` : ''}
         <button type="button" class="分段钮" onclick="请求关闭模态()">关闭</button>
       </div>
@@ -1096,8 +1109,8 @@ function 渲染日租预订HTML(d) {
       <div class="摘要格"><div class="k">空置房晚（未来 7 天）</div><div class="v">${空置房晚7}<small>晚</small></div></div>
     </div>
 
-    ${渲染热力导航HTML(d)}
     ${渲染时间线卡片HTML(d)}
+    ${渲染热力导航HTML(d)}
 
     <div class="卡片">
       <div class="工具栏"><h2 style="margin:0;flex:1">预订列表</h2><span style="font-size:12px;color:var(--次文字)">按入住日期排序</span></div>
@@ -1107,17 +1120,19 @@ function 渲染日租预订HTML(d) {
           const s = 状态映射[b.状态] || 状态映射.pending;
           const 晚 = Math.max(1, 晚数差(b.入住日, b.离店日));
           const 待补 = Math.max(0, (Number(b.金额) || 0) - (Number(b.定金) || 0));
+          const 可改 = b.状态 === 'pending' || b.状态 === 'confirmed';
           return `<tr data-booking-id="${b.id}">
             <td><b>${b.入住日.slice(5).replace('-', '/')} → ${b.离店日.slice(5).replace('-', '/')}</b><div style="font-size:12px;color:var(--次文字)">${晚} 晚 · ${b.人数 || 2} 人</div></td>
             <td><b>${转义(b.房号)}</b></td>
-            <td><b>${转义(b.客户)}</b><div style="font-size:12px;color:var(--次文字)">${转义(b.电话)} · ${转义(b.渠道 || '电话')}</div></td>
+            <td><b>${转义(b.客户)}</b><div style="font-size:12px;color:var(--次文字)">${[b.电话, b.渠道 || '电话'].filter(Boolean).map(转义).join(' · ')}</div></td>
             <td class="数字"><b>¥${数字(b.金额)}</b><div style="font-size:12px;color:var(--次文字)">预付款</div></td>
             <td><span class="徽章 ${s.类}">${s.文}</span></td>
             <td style="color:var(--次文字);font-size:13px">${b.备注 ? 转义(b.备注) : '—'}</td>
             <td class="操作列" style="white-space:nowrap">
               ${b.状态 === 'pending' ? `<button type="button" class="文字链 绿" onclick="改预订状态(${b.id},'confirmed')">确认</button>` : ''}
               ${b.状态 === 'confirmed' ? (b.入住日 > 今日 ? `<span style="font-size:12px;color:var(--ink-3);margin-right:6px" title="未到入住日（${b.入住日}）不可提前办理">未到入住日</span>` : `<button type="button" class="文字链 主" onclick="预订办理入住(${b.id})">办理入住</button>`) : ''}
-              ${(b.状态 === 'pending' || b.状态 === 'confirmed') ? `<button type="button" class="文字链 危" onclick="取消预订(${b.id})">取消</button>` : `<button type="button" class="文字链" onclick="删除预订(${b.id})">删除</button>`}
+              ${可改 ? `<button type="button" class="文字链" onclick="编辑预订(${b.id})">修改</button>` : ''}
+              ${可改 ? `<button type="button" class="文字链 危" onclick="取消预订(${b.id})">取消</button>` : `<button type="button" class="文字链" onclick="删除预订(${b.id})">删除</button>`}
             </td>
           </tr>`;
         }).join('')}
@@ -1158,16 +1173,20 @@ window.预订办理入住 = function(id) {
   打开入住模态(态, b);
 };
 
-// ============ 右侧滑出抽屉（新增预订） ============
-function 渲染预订客户组() {
+// ============ 右侧滑出抽屉（新增 / 修改预订） ============
+let 当前编辑预订id = 0;
+
+function 渲染预订客户组(预设客人们 = null) {
   const 人数 = Math.max(1, Number(document.getElementById('订人数')?.value) || 1);
   const 容器 = document.getElementById('订客户组容器');
   if (!容器) return;
-  const 旧值 = [...容器.querySelectorAll('.订客户行')].map(行 => ({
-    姓名: 行.querySelector('.订名').value,
-    电话: 行.querySelector('.订话').value,
-    身份证: 行.querySelector('.订证').value
-  }));
+  const 旧值 = Array.isArray(预设客人们)
+    ? 预设客人们
+    : [...容器.querySelectorAll('.订客户行')].map(行 => ({
+      姓名: 行.querySelector('.订名').value,
+      电话: 行.querySelector('.订话').value,
+      身份证: 行.querySelector('.订证').value
+    }));
   容器.innerHTML = Array.from({ length: 人数 }, (_, i) => {
     const v = 旧值[i] || {};
     const 主 = i === 0;
@@ -1175,7 +1194,7 @@ function 渲染预订客户组() {
       ${人数 > 1 ? `<div class="订客户标">第 ${i + 1} 位客人${主 ? '（主联系人）' : ''}</div>` : ''}
       <div class="抽屉网">
         <div class="字段"><label>客户姓名${主 ? ' *' : ''}</label><input class="订名" value="${转义(v.姓名 || '')}" placeholder="姓名或称呼"></div>
-        <div class="字段"><label>联系电话${主 ? ' *' : ''}</label><input class="订话" value="${转义(v.电话 || '')}" inputmode="tel" placeholder="11 位手机号"></div>
+        <div class="字段"><label>联系电话</label><input class="订话" value="${转义(v.电话 || '')}" inputmode="tel" placeholder="选填（11 位手机号）"></div>
         <div class="字段 整行"><label>身份证号</label><input class="订证" value="${转义(v.身份证 || '')}" placeholder="18 位身份证号"></div>
       </div>
     </div>`;
@@ -1190,8 +1209,8 @@ function 确保预订抽屉() {
     <aside class="预订抽屉" id="预订抽屉" aria-hidden="true">
       <div class="抽屉头">
         <div>
-          <h2>新增预订</h2>
-          <p>登记未来订房，日期与在住或已有预订冲突时自动拦截</p>
+          <h2 id="订抽屉标题">新增预订</h2>
+          <p id="订抽屉副标">登记未来订房，日期与在住或已有预订冲突时自动拦截</p>
         </div>
         <button type="button" class="ai黑关钮" onclick="关闭预订抽屉()" aria-label="关闭"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>关闭</span></button>
       </div>
@@ -1228,30 +1247,30 @@ function 确保预订抽屉() {
       </div>
       <div class="抽屉底">
         <button type="button" class="btn 次" onclick="关闭预订抽屉()">取消</button>
-        <button type="button" class="btn" onclick="保存预订()">保存预订</button>
+        <button type="button" class="btn" id="订保存钮" onclick="保存预订()">保存预订</button>
       </div>
     </aside>`);
 }
 
-window.打开预订抽屉 = function(预设房号 = '', 预设入住 = '', 预设天数 = 1) {
-  const 刚挂载 = !document.getElementById('预订抽屉');
-  确保预订抽屉();
+function 填充预订房号下拉(选中房号 = '') {
   const 房下拉 = document.getElementById('订房号');
+  if (!房下拉) return;
   const 房们 = (房态数据 && 房态数据.房间) ? 房态数据.房间.map(r => r.房号) : [];
-  房下拉.innerHTML = `<option value="">请选择房间</option>${房们.map(f => `<option value="${转义(f)}">${转义(f)}</option>`).join('')}`;
-  房下拉.value = 预设房号 || '';
-  const 今日 = (房态数据 && 房态数据.今日) || 营业日();
-  document.getElementById('订入住').value = 预设入住 || 今日;
-  document.getElementById('订天数').value = String(Math.max(1, Number(预设天数) || 1));
-  document.getElementById('订人数').value = '1';
-  const 容器 = document.getElementById('订客户组容器');
-  if (容器) 容器.innerHTML = '';
-  渲染预订客户组();
-  document.getElementById('订金额').value = '';
-  document.getElementById('订备注').value = '';
-  const 错 = document.getElementById('订错误');
-  错.textContent = ''; 错.classList.remove('开');
-  重算预订();
+  const 全房 = (选中房号 && !房们.includes(选中房号)) ? [选中房号, ...房们] : 房们;
+  房下拉.innerHTML = `<option value="">请选择房间</option>${全房.map(f => `<option value="${转义(f)}">${转义(f)}</option>`).join('')}`;
+  房下拉.value = 选中房号 || '';
+}
+function 设置预订抽屉渠道(渠道 = '电话') {
+  const 钮们 = [...document.querySelectorAll('#订渠道组 .渠道钮')];
+  let 命中 = false;
+  钮们.forEach(x => {
+    const 同 = x.textContent.trim() === 渠道;
+    if (同) 命中 = true;
+    x.setAttribute('aria-pressed', 同 ? 'true' : 'false');
+  });
+  if (!命中 && 钮们[0]) 钮们[0].setAttribute('aria-pressed', 'true');
+}
+function 显示预订抽屉(刚挂载) {
   const 罩 = document.getElementById('预订遮罩');
   const 抽 = document.getElementById('预订抽屉');
   if (刚挂载 && 抽) void 抽.offsetWidth; // 首次即时挂载先提交初始 translate3d 合成层
@@ -1259,6 +1278,58 @@ window.打开预订抽屉 = function(预设房号 = '', 预设入住 = '', 预�
     罩?.classList.add('开');
     if (抽) { 抽.classList.add('开'); 抽.setAttribute('aria-hidden', 'false'); }
   });
+}
+
+window.打开预订抽屉 = function(预设房号 = '', 预设入住 = '', 预设天数 = 1) {
+  const 刚挂载 = !document.getElementById('预订抽屉');
+  确保预订抽屉();
+  当前编辑预订id = 0;
+  document.getElementById('订抽屉标题').textContent = '新增预订';
+  document.getElementById('订抽屉副标').textContent = '登记未来订房，日期与在住或已有预订冲突时自动拦截';
+  document.getElementById('订保存钮').textContent = '保存预订';
+  填充预订房号下拉(预设房号);
+  const 今日 = (房态数据 && 房态数据.今日) || 营业日();
+  document.getElementById('订入住').value = 预设入住 || 今日;
+  document.getElementById('订天数').value = String(Math.max(1, Number(预设天数) || 1));
+  document.getElementById('订人数').value = '1';
+  渲染预订客户组([]);
+  设置预订抽屉渠道('电话');
+  document.getElementById('订金额').value = '';
+  document.getElementById('订备注').value = '';
+  const 错 = document.getElementById('订错误');
+  错.textContent = ''; 错.classList.remove('开');
+  重算预订();
+  显示预订抽屉(刚挂载);
+};
+window.编辑预订 = function(id) {
+  const b = (预订缓存.列表 || []).find(x => x.id === Number(id));
+  if (!b) return;
+  if (b.状态 !== 'pending' && b.状态 !== 'confirmed') {
+    提示('仅待确认或已确认的预订可修改');
+    return;
+  }
+  const 刚挂载 = !document.getElementById('预订抽屉');
+  确保预订抽屉();
+  当前编辑预订id = b.id;
+  document.getElementById('订抽屉标题').textContent = `修改预订 · ${b.房号}`;
+  document.getElementById('订抽屉副标').textContent = '可调整房号（换房）、入住日期、天数、客人信息及金额，保存时自动检测冲突';
+  document.getElementById('订保存钮').textContent = '保存修改';
+  填充预订房号下拉(b.房号);
+  const 客人们 = (Array.isArray(b.客人们) && b.客人们.length)
+    ? b.客人们
+    : [{ 姓名: b.客户 || '', 电话: b.电话 || '', 身份证: b.身份证 || '' }];
+  const 人数 = Math.min(4, Math.max(1, Number(b.人数) || 客人们.length || 1));
+  document.getElementById('订人数').value = String(人数);
+  document.getElementById('订入住').value = b.入住日 || '';
+  document.getElementById('订天数').value = String(Math.max(1, 晚数差(b.入住日, b.离店日) || Number(b.天数) || 1));
+  渲染预订客户组(客人们);
+  设置预订抽屉渠道(b.渠道 || '电话');
+  document.getElementById('订金额').value = b.金额 != null ? String(b.金额) : '';
+  document.getElementById('订备注').value = b.备注 || '';
+  const 错 = document.getElementById('订错误');
+  错.textContent = ''; 错.classList.remove('开');
+  重算预订();
+  显示预订抽屉(刚挂载);
 };
 window.关闭预订抽屉 = function() {
   document.getElementById('预订遮罩')?.classList.remove('开');
@@ -1304,7 +1375,6 @@ window.保存预订 = async function() {
   if (!入住日) 缺.push('入住日期');
   if (!(天数 >= 1)) 缺.push('预订天数');
   if (!主.姓名) 缺.push('客户姓名');
-  if (!主.电话) 缺.push('联系电话');
   if (!(金额 > 0)) 缺.push('预订金额');
   if (缺.length) { 错.textContent = '请填写：' + 缺.join('、'); 错.classList.add('开'); return; }
 
@@ -1316,8 +1386,10 @@ window.保存预订 = async function() {
     if (!证.有效) { 错.textContent = `${客.姓名 || `第 ${i + 1} 位客人`} 身份证${证.原因}`; 错.classList.add('开'); return; }
   }
 
-  const r = await api('/api/bookings', {
-    method: 'POST',
+  const 是编辑 = 当前编辑预订id > 0;
+  const url = 是编辑 ? `/api/bookings/${当前编辑预订id}` : '/api/bookings';
+  const r = await api(url, {
+    method: 是编辑 ? 'PUT' : 'POST',
     body: {
       房号, 人数, 天数, 入住日, 离店日,
       客户: 主.姓名, 电话: 主.电话, 身份证: 主.身份证,
@@ -1327,9 +1399,10 @@ window.保存预订 = async function() {
   });
   if (r.错误) { 错.textContent = r.错误; 错.classList.add('开'); return; }
   错.classList.remove('开');
+  当前编辑预订id = 0;
   关闭预订抽屉();
   日租页视图 = '预订';
-  提示(`${房号} 预订已登记`);
+  提示(是编辑 ? `${房号} 预订已更新` : `${房号} 预订已登记`);
   渲染();
 };
 

@@ -5112,6 +5112,27 @@ app.get('/api/bookings', (req, res) => {
   const 列表 = (data.日租预订 || []).slice().sort((a, b) => String(a.入住日 || '').localeCompare(String(b.入住日 || '')));
   res.json({ 今日: 营业日(), 列表 });
 });
+function 规范化预订客人们(body, 回退 = null) {
+  const 列表 = Array.isArray(body.客人们) && body.客人们.length
+    ? body.客人们.map(g => ({
+      姓名: String(g && g.姓名 || '').trim(),
+      电话: String(g && g.电话 || '').trim(),
+      身份证: String(g && g.身份证 || '').trim()
+    })).filter(g => g.姓名 || g.电话 || g.身份证)
+    : [];
+  const 主客 = 列表[0] || {
+    姓名: String(回退?.客户 || '').trim(),
+    电话: String(回退?.电话 || '').trim(),
+    身份证: String(回退?.身份证 || '').trim()
+  };
+  const 客户 = String(body.客户 !== undefined ? body.客户 : 主客.姓名 || '').trim();
+  const 电话 = String(body.电话 !== undefined ? body.电话 : 主客.电话 || '').trim();
+  const 身份证 = String(body.身份证 !== undefined ? body.身份证 : 主客.身份证 || '').trim();
+  return {
+    客户, 电话, 身份证,
+    客人们: 列表.length ? 列表 : (客户 || 电话 || 身份证 ? [{ 姓名: 客户, 电话, 身份证 }] : [])
+  };
+}
 app.post('/api/bookings', (req, res) => {
   const data = 读数据();
   const 房号 = String(req.body.房号 || '').trim();
@@ -5127,13 +5148,7 @@ app.post('/api/bookings', (req, res) => {
   } else if (天数 > 0) {
     离店日 = 加天(入住日, 天数);
   }
-  const 客人们 = Array.isArray(req.body.客人们) && req.body.客人们.length
-    ? req.body.客人们.map(g => ({ 姓名: String(g.姓名 || '').trim(), 电话: String(g.电话 || '').trim(), 身份证: String(g.身份证 || '').trim() })).filter(g => g.姓名 || g.电话 || g.身份证)
-    : [];
-  const 主客 = 客人们[0] || { 姓名: String(req.body.客户 || '').trim(), 电话: String(req.body.电话 || '').trim(), 身份证: String(req.body.身份证 || '').trim() };
-  const 客户 = String(req.body.客户 || 主客.姓名 || '').trim();
-  const 电话 = String(req.body.电话 || 主客.电话 || '').trim();
-  const 身份证 = String(req.body.身份证 || 主客.身份证 || '').trim();
+  const { 客户, 电话, 身份证, 客人们 } = 规范化预订客人们(req.body);
   const 渠道 = String(req.body.渠道 || '电话').trim() || '电话';
   const 人数 = Math.max(1, Number(req.body.人数) || 1);
   const 金额 = 舍入(Number(req.body.金额) || 0);
@@ -5142,14 +5157,13 @@ app.post('/api/bookings', (req, res) => {
   if (!是日租房(data, 房号)) return res.status(400).json({ 错误: '请选择有效的日租房号' });
   if (!入住日 || !离店日 || 离店日 <= 入住日) return res.status(400).json({ 错误: '预订天数必须至少 1 天' });
   if (!客户) return res.status(400).json({ 错误: '请填写客户姓名' });
-  if (!电话) return res.status(400).json({ 错误: '请填写联系电话' });
   if (!(金额 > 0)) return res.status(400).json({ 错误: '预订金额必须大于 0' });
   const 冲突 = 预订冲突检查(data, { 房号, 入住日, 离店日 });
   if (冲突) return res.status(400).json({ 错误: 冲突 });
   const 记录 = {
     id: 新id(data.日租预订),
     房号, 客户, 电话, 身份证,
-    客人们: 客人们.length ? 客人们 : [{ 姓名: 客户, 电话, 身份证 }],
+    客人们,
     渠道, 人数, 天数: 天数 || undefined,
     入住日, 离店日, 金额, 定金,
     状态: 'pending', 备注,
@@ -5169,15 +5183,85 @@ app.put('/api/bookings/:id', (req, res) => {
   if (目标状态 && !['pending', 'confirmed', 'checkedin', 'cancelled'].includes(目标状态)) {
     return res.status(400).json({ 错误: '无效的预订状态' });
   }
-  if (目标状态 === 'confirmed') {
-    const 冲突 = 预订冲突检查(data, { 房号: 记录.房号, 入住日: 记录.入住日, 离店日: 记录.离店日, 排除id: id });
+  const 核心字段键 = ['房号', '入住日', '离店日', '天数', '金额', '客户', '电话', '身份证', '客人们', '人数', '渠道'];
+  const 改核心 = 核心字段键.some(k => req.body[k] !== undefined);
+  if (改核心 && (记录.状态 === 'checkedin' || 记录.状态 === 'cancelled')) {
+    return res.status(400).json({ 错误: '已入住或已取消的预订不可修改住宿信息' });
+  }
+
+  const 旧房号 = 记录.房号;
+  const 旧入住 = 记录.入住日;
+  const 旧离店 = 记录.离店日;
+  const 旧金额 = 记录.金额;
+  const 旧状态 = 记录.状态;
+
+  let 新房号 = 记录.房号;
+  if (req.body.房号 !== undefined) {
+    新房号 = String(req.body.房号 || '').trim();
+    if (!是日租房(data, 新房号)) return res.status(400).json({ 错误: '请选择有效的日租房号' });
+  }
+
+  let 新入住日 = 记录.入住日;
+  if (req.body.入住日 !== undefined) {
+    const 入检 = 校验日期(req.body.入住日);
+    if (!入检.ok) return res.status(400).json({ 错误: `入住日：${入检.错误}` });
+    新入住日 = 入检.值;
+  }
+
+  const 原晚数 = Math.max(1, Math.round((new Date(记录.离店日 + 'T00:00:00Z') - new Date(记录.入住日 + 'T00:00:00Z')) / 86400000) || Number(记录.天数) || 1);
+  let 新天数 = req.body.天数 !== undefined ? Math.max(0, Number(req.body.天数) || 0) : 原晚数;
+  let 新离店日 = 记录.离店日;
+  if (req.body.离店日 !== undefined && req.body.离店日 !== null && String(req.body.离店日).trim() !== '') {
+    const 离检 = 校验日期(req.body.离店日);
+    if (!离检.ok) return res.status(400).json({ 错误: `离店日：${离检.错误}` });
+    新离店日 = 离检.值;
+    新天数 = Math.max(0, Math.round((new Date(新离店日 + 'T00:00:00Z') - new Date(新入住日 + 'T00:00:00Z')) / 86400000));
+  } else if (req.body.天数 !== undefined || req.body.入住日 !== undefined) {
+    新离店日 = 加天(新入住日, 新天数);
+  }
+  if (!新入住日 || !新离店日 || 新离店日 <= 新入住日) {
+    return res.status(400).json({ 错误: '预订天数必须至少 1 天' });
+  }
+
+  const 客信息 = 改核心
+    ? 规范化预订客人们(req.body, 记录)
+    : { 客户: 记录.客户, 电话: 记录.电话, 身份证: 记录.身份证, 客人们: 记录.客人们 };
+  if (改核心 && !客信息.客户) return res.status(400).json({ 错误: '请填写客户姓名' });
+
+  const 新金额 = req.body.金额 !== undefined ? 舍入(Number(req.body.金额) || 0) : 记录.金额;
+  if (req.body.金额 !== undefined && !(新金额 > 0)) {
+    return res.status(400).json({ 错误: '预订金额必须大于 0' });
+  }
+
+  const 最终状态 = 目标状态 || 记录.状态;
+  const 行程变更 = 新房号 !== 旧房号 || 新入住日 !== 旧入住 || 新离店日 !== 旧离店;
+  if ((最终状态 === 'pending' || 最终状态 === 'confirmed') && (目标状态 === 'confirmed' || 行程变更)) {
+    const 冲突 = 预订冲突检查(data, { 房号: 新房号, 入住日: 新入住日, 离店日: 新离店日, 排除id: id });
     if (冲突) return res.status(400).json({ 错误: 冲突 });
   }
-  const 旧状态 = 记录.状态;
-  if (目标状态) 记录.状态 = 目标状态;
-  if (req.body.备注 !== undefined) 记录.备注 = String(req.body.备注 || '').trim();
+
+  记录.房号 = 新房号;
+  记录.入住日 = 新入住日;
+  记录.离店日 = 新离店日;
+  if (新天数 > 0) 记录.天数 = 新天数;
+  记录.客户 = 客信息.客户;
+  记录.电话 = 客信息.电话;
+  记录.身份证 = 客信息.身份证;
+  if (Array.isArray(客信息.客人们) && 客信息.客人们.length) 记录.客人们 = 客信息.客人们;
+  if (req.body.人数 !== undefined) 记录.人数 = Math.max(1, Number(req.body.人数) || 1);
+  if (req.body.渠道 !== undefined) 记录.渠道 = String(req.body.渠道 || '电话').trim() || '电话';
+  记录.金额 = 新金额;
   if (req.body.定金 !== undefined) 记录.定金 = 舍入(Math.max(0, Number(req.body.定金) || 0));
-  记操作日志(data, 当前操作人(), '更新日租预订', `${记录.房号} (${记录.客户})`, 目标状态 ? `状态: ${旧状态} → ${目标状态}` : '修改预订备注/定金');
+  if (req.body.备注 !== undefined) 记录.备注 = String(req.body.备注 || '').trim();
+  if (目标状态) 记录.状态 = 目标状态;
+
+  const 变动 = [];
+  if (新房号 !== 旧房号) 变动.push(`换房 ${旧房号}→${新房号}`);
+  if (新入住日 !== 旧入住 || 新离店日 !== 旧离店) 变动.push(`日期 ${旧入住}~${旧离店}→${新入住日}~${新离店日}`);
+  if (新金额 !== 旧金额) 变动.push(`金额 ¥${旧金额}→¥${新金额}`);
+  if (目标状态 && 目标状态 !== 旧状态) 变动.push(`状态 ${旧状态}→${目标状态}`);
+  if (!变动.length) 变动.push(改核心 ? '更新预订信息' : '修改预订备注/定金');
+  记操作日志(data, 当前操作人(), '更新日租预订', `${记录.房号} (${记录.客户})`, 变动.join('，'));
   写数据(data);
   res.json({ ok: true, 记录 });
 });
