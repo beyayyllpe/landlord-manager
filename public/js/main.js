@@ -24,6 +24,89 @@ function 更新当前页标题() {
 }
 
 const 页面渲染 = { '总览': 渲染总览, '房间': 渲染房间, '抄表': 渲染抄表, '账单': 渲染租客账单, '月租': 渲染月租, '月度账单': 渲染账单, '日租': 渲染日租, '退房': 渲染退房, '收支': 渲染收支, '设置': 渲染设置 };
+let _导航序号 = 0;
+let _渲染序号 = 0;
+let _渲染进行中 = false;
+let _渲染开始时刻 = 0;
+let _渲染目标页 = null;
+let _渲染目标设置 = null;
+let _已渲染页 = null;
+let _已渲染设置节点 = null;
+let _渲染中止器 = null;
+let _加载条定时器 = null;
+let _加载条节点 = null;
+let _初始化状态 = 'pending';
+let _初始化Promise = null;
+let _用户已导航 = false;
+let _已启定时任务 = false;
+
+function 是中止错误(err) {
+  return Boolean(err && err.name === 'AbortError');
+}
+
+function 设置加载态(开启, 立即 = false) {
+  if (_加载条定时器 !== null) {
+    clearTimeout(_加载条定时器);
+    _加载条定时器 = null;
+  }
+  if (typeof document === 'undefined') return;
+  const 获取条 = () => {
+    if (_加载条节点) return _加载条节点;
+    if (!document.body || typeof document.createElement !== 'function' || typeof document.body.appendChild !== 'function') {
+      return null;
+    }
+    const div = document.createElement('div');
+    div.id = '页加载条';
+    div.className = '页加载条';
+    if (typeof div.setAttribute === 'function') div.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(div);
+    _加载条节点 = div;
+    return _加载条节点;
+  };
+  if (!开启) {
+    if (_加载条节点 && _加载条节点.classList) _加载条节点.classList.remove('显');
+    return;
+  }
+  const 展示 = () => {
+    _加载条定时器 = null;
+    const 条 = 获取条();
+    if (条 && 条.classList) 条.classList.add('显');
+  };
+  if (立即) 展示();
+  else _加载条定时器 = setTimeout(展示, 180);
+}
+
+async function 等待抽屉收起(刚关抽屉, navSeq) {
+  if (刚关抽屉 && 是窄屏视口()) {
+    await new Promise(r => setTimeout(r, 185));
+  }
+  return navSeq === _导航序号;
+}
+
+function 渲染加载失败占位(容器, 文案) {
+  if (!容器) return;
+  const 词 = typeof 转义 === 'function' ? 转义(文案 || '页面加载失败，请重试') : String(文案 || '页面加载失败，请重试');
+  容器.innerHTML = `<div class="页加载失败卡">
+    <p class="页加载失败字">${词}</p>
+    <button type="button" class="btn" onclick="重新渲染当前页()">重新加载</button>
+  </div>`;
+}
+
+function 取页面显示名(页) {
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    const 列表 = document.querySelectorAll('.侧边栏 button[data-page]');
+    if (列表 && typeof 列表.forEach === 'function') {
+      let 找到 = '';
+      列表.forEach(b => {
+        if (找到 || !b || !b.dataset || b.dataset.page !== 页) return;
+        const 字 = typeof b.querySelector === 'function' ? b.querySelector('.菜单字') : null;
+        if (字 && 字.textContent) 找到 = 字.textContent;
+      });
+      if (找到) return 找到;
+    }
+  }
+  return 页;
+}
 function 构建路由状态() {
   return {
     页: 当前页,
@@ -180,8 +263,12 @@ function 恢复当前路由() {
 }
 const 页面滚动位置 = {};
 window.导航到 = async function(目标页, 预设fn) {
-  if (!目标页 || !页面渲染[目标页]) return;
-  页面滚动位置[当前页] = (typeof window !== 'undefined' ? window.scrollY : 0) || 0;
+  if (!目标页 || !页面渲染[目标页]) return false;
+  _用户已导航 = true;
+  const navSeq = ++_导航序号;
+  if (_已渲染页) {
+    页面滚动位置[_已渲染页] = (typeof window !== 'undefined' ? window.scrollY : 0) || 0;
+  }
   const 原页 = 当前页;
   const 原设置 = typeof 设置节点 !== 'undefined' ? 设置节点 : '';
   if (原页 === '设置' && 原设置 === '主题' && 目标页 !== '设置') {
@@ -194,41 +281,68 @@ window.导航到 = async function(目标页, 预设fn) {
   更新当前页标题();
   const 刚关抽屉 = 关闭抽屉();
   if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
-  if (刚关抽屉 && 是窄屏视口()) await new Promise(r => setTimeout(r, 185));
-  await 渲染();
-  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+  if (!await 等待抽屉收起(刚关抽屉, navSeq)) return false;
+  const ok = await 渲染();
+  if (ok && navSeq === _导航序号 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo(0, 0);
+  }
+  return ok;
 };
-document.getElementById('侧边栏').addEventListener('click', async e => {
-  const 组头 = e.target.closest('#设置折叠钮');
-  if (组头) {
-    document.getElementById('设置菜单组')?.classList.toggle('展开');
-    return;
-  }
-  const btn = e.target.closest('button[data-page]');
-  if (!btn) return;
-  const 原页 = 当前页;
-  const 原设置 = 设置节点;
-  const 目标页 = btn.dataset.page;
-  const 目标设置 = btn.dataset.setting || 设置节点;
-  if (原页 === 目标页 && (!btn.dataset.setting || 原设置 === 目标设置)) {
-    关闭抽屉();
-    return;
-  }
-  页面滚动位置[当前页] = window.scrollY || 0;
-  if (原页 === '设置' && 原设置 === '主题' && (目标页 !== '设置' || 目标设置 !== '主题')) {
-    if (typeof window.离开个性设置还原未保存 === 'function') window.离开个性设置还原未保存();
-  }
-  当前页 = 目标页;
-  if (btn.dataset.setting) 设置节点 = btn.dataset.setting;
-  写入当前路由(true);
-  同步导航高亮(); 更新当前页标题();
-  const 刚关抽屉 = 关闭抽屉();
-  if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
-  if (刚关抽屉 && 是窄屏视口()) await new Promise(r => setTimeout(r, 185));
-  await 渲染();
-  const y = 页面滚动位置[目标页] || 0;
-  window.scrollTo(0, y);
-});
+const _侧边栏节点 = document.getElementById('侧边栏');
+if (_侧边栏节点 && typeof _侧边栏节点.addEventListener === 'function') {
+  _侧边栏节点.addEventListener('click', async e => {
+    const 组头 = e && e.target && typeof e.target.closest === 'function' ? e.target.closest('#设置折叠钮') : null;
+    if (组头) {
+      document.getElementById('设置菜单组')?.classList?.toggle('展开');
+      return;
+    }
+    const btn = e && e.target && typeof e.target.closest === 'function' ? e.target.closest('button[data-page]') : null;
+    if (!btn) return;
+    const 原页 = 当前页;
+    const 原设置 = typeof 设置节点 !== 'undefined' ? 设置节点 : '';
+    const 目标页 = btn.dataset.page;
+    const 目标设置 = btn.dataset.setting || 原设置;
+    const 同目标 = 原页 === 目标页 && (!btn.dataset.setting || 原设置 === 目标设置);
+    const 目标渲染中 = _渲染进行中 && _渲染目标页 === 目标页 && (目标页 !== '设置' || _渲染目标设置 === 目标设置);
+    const 目标已呈现 = _初始化状态 === 'ready' && _已渲染页 === 目标页 && (目标页 !== '设置' || _已渲染设置节点 === 目标设置);
+
+    if (同目标 && 目标渲染中) {
+      关闭抽屉();
+      设置加载态(true, true);
+      if (Date.now() - _渲染开始时刻 <= 10000) {
+        if (Date.now() - _渲染开始时刻 > 1200 && typeof 提示 === 'function') {
+          提示('正在加载中，请稍候…');
+        }
+        return;
+      }
+    } else if (同目标 && 目标已呈现) {
+      关闭抽屉();
+      return;
+    }
+
+    _用户已导航 = true;
+    const navSeq = ++_导航序号;
+    if (_已渲染页) {
+      页面滚动位置[_已渲染页] = (typeof window !== 'undefined' ? window.scrollY : 0) || 0;
+    }
+    if (原页 === '设置' && 原设置 === '主题' && (目标页 !== '设置' || 目标设置 !== '主题')) {
+      if (typeof window.离开个性设置还原未保存 === 'function') window.离开个性设置还原未保存();
+    }
+    当前页 = 目标页;
+    if (btn.dataset.setting && typeof 设置节点 !== 'undefined') 设置节点 = btn.dataset.setting;
+    写入当前路由(true);
+    同步导航高亮(); 更新当前页标题();
+    const 刚关抽屉 = 关闭抽屉();
+    if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
+    if (!await 等待抽屉收起(刚关抽屉, navSeq)) return;
+    const ok = await 渲染();
+    if (ok && navSeq === _导航序号 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      const y = 页面滚动位置[目标页] || 0;
+      window.scrollTo(0, y);
+    }
+  });
+}
+if (typeof window !== 'undefined') window.__导航已就绪 = true;
 
 function 获取农历与节日(d) {
   let 农历 = '';
@@ -275,28 +389,174 @@ function 更新顶栏时间() {
   if (el) el.textContent = 文案;
   if (侧时) 侧时.textContent = 文案;
 }
+function 确保初始化就绪(强制重试 = false) {
+  if (!强制重试 && _初始化状态 === 'ready') return Promise.resolve(true);
+  if (!强制重试 && _初始化Promise) return _初始化Promise;
+  _初始化状态 = 'pending';
+  const p = (async () => {
+    try {
+      const 校时 = typeof 校准时间 === 'function' ? 校准时间(3000).catch(() => false) : Promise.resolve(false);
+      await api('/api/audit-month/session/cancel', { method: 'POST', body: { 清理残留: true }, timeout: 4000 }).catch(() => null);
+      const [all] = await Promise.all([
+        api('/api/all', { timeout: 20000 }),
+        校时,
+      ]);
+      if (!all || typeof all !== 'object' || !all.settings || !all.settings.当前月份) {
+        throw new Error((all && all.错误) || '初始化数据加载失败');
+      }
+      全局 = all;
+      if (typeof window !== 'undefined') window._全局同步时刻 = Date.now();
+      if (typeof window !== 'undefined' && typeof window.同步悬浮待办胶囊 === 'function') {
+        window.同步悬浮待办胶囊(全局 && 全局.备忘录);
+      }
+      if (typeof 应用全局外观 === 'function') 应用全局外观();
+      更新备案底栏();
+      写入当前路由(false);
+      _初始化状态 = 'ready';
+      if (typeof window !== 'undefined' && !_已启定时任务) {
+        _已启定时任务 = true;
+        if (typeof setInterval === 'function') {
+          setInterval(更新顶栏时间, 20000);                    // 顶栏时钟：20 秒刷一次，分钟跳变不会迟到
+          if (typeof 校准时间 === 'function') setInterval(校准时间, 6 * 3600 * 1000); // 每 6 小时跟服务器校准一次时钟
+        }
+        (window.requestIdleCallback || (fn => setTimeout(fn, 150)))(() => {
+          if (typeof window.预挂载AI助手抽屉 === 'function') window.预挂载AI助手抽屉();
+        });
+        if (全局 && 全局.settings && !全局.settings.自动备份已启用 && typeof 弹出备份密钥解锁 === 'function') {
+          弹出备份密钥解锁(false);
+        }
+      }
+      return true;
+    } catch (e) {
+      _初始化状态 = 'error';
+      _初始化Promise = null;
+      if (!是中止错误(e)) {
+        if (typeof 上报前端错误 === 'function') {
+          上报前端错误('frontend-init', '初始化', (e && e.message) || String(e), (e && e.stack) || '');
+        }
+        渲染加载失败占位(document.getElementById('内容'), '初始化数据加载失败，请检查网络后重试');
+        if (typeof 提示 === 'function') 提示('加载失败，请点击重试', 3200);
+      }
+      return false;
+    }
+  })();
+  _初始化Promise = p;
+  return p;
+}
+
 let 上次渲染页 = null;
-async function 渲染() {
-  const 容器 = document.getElementById('内容');
-  const 同页重绘 = 上次渲染页 === 当前页;
-  const 原滚动 = 同页重绘 ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
-  if (同页重绘 && 容器) 容器.style.minHeight = 容器.offsetHeight + 'px';
-  if (!同页重绘 && 容器 && 容器.classList) 容器.classList.remove('页切入');
-  上次渲染页 = 当前页;
-  if (容器) 容器.dataset.page = 当前页;
-  更新顶栏时间();
-  await 页面渲染[当前页](容器);
-  if (!同页重绘 && 容器 && 容器.classList) {
-    const 加动效 = () => 容器.classList.add('页切入');
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(加动效);
-    else 加动效();
+async function 渲染(选项 = {}) {
+  const 目标页 = 当前页;
+  const 目标设置 = typeof 设置节点 !== 'undefined' ? 设置节点 : '';
+  if (!页面渲染[目标页]) return false;
+
+  const seq = ++_渲染序号;
+  if (_渲染中止器) {
+    try { _渲染中止器.abort(); } catch (e) {}
   }
-  if (同页重绘 && 原滚动 > 0) window.scrollTo(0, 原滚动);
-  if (容器) 容器.style.minHeight = '';
-  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
-    window.dispatchEvent(new Event('scroll'));
+  const 控制器 = typeof AbortController === 'function' ? new AbortController() : null;
+  _渲染中止器 = 控制器;
+
+  const 容器 = document.getElementById('内容');
+  const 同页重绘 = _已渲染页 === 目标页;
+  const 原滚动 = 同页重绘
+    ? ((typeof window !== 'undefined' ? window.scrollY : 0) || (document.documentElement && document.documentElement.scrollTop) || 0)
+    : 0;
+  if (同页重绘 && 容器 && typeof 容器.offsetHeight === 'number' && 容器.style) {
+    容器.style.minHeight = 容器.offsetHeight + 'px';
+  }
+  if (!同页重绘 && 容器 && 容器.classList) 容器.classList.remove('页切入');
+
+  _渲染进行中 = true;
+  _渲染开始时刻 = Date.now();
+  _渲染目标页 = 目标页;
+  _渲染目标设置 = 目标设置;
+  设置加载态(true, Boolean(选项 && (选项.立即显加载 || _已渲染页 === null)));
+  更新顶栏时间();
+
+  let 已写DOM = false;
+  try {
+    if (_初始化状态 !== 'ready') {
+      const 就绪 = await 确保初始化就绪(_初始化状态 === 'error');
+      if (seq !== _渲染序号) return false;
+      if (!就绪) return false;
+    }
+
+    const ctx = {
+      seq,
+      signal: 控制器 ? 控制器.signal : undefined,
+      复用刚拉取全局: Boolean(选项 && 选项.复用刚拉取全局),
+      有效: () => seq === _渲染序号,
+      标记已写入: () => {
+        if (seq !== _渲染序号) return;
+        已写DOM = true;
+        if (容器 && 容器.dataset) 容器.dataset.page = 目标页;
+      },
+    };
+
+    await 页面渲染[目标页](容器, ctx);
+    if (seq !== _渲染序号) return false;
+
+    上次渲染页 = 目标页;
+    _已渲染页 = 目标页;
+    _已渲染设置节点 = 目标设置;
+    if (容器 && 容器.dataset) 容器.dataset.page = 目标页;
+
+    if (!同页重绘 && 容器 && 容器.classList) {
+      const 加动效 = () => {
+        if (seq === _渲染序号 && 容器.classList) 容器.classList.add('页切入');
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(加动效);
+      else 加动效();
+    }
+    if (同页重绘 && 原滚动 > 0 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo(0, 原滚动);
+    }
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
+      window.dispatchEvent(new Event('scroll'));
+    }
+    return true;
+  } catch (err) {
+    if (seq !== _渲染序号 || 是中止错误(err)) return false;
+    if (typeof 上报前端错误 === 'function') {
+      上报前端错误('frontend-render', `#${目标页}`, (err && err.message) || String(err), (err && err.stack) || '');
+    }
+    const errMsg = (err && err.message) ? String(err.message) : '';
+    const 简因 = (errMsg.includes('超时') || errMsg.includes('HTTP') || errMsg.includes('未登录'))
+      ? `（${errMsg}）`
+      : '，请检查网络后重试';
+    if (!已写DOM && _已渲染页 && (_已渲染页 !== 目标页 || (目标页 === '设置' && _已渲染设置节点 && _已渲染设置节点 !== 目标设置))) {
+      当前页 = _已渲染页;
+      if (typeof 设置节点 !== 'undefined' && _已渲染设置节点) 设置节点 = _已渲染设置节点;
+      同步导航高亮();
+      更新当前页标题();
+      写入当前路由(false);
+      if (typeof window !== 'undefined' && typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
+      if (typeof 提示 === 'function') 提示(`切换「${取页面显示名(目标页)}」失败${简因}`, 3200);
+    } else {
+      if (!_已渲染页 || 已写DOM) {
+        _已渲染页 = null;
+        _已渲染设置节点 = null;
+        渲染加载失败占位(容器, `「${取页面显示名(目标页)}」加载失败${简因}`);
+      }
+      if (typeof 提示 === 'function') 提示(`「${取页面显示名(目标页)}」加载失败${简因}`, 3200);
+    }
+    return false;
+  } finally {
+    if (seq === _渲染序号) {
+      if (容器 && 容器.style) 容器.style.minHeight = '';
+      _渲染进行中 = false;
+      _渲染目标页 = null;
+      _渲染目标设置 = null;
+      if (_渲染中止器 === 控制器) _渲染中止器 = null;
+      设置加载态(false);
+    }
   }
 }
+
+window.重新渲染当前页 = function() {
+  return 渲染({ 立即显加载: true });
+};
 
 
 (function 绑定壳层交互() {
@@ -334,27 +594,27 @@ function 更新备案底栏() {
 
 (async function 初始化() {
   恢复当前路由();
+  if (typeof window !== 'undefined' && window.__待切页 && 页面渲染[window.__待切页.页]) {
+    当前页 = window.__待切页.页;
+    if (当前页 === '设置' && window.__待切页.设置节点 && typeof 设置节点 !== 'undefined') {
+      设置节点 = typeof 归一化设置节点 === 'function' ? 归一化设置节点(window.__待切页.设置节点) : window.__待切页.设置节点;
+    }
+    delete window.__待切页;
+  }
   应用主题();
   同步导航高亮();
   更新当前页标题();
-  await 校准时间();                                   // 先对表，再按北京时间渲染
-  await api('/api/audit-month/session/cancel', { method: 'POST', body: { 清理残留: true } }).catch(() => null);
-  全局 = await api('/api/all');
-  if (typeof window.同步悬浮待办胶囊 === 'function') window.同步悬浮待办胶囊(全局 && 全局.备忘录);
-  if (typeof 应用全局外观 === 'function') 应用全局外观();
-  更新备案底栏();
-  写入当前路由(false);
-  渲染();
-  if (typeof window !== 'undefined') {
-    (window.requestIdleCallback || (fn => setTimeout(fn, 150)))(() => {
-      if (typeof window.预挂载AI助手抽屉 === 'function') window.预挂载AI助手抽屉();
-    });
+  const 容器 = document.getElementById('内容');
+  if (容器 && !容器.innerHTML) 容器.innerHTML = '<div class="页加载占位">正在加载页面…</div>';
+  设置加载态(true, true);
+  const ok = await 确保初始化就绪();
+  if (!ok) {
+    设置加载态(false);
+    return;
   }
-  if (全局 && 全局.settings && !全局.settings.自动备份已启用 && typeof 弹出备份密钥解锁 === 'function') {
-    弹出备份密钥解锁(false);
+  if (_导航序号 === 0 && _渲染序号 === 0) {
+    await 渲染({ 复用刚拉取全局: true });
   }
-  setInterval(更新顶栏时间, 20000);                    // 顶栏时钟：20 秒刷一次，分钟跳变不会迟到
-  setInterval(校准时间, 6 * 3600 * 1000);              // 每 6 小时跟服务器校准一次时钟
 })();
 
 // 右下角「返回顶部」悬浮控件（全站页面向下滑动超过 220px 自动浮现，挂载在右下悬浮坞顶部，不遮挡胶囊）
@@ -423,6 +683,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof w
     }
   });
   window.addEventListener('popstate', async e => {
+    _用户已导航 = true;
+    const navSeq = ++_导航序号;
     if (typeof 关闭模态 === 'function' && typeof document.querySelector === 'function' && document.querySelector('.模态遮罩')) {
       关闭模态();
     }
@@ -435,9 +697,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof w
     更新当前页标题();
     关闭抽屉();
     if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
-    await 渲染();
-    const y = 页面滚动位置[当前页] || 0;
-    window.scrollTo(0, y);
+    const ok = await 渲染();
+    if (ok && navSeq === _导航序号 && typeof window.scrollTo === 'function') {
+      const y = 页面滚动位置[当前页] || 0;
+      window.scrollTo(0, y);
+    }
   });
 }
 
@@ -569,6 +833,8 @@ window.输入全局秒搜 = function(val) {
   if (结果) 结果.innerHTML = 渲染全局秒搜结果HTML(val);
 };
 window.跳到全局搜索目标 = async function(页, 关键词, 动作) {
+  _用户已导航 = true;
+  const navSeq = ++_导航序号;
   window.关闭全局秒搜();
   const 词 = String(关键词 || '').trim();
   if (页 === '账单') {
@@ -586,10 +852,14 @@ window.跳到全局搜索目标 = async function(页, 关键词, 动作) {
   同步导航高亮();
   更新当前页标题();
   if (typeof window.刷新汇总顶栏月切 === 'function') window.刷新汇总顶栏月切();
-  await 渲染();
-  window.scrollTo(0, 0);
-  if (页 === '房间' && 动作 === '详情' && 词 && typeof window.打开详情 === 'function') {
-    setTimeout(() => window.打开详情(词), 40);
+  const ok = await 渲染();
+  if (ok && navSeq === _导航序号 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo(0, 0);
+  }
+  if (ok && navSeq === _导航序号 && 页 === '房间' && 动作 === '详情' && 词 && typeof window.打开详情 === 'function') {
+    setTimeout(() => {
+      if (navSeq === _导航序号) window.打开详情(词);
+    }, 40);
   }
 };
 

@@ -3744,6 +3744,12 @@ function 返回退租快照(req, res, 名) {
         const 补档 = 组装档案(data, 档案.房间快照, 记录);
         if (补档.月账单 && 补档.月账单.length > 档案.月账单.length) 档案.月账单 = 补档.月账单;
       }
+      if (档案 && 档案.退房记录 && typeof 档案.退房记录 === 'object') {
+        for (const k of ['倒补已结清', '倒补处理方式', '倒补实收', '倒补核收月份', '倒补平账月份', '倒补处理日期']) {
+          if (记录[k] !== undefined) 档案.退房记录[k] = 记录[k];
+          else delete 档案.退房记录[k];
+        }
+      }
       html = 附件库.生成快照HTML(档案);
     } else {
       html = 附件库.解密字节(fs.readFileSync(文件), 读自动备份密钥()).toString('utf8');

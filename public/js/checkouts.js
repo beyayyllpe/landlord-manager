@@ -1,7 +1,10 @@
 // ============ 退房 ============
 let 退房搜索词 = 读状态('退房搜索词', '');
-async function 渲染退房(容器) {
-  const list = await api('/api/checkouts');
+async function 渲染退房(容器, ctx) {
+  const reqOpt = ctx && ctx.signal ? { signal: ctx.signal } : undefined;
+  const list = await api('/api/checkouts', reqOpt);
+  if (ctx && !ctx.有效()) return;
+  if (ctx && ctx.标记已写入) ctx.标记已写入();
   容器.innerHTML = `
     <div class="卡片">
       <h2>退房记录</h2>

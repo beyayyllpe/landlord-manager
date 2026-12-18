@@ -97,18 +97,25 @@ if (window.matchMedia) {
 window.快捷切主题 = function() {
   切换主题(解析实际暗黑() ? '明亮' : '暗黑');
 };
-async function 渲染设置(容器) {
+async function 渲染设置(容器, ctx) {
+  if (ctx && !ctx.有效()) return;
   应用主题();
   同步导航高亮();
   更新当前页标题();
+  if (ctx && ctx.标记已写入) ctx.标记已写入();
   容器.innerHTML = `<div class="设置详情" id="设置详情"></div>`;
-  await 刷新设置详情();
+  await 刷新设置详情(ctx);
 }
 // 只重绘右侧详情，不动左边目录（保存后刷新、在线更新轮询都走这里）
-async function 刷新设置详情() {
+let _设置详情序号 = 0;
+async function 刷新设置详情(ctx) {
+  const seq = ++_设置详情序号;
   const el = document.getElementById('设置详情');
   if (!el) return;
-  el.innerHTML = await 当前设置项().渲染();
+  const html = await 当前设置项().渲染();
+  if (seq !== _设置详情序号 || (ctx && !ctx.有效())) return;
+  const 最新 = document.getElementById('设置详情');
+  if (最新) 最新.innerHTML = html;
 }
 window.选设置项 = async function(键) {
   const 目标键 = 归一化设置节点(键);
@@ -194,7 +201,7 @@ window.检查更新 = async function() {
   // 必须兜底：服务端返回非 JSON（重启中拿到 HTML 错误页等）时 r.json() 会抛错，
   // 不catch 的话 更新检查中 永远停在 true，按钮一直灰着，只能刷新页面才能恢复
   try {
-    更新检查结果 = await api('/api/update/check');
+    更新检查结果 = await api('/api/update/check', { timeout: 60000 });
   } catch (e) {
     更新检查结果 = { 错误: '检查更新失败：' + (e && e.message ? e.message : '服务无响应') };
   } finally {
@@ -209,7 +216,7 @@ window.立即更新 = async function() {
   const 旧提交 = (当前版本信息 && 当前版本信息.提交) || '';
   更新执行中 = true; 更新日志缓存 = ['⏳ 正在拉取更新…'];
   刷新设置详情();
-  const r = await api('/api/update/apply', { method: 'POST' });
+  const r = await api('/api/update/apply', { method: 'POST', timeout: 0 });
   if (r.错误) {
     更新执行中 = false; 更新日志缓存 = r.日志 || [];
     提示('更新失败：' + r.错误);
@@ -227,7 +234,7 @@ window.强制同步 = async function() {
   const 旧提交 = (当前版本信息 && 当前版本信息.提交) || '';
   更新执行中 = true; 更新日志缓存 = ['⏳ 正在强制同步…'];
   刷新设置详情();
-  const r = await api('/api/update/force-sync', { method: 'POST' });
+  const r = await api('/api/update/force-sync', { method: 'POST', timeout: 0 });
   if (r.错误) {
     更新执行中 = false; 更新日志缓存 = r.日志 || [];
     提示('强制同步失败：' + r.错误);
@@ -2714,7 +2721,7 @@ window.导入数据 = async function(文件) {
     return;
   }
   if (!await 询问确认('导入覆盖确认', '导入会覆盖当前所有数据，确定继续？建议先「导出」留个备份。')) return;
-  const r = await api('/api/import', { method: 'POST', body: 数据 });
+  const r = await api('/api/import', { method: 'POST', body: 数据, timeout: 0 });
   if (r.错误) { 提示(r.错误); return; }
   提示('数据已导入'); 全局 = await api('/api/all'); 渲染();
 };
@@ -2724,7 +2731,7 @@ window.执行加密备份导入 = async function() {
   if (!口令) { 提示('请输入解密口令'); return; }
   const 包 = window._待导入加密包;
   if (!包) { 关闭模态(); return; }
-  const r = await api('/api/import', { method: 'POST', body: { 备份: 包, 口令 } });
+  const r = await api('/api/import', { method: 'POST', body: { 备份: 包, 口令 }, timeout: 0 });
   if (r.错误) { 提示(r.错误); return; }
   window._待导入加密包 = null;
   关闭模态();
@@ -4781,6 +4788,7 @@ window.拉取AI表单模型 = async function() {
   try {
     const r = await api('/api/ai/models', {
       method: 'POST',
+      timeout: 60000,
       body: { id: form.id, protocol: form.protocol, baseUrl: form.baseUrl, apiKey: form.apiKey, proxyUrl: form.proxyUrl, clearProxy: form.clearProxy },
     });
     if (!r || !r.ok) {
@@ -4850,6 +4858,7 @@ window.测试AI表单连接 = async function() {
   try {
     const r = await api('/api/ai/test', {
       method: 'POST',
+      timeout: 60000,
       body: { id: form.id, protocol: form.protocol, baseUrl: form.baseUrl, apiKey: form.apiKey, proxyUrl: form.proxyUrl, clearProxy: form.clearProxy, model: form.model },
     });
     if (r && r.ok) {
@@ -4891,7 +4900,7 @@ window.测试已存AI渠道 = async function(id) {
   const btn = document.getElementById('ai测钮_' + id);
   if (btn) { btn.disabled = true; btn.textContent = '测试中...'; }
   try {
-    const r = await api('/api/ai/test', { method: 'POST', body: { id } });
+    const r = await api('/api/ai/test', { method: 'POST', body: { id }, timeout: 60000 });
     const latest = await api('/api/ai/providers').catch(() => null);
     if (latest && latest.providers) window._ai设置缓存 = latest;
     刷新AI设置区DOM();
@@ -5301,6 +5310,7 @@ async function 执行AI诊断请求(月份, 房号) {
     try {
       const r = await api('/api/ai/diagnose-audit', {
         method: 'POST',
+        timeout: 0,
         body: { 月份, 房号: 房号 || '', providerId },
       });
       const nowT = new Date().toTimeString().slice(0, 5);
@@ -5661,7 +5671,7 @@ window.测试异地备份 = async function() {
   const username = (document.getElementById('异地用户')?.value || '').trim();
   const password = (document.getElementById('异地密码')?.value || '');
   提示('正在生成加密密文包并测试推送至 WebDAV…');
-  const r = await api('/api/backup/offsite/test', { method: 'POST', body: { enabled, url, username, password } });
+  const r = await api('/api/backup/offsite/test', { method: 'POST', body: { enabled, url, username, password }, timeout: 60000 });
   if (!r || !r.ok) { 提示((r && r.错误) || '测试同步失败'); return; }
   if (全局 && 全局.settings && r.配置) 全局.settings.异地备份 = r.配置;
   提示(r.消息 || '测试同步成功');
@@ -5670,7 +5680,7 @@ window.测试异地备份 = async function() {
 
 window.运行备份恢复演练 = async function() {
   提示('正在解密最新每日备份并运行独立影子审计校验…');
-  const r = await api('/api/backup/drill', { method: 'POST' });
+  const r = await api('/api/backup/drill', { method: 'POST', timeout: 0 });
   if (!r || r.错误) { 提示((r && r.错误) || '恢复演练未通过'); return; }
   const 报 = r.报告 || {};
   if (全局 && 全局.settings) 全局.settings.最近备份演练 = 报;
@@ -5702,7 +5712,7 @@ window.回退上一版本 = async function() {
   const 当前提交 = (当前版本信息 && 当前版本信息.提交) || '';
   更新执行中 = true; 更新日志缓存 = ['⏳ 正在执行版本回退…'];
   刷新设置详情();
-  const r = await api('/api/update/rollback', { method: 'POST', body: { 目标提交: 更新历史缓存.可回退提交 } });
+  const r = await api('/api/update/rollback', { method: 'POST', body: { 目标提交: 更新历史缓存.可回退提交 }, timeout: 0 });
   if (!r || r.错误) {
     更新执行中 = false; 更新日志缓存 = (r && r.日志) || [];
     提示('回退失败：' + ((r && r.错误) || '未知错误'));

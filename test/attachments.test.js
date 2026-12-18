@@ -299,6 +299,40 @@ async function 场景A_已配置密钥() {
       assert.ok(快.text.includes('逐月账单缺失'), '快照页应注明逐月账单缺失');
     });
 
+    await 用例('A18b 补缴核收与撤销状态实时同步到退租快照且严格隔离内部备注', async () => {
+      await 请求(ctx, 'POST', '/api/houses', { 房号: 'A211', 房型: '月租' });
+      const 入 = await 请求(ctx, 'POST', '/api/rooms', {
+        房号: 'A211', 租客姓名: '测试补缴客', 月租金: 1000, 管理费: 20,
+        押金: 100, 房卡押金: 0, 入住日: '2026-09-07',
+      });
+      assert.strictEqual(入.status, 200, 入.text);
+      const today = 北京日期();
+      const 出 = await 请求(ctx, 'POST', '/api/checkout', {
+        房号: 'A211', 日期: today, 上月水底: 0, 退房水底: 50, 上月电底: 0, 退房电底: 0, 退房卫生费: 0,
+      });
+      assert.strictEqual(出.status, 200, 出.text);
+      assert.strictEqual(出.json.退入金额, -150);
+
+      const s1 = await 请求(ctx, 'GET', `/api/archives/snapshot?dir=${encodeURIComponent(出.json.归档目录)}`);
+      assert.strictEqual(s1.status, 200);
+      assert.ok(s1.text.includes('待租客补缴'), '初始快照应标注待租客补缴');
+
+      const 核收 = await 请求(ctx, 'POST', `/api/checkouts/${出.json.id}/settled`, {
+        方式: '核收', 金额: 150, 月份: today.slice(0, 7), 备注: '内部私密核收备注XYZ',
+      });
+      assert.strictEqual(核收.status, 200, 核收.text);
+      const s2 = await 请求(ctx, 'GET', `/api/archives/snapshot?dir=${encodeURIComponent(出.json.归档目录)}`);
+      assert.strictEqual(s2.status, 200);
+      assert.ok(s2.text.includes('已核收 ¥150.00'), '核收后快照应实时同步已核收金额');
+      assert.ok(!s2.text.includes('内部私密核收备注XYZ'), '房东内部备注绝不能进入可打印退租快照');
+
+      const 撤 = await 请求(ctx, 'POST', `/api/checkouts/${出.json.id}/unsettle`);
+      assert.strictEqual(撤.status, 200, 撤.text);
+      const s3 = await 请求(ctx, 'GET', `/api/archives/snapshot?dir=${encodeURIComponent(出.json.归档目录)}`);
+      assert.strictEqual(s3.status, 200);
+      assert.ok(s3.text.includes('待租客补缴'), '撤销核收后快照应恢复待租客补缴');
+    });
+
     let 导出pid, 临时pid;
     await 用例('A19 导出：含在租附件与密钥校验文件，排除待上传临时文件；关闭后不含文件', async () => {
       await 请求(ctx, 'POST', '/api/houses', { 房号: 'A205', 房型: '月租' });

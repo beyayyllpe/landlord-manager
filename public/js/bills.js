@@ -116,7 +116,8 @@ function 加日(日期, 偏移) {
   const dt = new Date(Date.UTC(y, m - 1, d + 偏移));
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
 }
-async function 渲染租客账单(容器) {
+async function 渲染租客账单(容器, ctx) {
+  if (ctx && !ctx.有效()) return;
   写状态('账单日期', 账单日期); 写状态('账单搜索房号', 账单搜索房号); 写状态('账单搜索范围', 账单搜索范围); 写状态('账单指定月', 账单指定月);
   const 全部 = 账单搜索范围 === '全部';
   const 整月 = 账单搜索范围 === '整月';
@@ -124,6 +125,7 @@ async function 渲染租客账单(容器) {
   const 查询月 = (账单搜索范围 === '指定' || 整月) ? (账单指定月 || 全局.settings.当前月份) : 全局.settings.当前月份;
   const 非今天 = 账单日期 !== 今天();
   const 非本月 = 查询月 !== 全局.settings.当前月份;
+  if (ctx && ctx.标记已写入) ctx.标记已写入();
   容器.innerHTML = `
     <div class="卡片 账单筛选卡">
       <div class="账单筛选行">
@@ -155,7 +157,7 @@ async function 渲染租客账单(容器) {
       </div>
     </div>
     <div id="租客账单列表"></div>`;
-  await 加载租客账单列表();
+  await 加载租客账单列表(ctx);
 }
 window.切账单范围 = function(范围) { 账单搜索范围 = 范围; 渲染(); };
 window.改账单日期 = function(新日) {
@@ -176,7 +178,9 @@ window.更新搜房UI = function() {
   const 日区 = document.getElementById('账单日期区');
   if (日区) 日区.style.display = 账单搜索房号.trim() ? 'none' : 'inline-flex';
 };
-async function 加载租客账单列表() {
+let _租客账单加载序号 = 0;
+async function 加载租客账单列表(ctx) {
+  const seq = ++_租客账单加载序号;
   const 房号词 = 账单搜索房号.trim();
   const 日 = Number(账单日期.slice(8, 10));
   const 全部 = 账单搜索范围 === '全部';
@@ -189,7 +193,9 @@ async function 加载租客账单列表() {
     参数.set('month', 查询月);
     if (!房号词 && !整月 && 日) 参数.set('day', 日);
   }
-  const 账单 = await api(`/api/bills?${参数.toString()}`);
+  const reqOpt = ctx && ctx.signal ? { signal: ctx.signal } : undefined;
+  const 账单 = await api(`/api/bills?${参数.toString()}`, reqOpt);
+  if (seq !== _租客账单加载序号 || (ctx && !ctx.有效())) return;
   const el = document.getElementById('租客账单列表');
   if (!el) return;
   el.classList.toggle('单张', 账单.length === 1);

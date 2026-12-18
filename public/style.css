@@ -456,7 +456,62 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   #内容.页切入 { animation: none; }
+  .页加载条::after { animation: none; width: 100%; transform: none; }
   .侧边栏, .侧边遮罩, .模态框 { transition: none !important; animation: none !important; }
+}
+.页加载条 {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: calc(var(--z-toast, 400) + 20);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .16s ease;
+  overflow: hidden;
+  background: transparent;
+}
+.页加载条.显 {
+  opacity: 1;
+}
+.页加载条::after {
+  content: "";
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, var(--主色));
+  animation: 页条滑行 1.15s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+@keyframes 页条滑行 {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(360%); }
+}
+.页加载占位 {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--次文字);
+  font-size: var(--fs-sm);
+}
+.页加载失败卡 {
+  max-width: 380px;
+  margin: 48px auto;
+  padding: 24px 20px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.页加载失败字 {
+  margin: 0;
+  color: var(--次文字);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
 }
 @media (max-width: 760px) {
   .顶栏 { padding: 0 12px; height: 52px; gap: 8px; }

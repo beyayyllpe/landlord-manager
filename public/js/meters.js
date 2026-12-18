@@ -3,10 +3,16 @@ let 抄表页 = 读状态('抄表页', 1);
 let 抄表每页 = Number(localStorage.getItem('抄表每页')) || 50;
 let 抄表月筛选 = 读状态('抄表月筛选', null); // null=首次默认当月; ''=全部月份
 let 抄表房号筛选 = 读状态('抄表房号筛选', '');
-async function 渲染抄表(容器) {
+async function 渲染抄表(容器, ctx) {
   const 月份 = 全局.settings.当前月份;
   const 初始月 = 抄表月筛选 === null ? (月份 || '') : 抄表月筛选;
-  const [所有抄表, 未抄, rooms] = await Promise.all([api('/api/meters'), api(`/api/meters/missing?month=${月份}`), api('/api/rooms')]);
+  const reqOpt = ctx && ctx.signal ? { signal: ctx.signal } : undefined;
+  const [所有抄表, 未抄, rooms] = await Promise.all([
+    api('/api/meters', reqOpt),
+    api(`/api/meters/missing?month=${月份}`, reqOpt),
+    api('/api/rooms', reqOpt)
+  ]);
+  if (ctx && !ctx.有效()) return;
   // 未抄表只显示「未来两天要抄」+「今天及之前已到期未抄」，按交租日升序（无交租日排最后）
   const 今天 = new Date();
   const 未来两天 = new Date(今天.getFullYear(), 今天.getMonth(), 今天.getDate() + 2).getTime();
@@ -18,6 +24,7 @@ async function 渲染抄表(容器) {
     })
     .filter(x => x.交租日期 == null || x.交租日期 <= 未来两天)
     .sort((a, b) => (a.交租日期 ?? Infinity) - (b.交租日期 ?? Infinity));
+  if (ctx && ctx.标记已写入) ctx.标记已写入();
   容器.innerHTML = `
     ${未抄表列表.length ? `<div class="卡片">
       <div class="未抄头">
@@ -202,8 +209,12 @@ window.快速抄表 = async function(房号) {
   提示('已记录');
   const 下房 = window.抄表下个焦点 || '';
   window.抄表下个焦点 = '';
-  await 渲染();
-  if (下房) document.getElementById('快水' + 下房)?.focus();
+  if (typeof 当前页 === 'undefined' || 当前页 === '抄表') {
+    await 渲染();
+    if (下房 && (typeof 当前页 === 'undefined' || 当前页 === '抄表')) {
+      document.getElementById('快水' + 下房)?.focus();
+    }
+  }
 };
 window.撤销抄表记录 = async function(房号, 日期) {
   const 月份 = String(日期 || '').slice(0, 7);

@@ -8,18 +8,21 @@ function 保存汇总状态() {
   写状态('汇总趋势跨度', 汇总趋势跨度); 写状态('日租视图', 日租视图); 写状态('支出视图', 支出视图); 写状态('日租搜索日', 日租搜索日);
   写状态('日租姓名筛选', 日租姓名筛选); 写状态('日租房号筛选', 日租房号筛选);
 }
-async function 渲染账单(容器) {
+async function 渲染账单(容器, ctx) {
   if (!汇总月份) 汇总月份 = 全局.settings.当前月份;
   保存汇总状态();
   if (typeof 写入当前路由 === 'function') 写入当前路由(false);
   const 月 = 汇总月份;
+  const reqOpt = ctx && ctx.signal ? { signal: ctx.signal } : undefined;
   const [s, 账单, daily, 支出, 历史汇总] = await Promise.all([
-    api(`/api/summary?month=${月}`),
-    汇总类型 === '月租' ? api(`/api/bills?month=${月}`) : Promise.resolve(null),
-    汇总类型 === '日租' ? api(`/api/daily?month=${月}`) : Promise.resolve(null),
-    汇总类型 === '支出' ? api(`/api/transactions?month=${月}`) : Promise.resolve(null),
-    api('/api/history').catch(() => [])
+    api(`/api/summary?month=${月}`, reqOpt),
+    汇总类型 === '月租' ? api(`/api/bills?month=${月}`, reqOpt) : Promise.resolve(null),
+    汇总类型 === '日租' ? api(`/api/daily?month=${月}`, reqOpt) : Promise.resolve(null),
+    汇总类型 === '支出' ? api(`/api/transactions?month=${月}`, reqOpt) : Promise.resolve(null),
+    api('/api/history', reqOpt).catch(e => { if (e && e.name === 'AbortError') throw e; return []; })
   ]);
+  if (ctx && !ctx.有效()) return;
+  if (ctx && ctx.标记已写入) ctx.标记已写入();
   let el = document.getElementById('账单tab内容');
   if (!el || !容器.contains(el)) {
     容器.innerHTML = `<div id="账单tab内容"></div>`;
@@ -538,11 +541,14 @@ function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
       return 主行 + 子行们;
     }).join('')}</table></div></div>`;
 }
-async function 渲染月租(容器) {
+async function 渲染月租(容器, ctx) {
   写状态('账单状态筛选', 账单状态筛选);
   if (typeof 写入当前路由 === 'function') 写入当前路由(false);
   const 月 = 全局.settings.当前月份;
-  const 账单 = await api(`/api/bills?month=${月}`);
+  const reqOpt = ctx && ctx.signal ? { signal: ctx.signal } : undefined;
+  const 账单 = await api(`/api/bills?month=${月}`, reqOpt);
+  if (ctx && !ctx.有效()) return;
+  if (ctx && ctx.标记已写入) ctx.标记已写入();
   const 工具栏HTML = `<div class="工具栏" style="margin-top:12px;margin-bottom:12px">
       <select onchange="账单状态筛选=this.value;渲染()">
         <option value="全部" ${账单状态筛选==='全部'?'selected':''}>全部状态</option>
@@ -1058,6 +1064,7 @@ window.提交AI分析问题 = async function() {
   try {
     const r = await api('/api/ai/analyze-data', {
       method: 'POST',
+      timeout: 0,
       body: {
         月份: st.月份,
         场景: st.当前场景 || '总览',

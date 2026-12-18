@@ -16,6 +16,12 @@ function 上报前端错误(来源, 路由, 信息, 堆栈) {
     }).catch(() => {});
   } catch (e) {}
 }
+function 构造中止错误() {
+  const e = new Error('请求已取消');
+  e.name = 'AbortError';
+  return e;
+}
+
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('error', (ev) => {
     const 位置 = ev && ev.filename ? `${ev.filename}:${ev.lineno || 0}` : 'window';
@@ -23,6 +29,10 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   });
   window.addEventListener('unhandledrejection', (ev) => {
     const r = ev && ev.reason;
+    if (r && r.name === 'AbortError') {
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      return;
+    }
     const msg = r && r.message ? r.message : String(r || '未处理的异步异常');
     上报前端错误('frontend-promise', location.hash || location.pathname, msg, r && r.stack || '');
   });
@@ -64,27 +74,72 @@ function 询问二次验证密码(说明 = '已开启高危操作保护，请输
 async function api(地址, 参数) {
   const 原始 = 参数 || {};
   const 选项 = { ...原始 };
+  delete 选项.timeout;
+  delete 选项._已验密;
+  const 方法 = String(选项.method || 'GET').toUpperCase();
+  const 默认超时 = (方法 === 'GET' || 方法 === 'HEAD') ? 20000 : 60000;
+  const 超时毫秒 = 原始.timeout === undefined ? 默认超时 : Number(原始.timeout);
+  const 外部信号 = 原始.signal;
+  if (外部信号 && 外部信号.aborted) throw 构造中止错误();
+
   const headers = { ...(原始.headers || {}) };
   if (原始.body !== undefined) {
     if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
     选项.body = typeof 原始.body === 'string' ? 原始.body : JSON.stringify(原始.body);
   }
   if (Object.keys(headers).length) 选项.headers = headers;
-  const r = await fetch(地址, 选项);
-  if (r.status === 401) { location.replace('/login'); throw new Error('未登录或登录已过期'); }
-  if (typeof r.text !== 'function') return r.json();
-  const text = await r.text();
+
+  let 控制器 = null;
+  let 定时器 = null;
+  let 外部中止监听 = null;
+  let 已超时 = false;
+  if (typeof AbortController === 'function' && (外部信号 || 超时毫秒 > 0)) {
+    控制器 = new AbortController();
+    选项.signal = 控制器.signal;
+    if (外部信号 && typeof 外部信号.addEventListener === 'function') {
+      外部中止监听 = () => 控制器.abort();
+      外部信号.addEventListener('abort', 外部中止监听, { once: true });
+    }
+    if (超时毫秒 > 0) {
+      定时器 = setTimeout(() => {
+        已超时 = true;
+        控制器.abort();
+      }, 超时毫秒);
+    }
+  }
+
+  let r;
   let data;
   try {
-    data = text ? JSON.parse(text) : {};
-  } catch (e) {
-    const msg = `接口返回非 JSON（HTTP ${r.status}）`;
-    上报前端错误('frontend-api', 地址, `${msg}: ${text.slice(0, 120)}`, e.stack || '');
-    throw new Error(msg);
+    r = await fetch(地址, 选项);
+    if (r.status === 401) { location.replace('/login'); throw new Error('未登录或登录已过期'); }
+    if (typeof r.text !== 'function') {
+      data = await r.json();
+    } else {
+      const text = await r.text();
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch (e) {
+        const msg = `接口返回非 JSON（HTTP ${r.status}）`;
+        上报前端错误('frontend-api', 地址, `${msg}: ${text.slice(0, 120)}`, e.stack || '');
+        throw new Error(msg);
+      }
+    }
+  } catch (err) {
+    if (已超时) throw new Error('请求超时，请检查网络后重试');
+    if ((外部信号 && 外部信号.aborted) || (err && err.name === 'AbortError')) throw 构造中止错误();
+    throw err;
+  } finally {
+    if (定时器 !== null) clearTimeout(定时器);
+    if (外部信号 && 外部中止监听 && typeof 外部信号.removeEventListener === 'function') {
+      外部信号.removeEventListener('abort', 外部中止监听);
+    }
   }
+
   if (r.status === 403 && data && data.需验证密码 === true && !原始._已验密) {
     const pwd = await 询问二次验证密码(data.错误 || '请输入当前登录密码确认');
     if (!pwd) return { 错误: '已取消操作' };
+    if (外部信号 && 外部信号.aborted) throw 构造中止错误();
     return api(地址, {
       ...原始,
       _已验密: true,
@@ -94,9 +149,23 @@ async function api(地址, 参数) {
   if (r.status >= 500) {
     上报前端错误('frontend-api', 地址, (data && data.错误) || `HTTP ${r.status}`, '');
   }
+  if (方法 !== 'GET' && 方法 !== 'HEAD' && (!data || !data.错误) && typeof window !== 'undefined') {
+    window._全局同步时刻 = 0;
+  }
   return data;
 }
-function 提示(msg) { const el = document.getElementById('提示'); el.textContent = msg; el.classList.add('显示'); setTimeout(() => el.classList.remove('显示'), 1800); }
+let _提示定时器 = null;
+function 提示(msg, 时长 = 1800) {
+  const el = document.getElementById('提示');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('显示');
+  if (_提示定时器 !== null) clearTimeout(_提示定时器);
+  _提示定时器 = setTimeout(() => {
+    el.classList.remove('显示');
+    _提示定时器 = null;
+  }, 时长);
+}
 function 数字(n) {
   const x = Number(n) || 0;
   if (!Number.isFinite(x) || x === 0) return '0';
@@ -130,9 +199,9 @@ function 营业日(时刻) {
   if (b.getUTCHours() < 6) b.setUTCDate(b.getUTCDate() - 1);
   return `${b.getUTCFullYear()}-${补零(b.getUTCMonth() + 1)}-${补零(b.getUTCDate())}`;
 }
-async function 校准时间() {
+async function 校准时间(超时 = 4000) {
   const 发出 = Date.now();
-  const r = await api('/api/now').catch(() => null);
+  const r = await api('/api/now', { timeout: 超时 }).catch(() => null);
   if (!r || !r.时间戳) return false;          // 拿不到就继续用本机时间，不影响使用
   const 收到 = Date.now();
   // 减掉一半往返耗时，粗略补偿网络延迟

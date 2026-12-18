@@ -88,6 +88,36 @@
         </button>
       </div>
     </aside>
+    <script>
+      (function () {
+        var 栏 = document.getElementById('侧边栏');
+        if (!栏) return;
+        栏.addEventListener('click', function (e) {
+          if (window.__导航已就绪) return;
+          var 组头 = e.target && e.target.closest && e.target.closest('#设置折叠钮');
+          if (组头) {
+            var 组 = document.getElementById('设置菜单组');
+            if (组 && 组.classList) 组.classList.toggle('展开');
+            return;
+          }
+          var b = e.target && e.target.closest && e.target.closest('button[data-page]');
+          if (!b) return;
+          window.__待切页 = { 页: b.dataset.page, 设置节点: b.dataset.setting || '' };
+          var 所有 = 栏.querySelectorAll('button[data-page]');
+          for (var i = 0; i < 所有.length; i++) {
+            var item = 所有[i];
+            var 匹配 = item.dataset.page === window.__待切页.页 && (window.__待切页.页 !== '设置' || item.dataset.setting === window.__待切页.设置节点);
+            item.classList.toggle('激活', 匹配);
+          }
+          var 组2 = document.getElementById('设置菜单组');
+          if (组2 && window.__待切页.页 === '设置') 组2.classList.add('展开');
+          var 题 = document.getElementById('当前页标题');
+          var 字 = b.querySelector('.菜单字');
+          if (题 && 字) 题.textContent = window.__待切页.页 === '设置' ? ('设置 · ' + 字.textContent) : 字.textContent;
+          if (document.body && document.body.classList) document.body.classList.remove('抽屉开');
+        });
+      })();
+    </script>
 
     <div class="主体区">
       <header class="顶栏">
@@ -118,7 +148,7 @@
         </div>
       </header>
 
-      <main id="内容"></main>
+      <main id="内容"><div class="页加载占位">正在加载页面…</div></main>
       <footer class="主站备案底栏" id="主站备案底栏"></footer>
     </div>
   </div>

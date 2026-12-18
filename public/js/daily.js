@@ -23,14 +23,16 @@ function 有效预订列表() {
   return (预订缓存.列表 || []).filter(b => b.状态 === 'pending' || b.状态 === 'confirmed');
 }
 
-async function 渲染日租(容器) {
+async function 渲染日租(容器, ctx) {
   const 当前月 = 全局.settings.当前月份 || 营业日().slice(0, 7);
   if (!日租趋势月) 日租趋势月 = 当前月;
+  const reqOpt = ctx && ctx.signal ? { signal: ctx.signal } : undefined;
   const [d, 月流水, 预订包] = await Promise.all([
-    api('/api/roomstatus'),
-    api(`/api/daily?month=${日租趋势月}`).catch(() => []),
-    api('/api/bookings').catch(() => ({ 今日: 营业日(), 列表: [] }))
+    api('/api/roomstatus', reqOpt),
+    api(`/api/daily?month=${日租趋势月}`, reqOpt).catch(e => { if (e && e.name === 'AbortError') throw e; return []; }),
+    api('/api/bookings', reqOpt).catch(e => { if (e && e.name === 'AbortError') throw e; return { 今日: 营业日(), 列表: [] }; })
   ]);
+  if (ctx && !ctx.有效()) return;
   房态数据 = d;
   预订缓存 = 预订包 || { 今日: d.今日 || 营业日(), 列表: [] };
   const 概 = d.概览;
@@ -57,11 +59,13 @@ async function 渲染日租(容器) {
   });
 
   if (日租页视图 === '预订') {
+    if (ctx && ctx.标记已写入) ctx.标记已写入();
     容器.innerHTML = 顶栏 + 渲染日租预订HTML(d);
-    requestAnimationFrame(() => 绑定预订交互(d));
+    requestAnimationFrame(() => { if (!ctx || ctx.有效()) 绑定预订交互(d); });
     return;
   }
 
+  if (ctx && ctx.标记已写入) ctx.标记已写入();
   容器.innerHTML = `
     ${顶栏}
     <div class="卡片 趋势卡" id="日租趋势区"></div>
@@ -88,7 +92,8 @@ async function 渲染日租(容器) {
   const 记录月 = (日租记录日期 || d.今日).slice(0, 7);
   const 月表 = (记录月 === 日租趋势月 && Array.isArray(月流水))
     ? 月流水
-    : await api(`/api/daily?month=${记录月}`).catch(() => []);
+    : await api(`/api/daily?month=${记录月}`, reqOpt).catch(e => { if (e && e.name === 'AbortError') throw e; return []; });
+  if (ctx && !ctx.有效()) return;
   渲染入住记录卡(日租记录日期 || d.今日, d.今日, 月表);
   渲染日租本月趋势(日租趋势月, d.今日, Array.isArray(月流水) ? 月流水 : []);
 }

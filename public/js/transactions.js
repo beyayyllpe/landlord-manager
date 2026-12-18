@@ -1,10 +1,13 @@
 // ============ 收支 ============
 let 支出月份 = 读状态('支出月份', '');
 window.切支出月份 = function(月) { 支出月份 = 月 || ''; 写状态('支出月份', 支出月份); 渲染(); };
-async function 渲染收支(容器) {
+async function 渲染收支(容器, ctx) {
   const 月份 = 支出月份 || 全局.settings.当前月份;
   const 锁 = 月份锁定(月份);
-  const list = await api(`/api/transactions?month=${月份}`);
+  const reqOpt = ctx && ctx.signal ? { signal: ctx.signal } : undefined;
+  const list = await api(`/api/transactions?month=${月份}`, reqOpt);
+  if (ctx && !ctx.有效()) return;
+  if (ctx && ctx.标记已写入) ctx.标记已写入();
   const 合计 = list.reduce((s, t) => s + (Number(t.金额) || 0), 0);
   容器.innerHTML = `
     <div class="卡片">

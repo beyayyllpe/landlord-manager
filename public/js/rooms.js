@@ -1,6 +1,9 @@
 // ============ 房间档案 ============
-async function 渲染房间(容器) {
-  const rooms = await api('/api/rooms');
+async function 渲染房间(容器, ctx) {
+  const reqOpt = ctx && ctx.signal ? { signal: ctx.signal } : undefined;
+  const rooms = await api('/api/rooms', reqOpt);
+  if (ctx && !ctx.有效()) return;
+  if (ctx && ctx.标记已写入) ctx.标记已写入();
   const 在租列表 = rooms.filter(r => r.月租金 !== '' && r.月租金 != null);
   容器.innerHTML = `
     ${硬账目卡片(在租列表)}

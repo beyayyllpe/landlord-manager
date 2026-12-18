@@ -1812,6 +1812,352 @@ async function main() {
       assert.strictEqual(okCo920.json.欠款对冲明细.多收转留存, 300);
     });
 
+    await test('41. 前端切页导航与弱网竞态：初始化排队、早鸟暂存、乱序防护、失败回滚重试、窄屏取消与超时中止', async () => {
+      const vm = require('vm');
+      const jsDir = path.join(__dirname, '..', 'public', 'js');
+      const coreCode = fs.readFileSync(path.join(jsDir, 'core.js'), 'utf8');
+      const overviewCode = fs.readFileSync(path.join(jsDir, 'overview.js'), 'utf8');
+      const mainCode = fs.readFileSync(path.join(jsDir, 'main.js'), 'utf8');
+
+      const makeClassList = (initial = []) => {
+        const set = new Set(initial);
+        return {
+          add: (...cls) => cls.forEach(c => set.add(c)),
+          remove: (...cls) => cls.forEach(c => set.delete(c)),
+          toggle: (c, force) => {
+            if (force === undefined) {
+              if (set.has(c)) { set.delete(c); return false; }
+              set.add(c); return true;
+            }
+            if (force) set.add(c); else set.delete(c);
+            return Boolean(force);
+          },
+          contains: c => set.has(c),
+        };
+      };
+
+      const 创建导航沙箱 = ({ 初始hash = '', 预设待切页 = null, 初始宽 = 1280, fetchHandler, renderHandler, 加载总览模块 = false } = {}) => {
+        const noop = () => {};
+        const 页面名称映射 = { '总览': '经营概览', '房间': '房间档案', '抄表': '水电抄表', '退房': '退房' };
+        const 导航按钮表 = new Map();
+        for (const [page, label] of Object.entries(页面名称映射)) {
+          const btn = {
+            dataset: { page },
+            classList: makeClassList(page === '总览' ? ['激活'] : []),
+            querySelector: sel => (sel === '.菜单字' ? { textContent: label } : null),
+            closest: sel => (sel === 'button[data-page]' ? btn : null),
+          };
+          导航按钮表.set(page, btn);
+        }
+        const 侧边栏监听 = [];
+        const 侧边栏 = {
+          addEventListener: (ev, fn) => { if (ev === 'click') 侧边栏监听.push(fn); },
+          querySelectorAll: sel => (String(sel).includes('button[data-page]') ? [...导航按钮表.values()] : []),
+          async clickPage(page) {
+            const btn = 导航按钮表.get(page);
+            assert.ok(btn, `缺少测试菜单按钮: ${page}`);
+            const ev = { target: { closest: sel => (sel === 'button[data-page]' ? btn : null) } };
+            for (const fn of 侧边栏监听) await fn(ev);
+          },
+        };
+        const 内容 = { id: '内容', dataset: {}, style: {}, classList: makeClassList(), innerHTML: '', offsetHeight: 400 };
+        const 提示 = { id: '提示', classList: makeClassList(), textContent: '' };
+        const 当前页标题 = { id: '当前页标题', textContent: '经营概览' };
+        const 顶部元素 = [];
+        const body = {
+          classList: makeClassList(),
+          insertAdjacentHTML: noop,
+          appendChild: el => { 顶部元素.push(el); return el; },
+        };
+        const windowListeners = new Map();
+        const storage = new Map();
+        const sandbox = {
+          console, Math, Date, Number, String, Array, Object, Set, Map, JSON, RegExp, Error, Promise, URLSearchParams, Intl, AbortController,
+          setTimeout, clearTimeout, setInterval: noop, clearInterval: noop,
+          requestAnimationFrame: fn => fn(),
+          innerWidth: 初始宽,
+          scrollY: 0,
+          scrollTo: noop,
+          localStorage: { getItem: k => storage.get('l:' + k) ?? null, setItem: (k, v) => storage.set('l:' + k, String(v)) },
+          sessionStorage: { getItem: k => storage.get('s:' + k) ?? null, setItem: (k, v) => storage.set('s:' + k, String(v)) },
+          location: { replace: noop, reload: noop, pathname: '/', hash: 初始hash },
+          history: { pushState: noop, replaceState: noop },
+          document: {
+            documentElement: { setAttribute: noop, scrollTop: 0 },
+            body,
+            createElement: tag => ({ tagName: String(tag || 'div').toUpperCase(), id: '', className: '', classList: makeClassList(), style: {}, setAttribute: noop, addEventListener: noop, querySelector: () => null }),
+            getElementById: id => ({ '侧边栏': 侧边栏, '内容': 内容, '提示': 提示, '当前页标题': 当前页标题 }[id] || null),
+            querySelectorAll: sel => (String(sel).includes('button[data-page]') ? [...导航按钮表.values()] : []),
+            querySelector: sel => {
+              if (sel === '.侧边栏 button[data-page].激活 .菜单字') {
+                for (const b of 导航按钮表.values()) {
+                  if (b.classList.contains('激活')) return b.querySelector('.菜单字');
+                }
+              }
+              return null;
+            },
+            addEventListener: noop,
+          },
+          addEventListener: (ev, fn) => {
+            if (!windowListeners.has(ev)) windowListeners.set(ev, []);
+            windowListeners.get(ev).push(fn);
+          },
+          dispatchEvent: noop,
+          Event: function(type) { this.type = type; },
+          应用主题: noop,
+          设置节点: '主题',
+          fetch: fetchHandler,
+          window: null,
+        };
+        sandbox.window = sandbox;
+        if (预设待切页) sandbox.__待切页 = 预设待切页;
+
+        vm.runInNewContext(coreCode, sandbox, { filename: 'core.js' });
+        if (加载总览模块) {
+          vm.runInNewContext(overviewCode, sandbox, { filename: 'overview.js' });
+        }
+        const renderNames = ['渲染总览', '渲染房间', '渲染抄表', '渲染租客账单', '渲染月租', '渲染账单', '渲染日租', '渲染退房', '渲染收支', '渲染设置'];
+        const pageMap = { '渲染总览': '总览', '渲染房间': '房间', '渲染抄表': '抄表', '渲染租客账单': '账单', '渲染月租': '月租', '渲染账单': '月度账单', '渲染日租': '日租', '渲染退房': '退房', '渲染收支': '收支', '渲染设置': '设置' };
+        if (!加载总览模块) {
+          for (const fnName of renderNames) {
+            sandbox[fnName] = (box, ctx) => renderHandler(pageMap[fnName], box, ctx);
+          }
+        } else {
+          for (const fnName of renderNames) {
+            if (fnName !== '渲染总览') sandbox[fnName] = (box, ctx) => renderHandler(pageMap[fnName], box, ctx);
+          }
+        }
+        vm.runInNewContext(mainCode, sandbox, { filename: 'main.js' });
+        const getGlobalMonth = () => vm.runInNewContext('全局 && 全局.settings && 全局.settings.当前月份', sandbox);
+        return { sandbox, 侧边栏, 导航按钮表, 内容, 提示, 当前页标题, windowListeners, getGlobalMonth };
+      };
+
+      const 等微任务 = (ms = 25) => new Promise(r => setTimeout(r, ms));
+      const 标准All响应 = {
+        settings: { 当前月份: '2026-03' },
+        房源: [{ 房号: '201', 房型: '月租' }],
+        rooms: [{ 房号: '201', 租客姓名: '测试客', 入住日: '2026-01-02', 月租金: 1000, 管理费: 50 }],
+        meters: [], bills: [], daily: [], transactions: [], 退房记录: [], 历史总账单: [], 预缴记录: [], 月度快照: [], 备忘录: [], 日租房态: [],
+      };
+      const 通用Fetch = (覆盖All) => async (url) => {
+        const u = String(url);
+        if (u.includes('/api/now')) return { ok: true, status: 200, text: async () => JSON.stringify({ 时间戳: Date.now() }) };
+        if (u.includes('/api/audit-month/session/cancel')) return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true }) };
+        if (u.includes('/api/all')) return { ok: true, status: 200, text: async () => JSON.stringify(覆盖All || 标准All响应) };
+        if (u.includes('/api/summary')) return { ok: true, status: 200, text: async () => JSON.stringify({ 数据不齐: [], 欠费: [], 空置: [], 月租已收: 1000, 日租已收: 0, 支出: 0, 工资: 0, 合计: 1000 }) };
+        if (u.includes('/api/bills')) return { ok: true, status: 200, text: async () => JSON.stringify([]) };
+        if (u.includes('/api/roomstatus')) return { ok: true, status: 200, text: async () => JSON.stringify({ 房间: [] }) };
+        if (u.includes('/api/history')) return { ok: true, status: 200, text: async () => JSON.stringify([]) };
+        return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true }) };
+      };
+
+      // 子项 1：早鸟点击暂存（即使 hash 原本在 抄表，用户点击了 总览 应直接渲染 总览）
+      {
+        const 调用 = [];
+        const env = 创建导航沙箱({
+          初始hash: '#' + encodeURIComponent('抄表'),
+          预设待切页: { 页: '总览', 设置节点: '' },
+          fetchHandler: 通用Fetch(),
+          renderHandler: async (page, box, ctx) => {
+            调用.push({ page, reuse: Boolean(ctx && ctx.复用刚拉取全局) });
+            box.innerHTML = `<div>${page}内容</div>`;
+          },
+        });
+        await 等微任务(40);
+        assert.strictEqual(env.sandbox.__导航已就绪, true);
+        assert.deepStrictEqual(调用, [{ page: '总览', reuse: true }], '早鸟点击应直接切到目标页并复用全局快照');
+      }
+
+      // 子项 2：初始化未完成时切页排队，且初始化完成后只渲染新目标页一次
+      {
+        let 放行All;
+        const 调用 = [];
+        const env = 创建导航沙箱({
+          fetchHandler: async (url) => {
+            if (String(url).includes('/api/all')) {
+              return new Promise(resolve => {
+                放行All = () => resolve({ ok: true, status: 200, text: async () => JSON.stringify(标准All响应) });
+              });
+            }
+            return 通用Fetch()(url);
+          },
+          renderHandler: async (page, box) => {
+            调用.push({ page, curMonth: env.getGlobalMonth() });
+            box.innerHTML = `<div>${page}</div>`;
+          },
+        });
+        await 等微任务(15);
+        assert.ok(typeof 放行All === 'function', '初始化应正在等待 /api/all');
+        const clickPromise = env.侧边栏.clickPage('房间');
+        await 等微任务(25);
+        assert.strictEqual(调用.length, 0, '/api/all 未完成前不得带着空全局触发页面渲染');
+        放行All();
+        await clickPromise;
+        await 等微任务(25);
+        assert.deepStrictEqual(调用, [{ page: '房间', curMonth: '2026-03' }], '初始化期间切页应只渲染一次目标页且带有完整当前月份');
+      }
+
+      // 子项 3 & 4：慢请求乱序不反杀 + 同页加载中不打断 + 失败回滚与二次点击重试 + dataset.page 不提前切走
+      {
+        const 控制池 = [];
+        const env = 创建导航沙箱({
+          fetchHandler: 通用Fetch(),
+          renderHandler: (page, box, ctx) => {
+            return new Promise((resolve, reject) => {
+              控制池.push({ page, box, ctx, resolve, reject });
+            });
+          },
+        });
+        await 等微任务(25);
+        assert.strictEqual(控制池.length, 1);
+        assert.strictEqual(控制池[0].page, '总览');
+        控制池[0].box.innerHTML = '<div>总览内容</div>';
+        控制池[0].resolve();
+        await 等微任务(20);
+        assert.strictEqual(env.内容.dataset.page, '总览');
+
+        // 切到 抄表（挂起），此时 dataset.page 必须仍保持 总览；在途再点 抄表 不重发渲染；切 总览（快）抢先完成后 抄表 回包不得反杀
+        const pMeterSlow = env.侧边栏.clickPage('抄表');
+        await 等微任务(10);
+        assert.strictEqual(控制池.length, 2);
+        assert.strictEqual(env.内容.dataset.page, '总览', '新页异步完成前不得提前切走 dataset.page');
+        await env.侧边栏.clickPage('抄表');
+        assert.strictEqual(控制池.length, 2, '加载中短时间内连点同一菜单不得取消或重发渲染');
+
+        const pOvFast = env.侧边栏.clickPage('总览');
+        await 等微任务(10);
+        assert.strictEqual(控制池.length, 3);
+        assert.strictEqual(控制池[1].ctx.signal.aborted, true, '切走后旧页面渲染信号必须被中止');
+        assert.strictEqual(控制池[1].ctx.有效(), false);
+        控制池[2].box.innerHTML = '<div>总览新版</div>';
+        控制池[2].resolve();
+        await pOvFast;
+        assert.strictEqual(env.内容.innerHTML, '<div>总览新版</div>');
+
+        // 模拟旧 抄表 仍滞后 resolve 且试图写入，外加自身正常返回值
+        控制池[1].resolve();
+        await pMeterSlow;
+        assert.strictEqual(env.内容.innerHTML, '<div>总览新版</div>', '过时抄表完成不得覆盖总览内容');
+        assert.strictEqual(env.内容.dataset.page, '总览');
+
+        // 再次点 抄表 并让其失败 → 回滚导航态与高亮、不污染内容、再次点击可重试成功
+        const pMeterFail = env.侧边栏.clickPage('抄表');
+        await 等微任务(10);
+        assert.strictEqual(控制池.length, 4);
+        控制池[3].reject(new Error('接口返回非 JSON（HTTP 502）'));
+        await pMeterFail;
+        assert.strictEqual(env.内容.dataset.page, '总览');
+        assert.strictEqual(env.内容.innerHTML, '<div>总览新版</div>');
+        assert.strictEqual(env.导航按钮表.get('总览').classList.contains('激活'), true, '切换失败后高亮应回滚到当前已渲染页');
+        assert.strictEqual(env.导航按钮表.get('抄表').classList.contains('激活'), false);
+        assert.strictEqual(env.当前页标题.textContent, '经营概览');
+        assert.ok(env.提示.textContent.includes('失败'), '失败后应向用户展示明确提示');
+
+        // 失败后立即重点 抄表 必须允许重试（不能死锁）
+        const pMeterRetry = env.侧边栏.clickPage('抄表');
+        await 等微任务(10);
+        assert.strictEqual(控制池.length, 5, '切换失败后重点同一菜单应能重新发起渲染');
+        控制池[4].box.innerHTML = '<div>抄表重试成功</div>';
+        控制池[4].resolve();
+        await pMeterRetry;
+        assert.strictEqual(env.内容.dataset.page, '抄表');
+        assert.strictEqual(env.内容.innerHTML, '<div>抄表重试成功</div>');
+      }
+
+      // 子项 5：窄屏 185ms 抽屉关闭延迟期间改点另一菜单，前一次切页取消
+      {
+        const 渲染列表 = [];
+        const env = 创建导航沙箱({
+          初始宽: 390,
+          fetchHandler: 通用Fetch(),
+          renderHandler: async (page, box) => {
+            渲染列表.push(page);
+            box.innerHTML = `<div>${page}</div>`;
+          },
+        });
+        await 等微任务(25);
+        渲染列表.length = 0;
+        env.sandbox.document.body.classList.add('抽屉开');
+        const pRoom = env.侧边栏.clickPage('房间');
+        await 等微任务(30);
+        env.sandbox.document.body.classList.add('抽屉开');
+        const pCheckout = env.侧边栏.clickPage('退房');
+        await Promise.all([pRoom, pCheckout]);
+        assert.deepStrictEqual(渲染列表, ['退房'], '窄屏抽屉延迟期间被后续点击取代的前一次切页不应再执行');
+      }
+
+      // 子项 6：api() 超时、外部 AbortSignal、timeout: 0 与 unhandledrejection AbortError 过滤
+      {
+        let 上报次数 = 0;
+        const env = 创建导航沙箱({
+          fetchHandler: async (url, opts) => {
+            const u = String(url);
+            if (u.includes('/api/logs/client-error')) { 上报次数++; return { ok: true, status: 200, text: async () => '{}' }; }
+            if (u.includes('/api/hang')) {
+              return new Promise((resolve, reject) => {
+                if (opts && opts.signal) {
+                  if (opts.signal.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; reject(e); return; }
+                  opts.signal.addEventListener('abort', () => { const e = new Error('aborted'); e.name = 'AbortError'; reject(e); });
+                }
+              });
+            }
+            if (u.includes('/api/slow-ok')) {
+              await 等微任务(50);
+              return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true }) };
+            }
+            return 通用Fetch()(url);
+          },
+          renderHandler: async (page, box) => { box.innerHTML = `<div>${page}</div>`; },
+        });
+        await 等微任务(25);
+
+        await assert.rejects(
+          () => env.sandbox.api('/api/hang', { timeout: 30 }),
+          err => err && String(err.message).includes('超时')
+        );
+
+        const ac = new AbortController();
+        const pAbort = env.sandbox.api('/api/hang', { signal: ac.signal, timeout: 0 });
+        ac.abort();
+        let caughtErr = null;
+        try { await pAbort; } catch (e) { caughtErr = e; }
+        assert.ok(caughtErr && caughtErr.name === 'AbortError', '外部 AbortSignal 应抛出 AbortError');
+
+        let prevented = false;
+        for (const fn of (env.windowListeners.get('unhandledrejection') || [])) {
+          fn({ reason: caughtErr, preventDefault: () => { prevented = true; } });
+        }
+        assert.strictEqual(prevented, true);
+        assert.strictEqual(上报次数, 0, 'AbortError 不得上报到 /api/logs/client-error');
+
+        const okSlow = await env.sandbox.api('/api/slow-ok', { timeout: 0 });
+        assert.strictEqual(okSlow.ok, true, 'timeout: 0 不应过早中止慢请求');
+
+        env.sandbox._全局同步时刻 = Date.now();
+        await env.sandbox.api('/api/write-test', { method: 'POST', body: { a: 1 } });
+        assert.strictEqual(env.sandbox._全局同步时刻, 0, '非 GET 写操作成功后应清空 _全局同步时刻');
+      }
+
+      // 子项 7：真实 渲染总览() 首屏复用 /api/all，非复用与写操作后重拉 /api/all
+      {
+        let all请求数 = 0;
+        const env = 创建导航沙箱({
+          加载总览模块: true,
+          fetchHandler: async (url, opts) => {
+            if (String(url).includes('/api/all')) all请求数++;
+            return 通用Fetch()(url, opts);
+          },
+          renderHandler: async (page, box) => { box.innerHTML = `<div>${page}</div>`; },
+        });
+        await 等微任务(40);
+        assert.strictEqual(all请求数, 1, '首屏加载 总览 应复用 初始化 刚拉取的 /api/all');
+        assert.ok(env.内容.innerHTML.includes('实时房态'), '总览应正常渲染内容');
+
+        await env.sandbox.渲染({ 立即显加载: true });
+        assert.strictEqual(all请求数, 2, '后续重绘 总览 应正常重新拉取 /api/all');
+      }
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();

@@ -836,16 +836,28 @@ window.完成待办保洁 = async function(房号, 分类) {
   await window.切换空置脏净(房号);
 };
 
-async function 渲染总览(容器) {
+async function 渲染总览(容器, ctx) {
   const 月份 = 全局.settings.当前月份;
+  const reqOpt = ctx && ctx.signal ? { signal: ctx.signal } : undefined;
+  const 可复用全局 = Boolean(
+    ctx && ctx.复用刚拉取全局 &&
+    全局 && Array.isArray(全局.房源) &&
+    typeof window !== 'undefined' && window._全局同步时刻 &&
+    (Date.now() - window._全局同步时刻) < 5000
+  );
   const [s, 账单列表, 日租态, 历史汇总, dAll] = await Promise.all([
-    api(`/api/summary?month=${月份}`),
-    api(`/api/bills?month=${月份}`),
-    api('/api/roomstatus').catch(() => null),
-    api('/api/history').catch(() => []),
-    api('/api/all').catch(() => 全局)
+    api(`/api/summary?month=${月份}`, reqOpt),
+    api(`/api/bills?month=${月份}`, reqOpt),
+    api('/api/roomstatus', reqOpt).catch(e => { if (e && e.name === 'AbortError') throw e; return null; }),
+    api('/api/history', reqOpt).catch(e => { if (e && e.name === 'AbortError') throw e; return []; }),
+    可复用全局 ? Promise.resolve(全局) : api('/api/all', reqOpt).catch(e => { if (e && e.name === 'AbortError') throw e; return 全局; })
   ]);
-  if (dAll && dAll.房源) 全局 = dAll;
+  if (ctx && !ctx.有效()) return;
+  if (!可复用全局 && dAll && dAll.房源) {
+    全局 = dAll;
+    if (typeof window !== 'undefined') window._全局同步时刻 = Date.now();
+  }
+  if (ctx && ctx.标记已写入) ctx.标记已写入();
   if (日租态) 房态数据 = 日租态;
   if (dAll && Array.isArray(dAll.备忘录) && typeof window.同步悬浮待办胶囊 === 'function') {
     window.同步悬浮待办胶囊(dAll.备忘录);
