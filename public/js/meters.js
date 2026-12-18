@@ -14,13 +14,15 @@ async function 渲染抄表(容器, ctx) {
   ]);
   if (ctx && !ctx.有效()) return;
   // 未抄表只显示「未来两天要抄」+「今天及之前已到期未抄」，按交租日升序（无交租日排最后）
-  const 今天 = new Date();
-  const 未来两天 = new Date(今天.getFullYear(), 今天.getMonth(), 今天.getDate() + 2).getTime();
-  const 月末日 = new Date(Number(String(月份).slice(0, 4)), Number(String(月份).slice(5, 7)), 0).getDate();
+  const 今串 = 今天();
+  const [今y, 今m, 今d] = 今串.split('-').map(Number);
+  const 未来两天 = Date.UTC(今y, 今m - 1, 今d + 2);
+  const [月y, 月m] = String(月份 || '').split('-').map(Number);
+  const 月末日 = (月y && 月m) ? new Date(Date.UTC(月y, 月m, 0)).getUTCDate() : 30;
   const 未抄表列表 = 未抄
     .map(x => {
       const 有效交租日 = x.交租日 ? Math.min(Number(x.交租日), 月末日) : null;
-      return { ...x, 交租日期: 有效交租日 ? new Date(`${月份}-${String(有效交租日).padStart(2, '0')}T00:00:00`).getTime() : null };
+      return { ...x, 交租日期: (有效交租日 && 月y && 月m) ? Date.UTC(月y, 月m - 1, 有效交租日) : null };
     })
     .filter(x => x.交租日期 == null || x.交租日期 <= 未来两天)
     .sort((a, b) => (a.交租日期 ?? Infinity) - (b.交租日期 ?? Infinity));

@@ -1674,6 +1674,248 @@ async function main() {
         assert.ok(media960Match, '@media (max-width: 960px) 下 .总览双栏 必须显式设置 align-items: stretch 防止卡片按内容收缩');
         assert.strictEqual(运行影子审计((await req('GET', '/api/all')).json).ok, true);
       });
+
+      await test('AUDIT-V229-01: 安全加固（X-Real-IP防XFF绕过、凭据修改绑定、房号/预订校验、二次验密补全与锁月fix-rentday拦截）', async () => {
+        // 1. R-01: X-Real-IP 优先于 X-Forwarded-For，轮换 XFF 不能绕过同一 X-Real-IP 的 5 次限流
+        for (let k = 0; k < 5; k++) {
+          const lr = await req('POST', '/api/login', { 用户名: 'probe_realip', 密码: 'wrong' }, {
+            'X-Real-IP': '198.51.100.88',
+            'X-Forwarded-For': `10.9.8.${k}, 198.51.100.88`,
+          });
+          assert.strictEqual(lr.status, 401);
+        }
+        const sixthRealIp = await req('POST', '/api/login', { 用户名: 'probe_realip', 密码: 'wrong' }, {
+          'X-Real-IP': '198.51.100.88',
+          'X-Forwarded-For': '203.0.113.77',
+        });
+        assert.strictEqual(sixthRealIp.status, 429, 'R-01: 存在合法非反代 X-Real-IP 时，轮换 XFF 不得绕过限流');
+
+        // 2. R-02: AI 与 WebDAV 保存接口修改目标地址/账号/协议时必须重新提交凭据；仅改其它字段可保留原凭据
+        const addAi = await req('POST', '/api/ai/providers', {
+          name: 'V229测试AI<script>',
+          protocol: 'openai',
+          baseUrl: `http://127.0.0.1:${mockPort}/v1`,
+          apiKey: 'sk-v229-keep-secret',
+          model: 'gpt-4o<mini>',
+        });
+        assert.strictEqual(addAi.status, 200);
+        const aiItem = addAi.json.providers.find(p => String(p.name).startsWith('V229测试AI'));
+        assert.ok(aiItem && !aiItem.name.includes('<') && !aiItem.model.includes('<'), 'AI 名称与模型必须清洗危险字符');
+        const chgUrlNoKey = await req('POST', '/api/ai/providers', {
+          id: aiItem.id,
+          name: 'V229测试AI',
+          protocol: 'openai',
+          baseUrl: `http://127.0.0.1:${mockPort}/v2`,
+          model: 'gpt-4o',
+        });
+        assert.strictEqual(chgUrlNoKey.status, 400, 'R-02: 修改 AI baseUrl 且未重填 apiKey 必须返回 400');
+        const chgProtoNoKey = await req('POST', '/api/ai/providers', {
+          id: aiItem.id,
+          name: 'V229测试AI',
+          protocol: 'anthropic',
+          baseUrl: `http://127.0.0.1:${mockPort}/v1`,
+          model: 'claude-sonnet',
+        });
+        assert.strictEqual(chgProtoNoKey.status, 400, 'R-02: 修改 AI protocol 且未重填 apiKey 必须返回 400');
+        const sameUrlEdit = await req('POST', '/api/ai/providers', {
+          id: aiItem.id,
+          name: 'V229测试AI-改名',
+          protocol: 'openai',
+          baseUrl: `http://127.0.0.1:${mockPort}/v1`,
+          model: 'gpt-4o-mini',
+        });
+        assert.strictEqual(sameUrlEdit.status, 200, 'R-02: 地址未变仅改名称/模型应允许保留原 apiKey');
+        assert.strictEqual((await req('DELETE', `/api/ai/providers/${aiItem.id}`)).status, 200);
+
+        const davInfo = (await req('GET', '/api/backup/offsite')).json.配置;
+        const davChgUrl = await req('POST', '/api/backup/offsite', {
+          enabled: false,
+          url: 'http://127.0.0.1:19999/evil-dav',
+          username: davInfo.username || 'davuser',
+        });
+        assert.strictEqual(davChgUrl.status, 400, 'R-02: 存在已存密码时修改 WebDAV url 且未重填密码必须返回 400');
+        const davKeepUrl = await req('POST', '/api/backup/offsite', {
+          enabled: false,
+          url: davInfo.url,
+          username: davInfo.username,
+        });
+        assert.strictEqual(davKeepUrl.status, 200, 'R-02: 未修改 WebDAV 地址与账号时应允许保留原密码');
+
+        // 3. R-03 & LA-12 & LA-14: 房号白名单/存在性、日租预订 Infinity 拦截、底度数值化、记财务不重复追加
+        for (const [ep, body] of [
+          ['/api/bills/collect', { 房号: "999');x();//", 月份: '2034-03', 实收: 10 }],
+          ['/api/bills/collect', { 房号: 'NONEXIST_999', 月份: '2034-03', 实收: 10 }],
+          ['/api/bills/arrears', { 房号: 'NONEXIST_999', 月份: '2034-03', 金额: 10 }],
+          ['/api/bills/adjust', { 房号: 'NONEXIST_999', 月份: '2034-03', 结转: 10 }],
+          ['/api/meters', { 房号: 'NONEXIST_999', 日期: '2034-03-10', 水表: 1, 电表: 1 }],
+          ['/api/audit/fix-rentday', { 房号: 'NONEXIST_999', 月份: '2034-03', 日: 10 }],
+        ]) {
+          const badR = await req('POST', ep, body);
+          assert.strictEqual(badR.status, 400, `${ep} 必须拦截非法或不存在房号: ${JSON.stringify(body)}`);
+        }
+
+        await req('POST', '/api/houses', { 房号: '802', 房型: '日租' });
+        const bkInf1 = await req('POST', '/api/bookings', { 房号: '802', 入住日: '2034-03-20', 天数: 1, 客户: '测试客', 金额: 'Infinity' });
+        assert.strictEqual(bkInf1.status, 400, 'LA-14: 预订金额 Infinity 必须返回 400');
+        const bkInf2 = await req('POST', '/api/bookings', { 房号: '802', 入住日: '2034-03-20', 天数: 1, 客户: '测试客', 金额: 200, 定金: '1e999' });
+        assert.strictEqual(bkInf2.status, 400, 'LA-14: 预订定金 1e999 必须返回 400');
+
+        await req('POST', '/api/houses', { 房号: '803', 房型: '月租' });
+        const rmNum = await req('POST', '/api/rooms', {
+          房号: '803', 租客姓名: '底度数值客', 月租金: '1000', 管理费: '20', 押金: '1000',
+          水表底度: '0', 电表底度: '12.5', 入住日: '2034-03-01',
+        });
+        assert.strictEqual(rmNum.status, 200);
+        assert.strictEqual(rmNum.json.水表底度, 0);
+        assert.strictEqual(typeof rmNum.json.水表底度, 'number', 'LA-14: 水表底度 0 必须数值化落盘');
+        assert.strictEqual(rmNum.json.电表底度, 12.5);
+        assert.strictEqual(typeof rmNum.json.电表底度, 'number', 'LA-14: 电表底度必须数值化落盘');
+
+        await req('POST', '/api/bills/collect', { 房号: '803', 月份: '2034-03', 实收: 100, 损耗说明: '说明1' });
+        const col1Len = (await req('GET', '/api/all')).json.bills.find(b => b.房号 === '803' && b.月份 === '2034-03').财务记录.length;
+        await req('POST', '/api/bills/collect', { 房号: '803', 月份: '2034-03', 损耗说明: '说明2' });
+        const col2Len = (await req('GET', '/api/all')).json.bills.find(b => b.房号 === '803' && b.月份 === '2034-03').财务记录.length;
+        assert.strictEqual(col2Len, col1Len, 'LA-15: 实收未变仅改损耗说明不得重复追加 核收 财务记录');
+
+        // 4. R-04 & LA-11: audit-month/apply 拒收伪造汇总、fix-rentday 拦截已锁月、高危接口补齐二次验密
+        const fakeApply = await req('POST', '/api/audit-month/apply', { 月份: '2034-03', 月租: 999999, 日租: 1, 支出: 0 });
+        assert.strictEqual(fakeApply.status, 400, 'LA-11: 未带 允许覆盖汇总 时偏离核算汇总必须返回 400');
+        const lockedFix = await req('POST', '/api/audit/fix-rentday', { 月份: '2031-05', 房号: '519', 日: 15 });
+        assert.strictEqual(lockedFix.status, 400, 'LA-11: 已锁定月份禁止直接 /api/audit/fix-rentday 改快照');
+
+        assert.strictEqual((await req('POST', '/api/settings', { 敏感操作二次验密: true })).status, 200);
+        try {
+          for (const [m, ep, body] of [
+            ['POST', '/api/audit-month/apply', { 月份: '2034-03' }],
+            ['POST', '/api/audit/fix-rentday', { 月份: '2034-03', 房号: '803', 日: 15 }],
+            ['POST', '/api/recycle-bin/clear', {}],
+            ['DELETE', '/api/checkouts/1/archive', undefined],
+            ['PUT', '/api/ai/providers/settings', { autoFallback: true }],
+            ['POST', '/api/settings', { 水价: 6 }],
+          ]) {
+            const blk = await req(m, ep, body);
+            assert.strictEqual(blk.status, 403, `R-04: 开启二次验密后 ${m} ${ep} 未传口令必须 403`);
+            assert.strictEqual(blk.json.需验证密码, true);
+          }
+          const nonSens = await req('POST', '/api/settings', { ICP备案: '测试备案号' });
+          assert.strictEqual(nonSens.status, 200, '修改非敏感外观/备案字段不应误触发二次验密拦截');
+        } finally {
+          await req('POST', '/api/settings', { 敏感操作二次验密: false, 验证密码: 'testpass1234' });
+        }
+      });
+
+      await test('AUDIT-V229-02: 逻辑边界回归（同月无bills前任退房押金、跨任退房不串档、当月无账退房应付归零、前端VM断言）', async () => {
+        const { 运行影子审计 } = require('./财务影子审计');
+        // 1. LA-01: 同月前任无 bills 退房 + 新租 + 后任再退空置
+        await req('POST', '/api/settings', { 当前月份: '2034-05' });
+        await req('POST', '/api/houses', { 房号: '801', 房型: '月租' });
+        await req('POST', '/api/rooms', {
+          房号: '801', 租客姓名: '801前任A', 月租金: 1000, 管理费: 20, 押金: 1000, 房卡押金: 0,
+          水表底度: 0, 电表底度: 0, 入住日: '2034-05-01',
+        });
+        const coA = await req('POST', '/api/checkout', {
+          房号: '801', 日期: '2034-05-05', 上月水底: 0, 上月电底: 0, 退房水底: 0, 退房电底: 0,
+          退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: true, 欠款对冲: 0,
+        });
+        assert.strictEqual(coA.status, 200);
+        await req('POST', '/api/rooms', {
+          房号: '801', 租客姓名: '801后任B', 月租金: 1200, 管理费: 20, 押金: 2000, 房卡押金: 0,
+          水表底度: 0, 电表底度: 0, 入住日: '2034-05-10',
+        });
+        const b801 = (await req('GET', `/api/bills?month=2034-05&${encodeURIComponent('房号')}=801`)).json.find(x => x.房号 === '801');
+        assert.ok(b801 && Array.isArray(b801.前任退房) && b801.前任退房.length === 1);
+        assert.strictEqual(b801.前任退房[0].新收押金, 1000, 'LA-01: 无 bills 前任退房项必须保留前任新收押金 1000');
+        const sumBeforeB = (await req('GET', '/api/summary?month=2034-05')).json.月租已收;
+        assert.ok(sumBeforeB >= 3000, `LA-01: 当月月租已收应同时计入前任 1000 与后任 2000，实际=${sumBeforeB}`);
+
+        const coB = await req('POST', '/api/checkout', {
+          房号: '801', 日期: '2034-05-20', 上月水底: 0, 上月电底: 0, 退房水底: 0, 退房电底: 0,
+          退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: true, 欠款对冲: 0,
+        });
+        assert.strictEqual(coB.status, 200);
+        const st052034 = await req('POST', '/api/settle', { 月份: '2034-05', 忽略未抄表: true });
+        assert.strictEqual(st052034.status, 200, `LA-01: 前任+后任同月均退空置后切月自检不得 409: ${JSON.stringify(st052034.json)}`);
+        assert.strictEqual(st052034.json.自检.通过, true);
+
+        // 2. LA-10: 历史遗留空账单不得错配未来入住的退房记录
+        await req('POST', '/api/settings', { 当前月份: '2034-06' });
+        await req('POST', '/api/houses', { 房号: '804', 房型: '月租' });
+        await req('POST', '/api/rooms', {
+          房号: '804', 租客姓名: '804未来客', 月租金: 1000, 管理费: 20, 押金: 1000,
+          水表底度: 0, 电表底度: 0, 入住日: '2034-08-05',
+        });
+        await req('POST', '/api/bills/collect', { 房号: '804', 月份: '2034-06', 实收: 0, 强制: false });
+        await req('POST', '/api/settings', { 当前月份: '2034-09' });
+        const co804 = await req('POST', '/api/checkout', {
+          房号: '804', 日期: '2034-09-10', 上月水底: 0, 上月电底: 0, 退房水底: 0, 退房电底: 0,
+          退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: false, 欠款对冲: 0,
+        });
+        assert.strictEqual(co804.status, 200);
+        const row804Jun = (await req('GET', '/api/bills?month=2034-06')).json.find(x => x.房号 === '804');
+        assert.ok(!row804Jun || row804Jun.退房id !== co804.json.id, 'LA-10: 2034-06 不得跨任错配 2034-08 才入住的退房记录');
+
+        // 3. LA-13: 退房当月有抄表但无月租账单/实收时，已退房行应付租金应为 0
+        await req('POST', '/api/houses', { 房号: '805', 房型: '月租' });
+        await req('POST', '/api/rooms', {
+          房号: '805', 租客姓名: '805退房客', 月租金: 700, 管理费: 20, 押金: 700, 押金不计入入住月: true,
+          水表底度: 10, 电表底度: 100, 入住日: '2034-08-05',
+        });
+        await req('POST', '/api/meters', { 房号: '805', 日期: '2034-09-05', 水表: 12, 电表: 120 });
+        await req('POST', '/api/checkout', {
+          房号: '805', 日期: '2034-09-06', 上月水底: 10, 上月电底: 100, 退房水底: 12, 退房电底: 120,
+          退房卫生费: 0, 房间损耗: 0, 退押金: true, 退房卡押金: false, 欠款对冲: 0,
+        });
+        const row805 = (await req('GET', '/api/bills?month=2034-09')).json.find(x => x.房号 === '805');
+        assert.strictEqual(row805.状态, '已退房');
+        assert.strictEqual(row805.应付租金, 0, 'LA-13: 退房月仅走退房结算单时月租表不应虚列整月应付租金');
+        assert.strictEqual(运行影子审计((await req('GET', '/api/all')).json).ok, true);
+
+        // 4. 前端核心修复 VM 断言（LA-02 / LA-03 / LA-09 / R-03）
+        const vm = require('vm');
+        const els = {};
+        const mkEl = (val = '', ds = {}) => ({ value: val, dataset: ds, style: {}, classList: { toggle: () => {} } });
+        const sb2 = {
+          console, Math, Date, Number, String, Array, Object, Set, Map, JSON, RegExp, Error, Promise, URLSearchParams, Intl,
+          全局: { settings: { 水价: 5, 电价: 1, 默认管理费: 20, 当前月份: '2034-09' } },
+          当前编辑房间id: 1, 待传附件: [], 已有附件: [], 房间模式: '普通',
+          setTimeout: () => {}, clearTimeout: () => {},
+          localStorage: { getItem: () => null, setItem: () => {} },
+          sessionStorage: { getItem: () => null, setItem: () => {} },
+          location: { replace: () => {}, reload: () => {}, hash: '' },
+          document: {
+            documentElement: { setAttribute: () => {} },
+            body: { classList: { toggle: () => {}, add: () => {}, remove: () => {} } },
+            getElementById: id => els[id] || null,
+            querySelectorAll: () => [],
+            querySelector: () => null,
+            addEventListener: () => {},
+          },
+          window: {},
+        };
+        sb2.window = sb2;
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'core.js'), 'utf8'), sb2);
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'bills.js'), 'utf8'), sb2);
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'rooms.js'), 'utf8'), sb2);
+
+        assert.ok(!sb2.状态徽章('<img src=x onerror=1>').includes('<img'), 'R-03: 状态徽章必须转义未知状态');
+        const prepSplit = sb2.预缴展示拆分({ 房租: 3000, 管理费: 60, 预缴: 3060, 预缴余额房租: 3500, 预缴余额管理费: 100, 当月预缴房租: 3000, 当月预缴管理费: 60 });
+        assert.strictEqual(prepSplit.房租显, 0);
+        assert.strictEqual(prepSplit.管理显, 0);
+        assert.strictEqual(prepSplit.预缴款, 3060, 'LA-03: 预缴展示拆分必须封顶为当月续交预缴额');
+
+        const html0 = sb2.房间表单HTML({ 房号: '806', 月租金: 1000, 管理费: 20, 押金: 500, 房卡押金: 0, 待补押金: 0, 待补房卡押金: 50 }, true);
+        assert.ok(html0.includes('id="f待补押金" step="0.01" value="0"'), 'LA-02: 待补押金为 0 时表单必须回显 0 而非空串');
+        Object.assign(els, {
+          f押金模式: mkEl('暂未交', { keepNoEntry: '0' }),
+          f月租: mkEl('1000'), f管理费: mkEl('20'), f押金: mkEl('500'), f房卡押金: mkEl('0'),
+          f待补押金: mkEl('0'), f待补房卡押金: mkEl('50'),
+          f水单价: mkEl(''), f电单价: mkEl(''), f水底: mkEl('0'), f电底: mkEl('0'),
+          f租客: mkEl('测试', {}), f电话: mkEl(''), f身份证: mkEl(''), f入住: mkEl('2034-09-01'), f到期: mkEl(''), f备注: mkEl(''),
+        });
+        const collected = sb2.收集房间数据();
+        assert.strictEqual(collected.待补押金, 0, 'LA-02: 收集房间数据必须保留待补押金 0');
+        assert.strictEqual(collected.押金不计入入住月, false, 'LA-09: 已交押金>0 时不得设 押金不计入入住月: true');
+      });
     } finally {
       await new Promise(resolve => mockAiServer.close(resolve));
     }

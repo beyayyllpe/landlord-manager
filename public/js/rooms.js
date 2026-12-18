@@ -530,7 +530,7 @@ function 房间表单HTML(r = {}, 编辑 = false, 房号控件HTML = '') {
         <div id="待补押金行" class="房表字段 整行" style="display:${有待补 ? 'grid' : 'none'};grid-template-columns:1fr 1fr;gap:12px;padding:10px 12px;border-radius:10px;background:var(--surface-muted);border:1px solid var(--border)">
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--次文字)">
             <span>待补押金（元）</span>
-            <input type="number" id="f待补押金" step="0.01" value="${Number(r.待补押金) || ''}" placeholder="默认 1 个月租金">
+            <input type="number" id="f待补押金" step="0.01" value="${r.待补押金 != null ? r.待补押金 : ''}" placeholder="默认 1 个月租金">
           </label>
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--次文字)">
             <span>待补房卡押金（元）</span>
@@ -622,6 +622,7 @@ function 收集房间数据() {
   const 暂未 = 模式 === '暂未交';
   const 保留不计 = 隐藏?.dataset?.keepNoEntry === '1';
   const 月租数 = Number(document.getElementById('f月租').value) || 0;
+  const 已交押金数 = Number(document.getElementById('f押金').value) || 0;
   const 房卡数 = Number(document.getElementById('f房卡押金').value) || 0;
   const 待押输 = document.getElementById('f待补押金')?.value;
   const 待卡输 = document.getElementById('f待补房卡押金')?.value;
@@ -630,7 +631,7 @@ function 收集房间数据() {
     管理费: document.getElementById('f管理费').value, 房卡押金: document.getElementById('f房卡押金').value,
     待补押金: 暂未 ? (待押输 !== '' && 待押输 != null ? Math.max(0, Number(待押输) || 0) : 月租数) : 0,
     待补房卡押金: 暂未 ? (待卡输 !== '' && 待卡输 != null ? Math.max(0, Number(待卡输) || 0) : (房卡数 > 0 ? 0 : 50)) : 0,
-    押金不计入入住月: 暂未 ? true : 保留不计,
+    押金不计入入住月: 暂未 ? (已交押金数 <= 0 && 房卡数 <= 0) : 保留不计,
     水费单价: document.getElementById('f水单价').value, 电费单价: document.getElementById('f电单价').value,
     分月单价: 收集分月单价(),
     水表底度: document.getElementById('f水底').value, 电表底度: document.getElementById('f电底').value,
@@ -1151,6 +1152,7 @@ window.打开退房模态 = async function(房号, 指定日期 = '') {
           <label class="退房押金项"><input type="checkbox" id="退房卡押金" checked onchange="重算退房预览()"><span class="退房勾"></span><span>房卡押金 ¥${数字(p.已交房卡押金)}（勾选退还/抵扣）</span></label>
         </div>
         ${未交押总 > 0 ? `<div class="退房提示条">合同另有未交押金 <b>¥${数字(未交押总)}</b>（${p.待补押金 > 0 ? `房屋押金 ¥${数字(p.待补押金)}` : ''}${p.待补押金 > 0 && p.待补房卡押金 > 0 ? ' + ' : ''}${p.待补房卡押金 > 0 ? `房卡 ¥${数字(p.待补房卡押金)}` : ''}）—— 因从未收取，退房已自动剔除，不计退也不计欠。</div>` : ''}
+        ${p.押金未入入住月告警 ? `<div class="退房提示条">提示：该房曾标记「押金不计入入住月」，入住月快照未计入新收押金且无补收记录，请核对押金实际收取时间后再确认退还/抵扣。</div>` : ''}
         ${p.预缴房 ? `<div class="字段" style="margin-top:8px"><label>留存金额（预缴剩余，已自动算好，可改）</label><input id="退留存" type="number" min="0" step="0.01" value="${精金额(p.预缴留存)}" oninput="重算退房预览()"></div>` : ''}
       </div>
 

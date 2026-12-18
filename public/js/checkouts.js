@@ -19,7 +19,7 @@ async function 渲染退房(容器, ctx) {
 }
 function 归档已到期(r) {
   if (!r || !r.保留至) return false;
-  const 今日 = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const 今日 = 今天();
   return String(r.保留至) < 今日;
 }
 window.过滤退房 = function() {

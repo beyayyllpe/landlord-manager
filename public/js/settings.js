@@ -2541,12 +2541,14 @@ window.添加工资分段 = async function() {
   const 新分段 = 已有 ? 分段.map(x => x.起始月份 === 起始 ? { 起始月份: 起始, 金额 } : x)
                      : [...分段, { 起始月份: 起始, 金额 }];
   const s = await api('/api/settings', { method: 'POST', body: { 工资分段: 新分段 } });
+  if (!s || s.错误) { 提示((s && s.错误) || '保存工资分段失败'); return; }
   全局.settings = s; 提示('已保存'); 刷新设置详情();
 };
 window.删除工资分段 = async function(起始) {
   if (!await 询问确认('删除工资分段', `确定删除「${转义(起始)}」这个工资分段？`)) return;
   const 新分段 = (全局.settings.工资分段 || []).filter(x => x.起始月份 !== 起始);
   const s = await api('/api/settings', { method: 'POST', body: { 工资分段: 新分段 } });
+  if (!s || s.错误) { 提示((s && s.错误) || '删除工资分段失败'); return; }
   全局.settings = s; 提示('已删除'); 刷新设置详情();
 };
 window.导出账单 = async function() {
@@ -2559,8 +2561,20 @@ window.导出账单 = async function() {
   if (类型.includes('月租')) {
     const 账单 = await api(`/api/bills?month=${月}`);
     const 在租 = 账单.filter(b => b.状态 !== '未出租');
-    const 表头 = ['房号', '交租日期', '房租', '新收押金', '管理费', '水费', '电费', '欠费滚存', '实收', '欠款', '状态'];
-    const 行们 = 在租.map(b => [b.房号, b.交租日期 || '', b.房租已预缴 ? '已预缴' : b.房租, b.新收押金 || 0, b.管理费已预缴 ? '已预缴' : b.管理费, b.水费, b.电费, b.结转 || 0, (b.实收 || 0) + (b.补缴 || 0) + (b.新收押金 || 0) + (b.预缴 || 0), b.欠款 || 0, b.状态]);
+    const 表头 = ['房号', '交租日期', '房租', '新收押金', '管理费', '水费', '电费', '房间损耗', '欠费滚存', '实收', '欠款', '状态'];
+    const 舍2 = v => Math.round((Number(v) || 0) * 100) / 100;
+    const 行们 = [];
+    for (const b of 在租) {
+      const 实收额 = 舍2((Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0));
+      行们.push([b.房号, b.交租日期 || '', b.房租已预缴 ? '已预缴' : b.房租, b.新收押金 || 0, b.管理费已预缴 ? '已预缴' : b.管理费, b.水费, b.电费, b.房间损耗 || 0, b.结转 || 0, 实收额, b.欠款 || 0, b.状态]);
+      if (Array.isArray(b.前任退房)) {
+        for (const p of b.前任退房) {
+          const 前实收 = 舍2((Number(p.实收) || 0) + (Number(p.补缴) || 0) + (Number(p.新收押金) || 0) + (Number(p.预缴) || 0));
+          if (前实收 === 0 && !p.退房日期) continue;
+          行们.push([`${b.房号}（前任退房）`, p.退房日期 || '', p.房租 || 0, p.新收押金 || 0, p.管理费 || 0, p.水费 || 0, p.电费 || 0, p.房间损耗 || 0, p.结转 || 0, 前实收, 0, '已退房']);
+        }
+      }
+    }
     块.push([['月租账单'], 表头, ...行们]);
   }
   if (类型.includes('日租')) {
@@ -3259,7 +3273,7 @@ window.核算房详情 = async function(房号, 月份) {
           <label class="房详项"><span>结转补缴（发送前/追缴）</span><input class="房详框 强" type="number" step="0.01" value="${账单记.补缴 || ''}" placeholder="0" oninput="核算草稿改('补缴',this.value)"></label>
         </div>
         <div class="房详开关行">
-          ${Number(b.补收押金) > 0 ? `<button type="button" class="btn 次 小" style="margin-right:auto" onclick="撤销划转押金('${房}','${月}',()=>核算房详情('${房}','${月}'))">撤销划入押金（¥${数字(b.补收押金)}）</button>` : ''}
+          ${Number(b.补收押金) > 0 ? `<button type="button" class="btn 次 小" style="margin-right:auto" data-room="${房}" data-month="${月}" onclick="撤销划转押金(this.dataset.room,this.dataset.month,()=>核算房详情(this.dataset.room,this.dataset.month))">撤销划入押金（¥${数字(b.补收押金)}）</button>` : ''}
           <label class="房详胶囊开关 ${账单记.强制 ? '开' : ''}"><input type="checkbox" ${账单记.强制 ? 'checked' : ''} onchange="核算草稿改('强制',this.checked);this.closest('.房详胶囊开关').classList.toggle('开',this.checked)"><span>强制核收（已结清）</span></label>
           <label class="房详胶囊开关 ${账单记.平账 ? '开' : ''}"><input type="checkbox" ${账单记.平账 ? 'checked' : ''} onchange="核算草稿改('平账',this.checked);this.closest('.房详胶囊开关').classList.toggle('开',this.checked)"><span>平账（抹平差额）</span></label>
         </div>
@@ -3268,12 +3282,12 @@ window.核算房详情 = async function(房号, 月份) {
 
   const 核验 = 错
     ? `<div class="房详核条 错">
-         <div class="房详核头"><b>✕ 未通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span><button type="button" class="btn 次 小" style="margin-left:auto" data-ai诊键="${转义(构造AI诊断Key(月份, 房号))}" onclick="触发AI核算诊断('${月}','${房}')">${有AI诊断缓存(月份, 房号) ? '✨ 查看诊断' : '✨ 智能归因诊断'}</button></div>
+         <div class="房详核头"><b>✕ 未通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span><button type="button" class="btn 次 小" style="margin-left:auto" data-ai诊键="${转义(构造AI诊断Key(月份, 房号))}" data-month="${月}" data-room="${房}" onclick="触发AI核算诊断(this.dataset.month,this.dataset.room)">${有AI诊断缓存(月份, 房号) ? '✨ 查看诊断' : '✨ 智能归因诊断'}</button></div>
          <div class="房详核文">${转义(错.问题)}</div>
          ${错.解析 ? `<div class="房详核解">${转义(错.解析)}</div>` : ''}
        </div>`
     : `<div class="房详核条 对">
-         <div class="房详核头"><b>✓ 第 1 条核验通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span>${解锁前 ? `<button type="button" class="btn 次 小" style="margin-left:auto" data-ai诊键="${转义(构造AI诊断Key(月份, 房号))}" onclick="触发AI核算诊断('${月}','${房}')">${有AI诊断缓存(月份, 房号) ? '✨ 查看解读' : '✨ 智能解读改动'}</button>` : ''}</div>
+         <div class="房详核头"><b>✓ 第 1 条核验通过</b><span>本月应付 ${b.应付租金 == null ? '—' : 核算元(b.应付租金)} ｜ 已收 ${核算元(b.已收 || 0)} ｜ 滚存 ${核算元(b.转下月 || 0)}</span>${解锁前 ? `<button type="button" class="btn 次 小" style="margin-left:auto" data-ai诊键="${转义(构造AI诊断Key(月份, 房号))}" data-month="${月}" data-room="${房}" onclick="触发AI核算诊断(this.dataset.month,this.dataset.room)">${有AI诊断缓存(月份, 房号) ? '✨ 查看解读' : '✨ 智能解读改动'}</button>` : ''}</div>
        </div>`;
 
   打开模态(`
@@ -3288,18 +3302,18 @@ window.核算房详情 = async function(房号, 月份) {
           <div class="房详副题">账单结算与收款管理</div>
         </div>
         <div class="房详切月">
-          <button type="button" class="房详月钮" onclick="核算房详情('${房}','${上月}')">← ${上月}</button>
+          <button type="button" class="房详月钮" data-room="${房}" data-month="${上月}" onclick="核算房详情(this.dataset.room,this.dataset.month)">← ${上月}</button>
           <span class="房详当前月">${月}</span>
-          <button type="button" class="房详月钮" onclick="核算房详情('${房}','${下月}')">${下月} →</button>
+          <button type="button" class="房详月钮" data-room="${房}" data-month="${下月}" onclick="核算房详情(this.dataset.room,this.dataset.month)">${下月} →</button>
         </div>
       </div>
       ${原卡}
       ${新卡}
       ${核验}
       <div class="房详底栏">
-        <button type="button" class="btn 次" onclick="核算房详情('${房}','${下月}')">改下月（${下月}）</button>
-        <button type="button" class="btn 次" onclick="核算月('${月}')">返回</button>
-        <button type="button" class="btn" onclick="核算保存房详('${房}','${月}')">保存修改</button>
+        <button type="button" class="btn 次" data-room="${房}" data-month="${下月}" onclick="核算房详情(this.dataset.room,this.dataset.month)">改下月（${下月}）</button>
+        <button type="button" class="btn 次" data-month="${月}" onclick="核算月(this.dataset.month)">返回</button>
+        <button type="button" class="btn" data-room="${房}" data-month="${月}" onclick="核算保存房详(this.dataset.room,this.dataset.month)">保存修改</button>
       </div>
     </div>`);
 
@@ -3619,7 +3633,7 @@ window.核算终端核验 = async function(月份) {
     终端.insertAdjacentHTML('beforeend', `<div class="行"><span class="时">[${t}]</span><span class="${级别}">${文}</span></div>`);
     终端.scrollTop = 终端.scrollHeight;
   };
-  const 跳 = (房, 文) => `<span class="文字链" onclick="核算房详情('${转义(房)}','${转义(月份)}')">${文}</span>`;
+  const 跳 = (房, 文) => `<span class="文字链" data-room="${转义(房)}" data-month="${转义(月份)}" onclick="核算房详情(this.dataset.room,this.dataset.month)">${文}</span>`;
   打行('info', `> 开始核验 ${转义(月份)} ...`);
   const 核 = await api('/api/audit-month', { method: 'POST', body: { 月份 } });
   if (核 && 核.错误) { 打行('err', `✕ 核验接口报错：${转义(核.错误)}`); return; }
@@ -3759,7 +3773,7 @@ function 核算支出区(月份, 列) {
   const 合计 = 列.reduce((s, t) => s + (Number(t.金额) || 0), 0);
   const 月 = 转义(月份);
   const 天数 = 核算天数(月份);
-  const 默认日期 = (() => { const 今 = new Date(); const ym = `${今.getFullYear()}-${String(今.getMonth() + 1).padStart(2, '0')}`; return ym === 月份 ? `${ym}-${String(今.getDate()).padStart(2, '0')}` : `${月份}-01`; })();
+  const 默认日期 = (() => { const 今 = 今天(); return 今.slice(0, 7) === 月份 ? 今 : `${月份}-01`; })();
   const 行 = [...列].sort(核算排序).map(t => `<div class="核算流行">
       <span class="核算流日期">${转义(t.日期 || '')}</span>
       <span class="核算流事项" title="${转义(t.事项 || t.项目 || '')}">${转义(t.事项 || t.项目 || t.类别 || t.备注 || '（未填事项）')}</span>
@@ -4116,9 +4130,9 @@ window.进入最终锁定确认 = async function(月份) {
     </div>
     <p class="核算说明">第 1、2 条核验已全部通过。请确认下方写入<b>「历史总账单」（全部账单引用）</b>的最终三个数字，点击「确定核算结果并锁定」即完成全部同步与锁定：</p>
     <div class="表单 三列" style="margin:10px 0 12px">
-      <div class="字段"><label>月租（原 ${核算元(核.旧汇总.月租)}）</label><input id="终核月租" type="number" step="0.01" value="${核.新汇总.月租}"></div>
-      <div class="字段"><label>日租（原 ${核算元(核.旧汇总.日租)}）</label><input id="终核日租" type="number" step="0.01" value="${核.新汇总.日租}"></div>
-      <div class="字段"><label>支出（原 ${核算元(核.旧汇总.支出)}）</label><input id="终核支出" type="number" step="0.01" value="${核.新汇总.支出}"></div>
+      <div class="字段"><label>月租（原 ${核算元(核.旧汇总.月租)}）</label><input id="终核月租" type="number" step="0.01" value="${核.新汇总.月租}" data-orig="${核.新汇总.月租}"></div>
+      <div class="字段"><label>日租（原 ${核算元(核.旧汇总.日租)}）</label><input id="终核日租" type="number" step="0.01" value="${核.新汇总.日租}" data-orig="${核.新汇总.日租}"></div>
+      <div class="字段"><label>支出（原 ${核算元(核.旧汇总.支出)}）</label><input id="终核支出" type="number" step="0.01" value="${核.新汇总.支出}" data-orig="${核.新汇总.支出}"></div>
     </div>
     <div class="核算段"><div class="核算段题">本次修改详情（${变动行.length} 间房有变动）</div>${变动摘要}</div>
     <div class="核算底栏">
@@ -4164,6 +4178,16 @@ window.应用核算结果 = async function(月份, 以快照为准, 同时锁定
     体.月租 = el月.value;
     体.日租 = el日.value;
     体.支出 = el支.value;
+    const 有改 = [
+      ['月租', el月.value, el月.dataset?.orig],
+      ['日租', el日.value, el日.dataset?.orig],
+      ['支出', el支.value, el支.dataset?.orig],
+    ].filter(([, v, o]) => o != null && o !== '' && Math.abs((Number(v) || 0) - (Number(o) || 0)) > 0.01);
+    if (有改.length) {
+      const 确认 = await 询问确认('确认手动覆盖汇总？', `你手工修改了汇总数字（${有改.map(([k, v, o]) => `${k} ¥${o} → ¥${v}`).join('、')}），将与系统明细核算值不一致并记录操作日志，确定继续？`);
+      if (!确认) return;
+      体.允许覆盖汇总 = true;
+    }
   }
   const r = await api('/api/audit-month/apply', { method: 'POST', body: 体 });
   if (r && r.错误) { 提示(r.错误); return; }
@@ -4217,7 +4241,8 @@ window.切换房型 = async function(id, 当前, 房号) {
       if (!await 询问确认('确认切换房型？', `房号「<b>${转义(房号)}</b>」当前${态文}，切换为「${新}」后将不再显示在日租房态，确定继续？`)) return;
     }
   }
-  await api(`/api/houses/${id}`, { method: 'PUT', body: { 房型: 新 } });
+  const r = await api(`/api/houses/${id}`, { method: 'PUT', body: { 房型: 新 } });
+  if (!r || r.错误) { 提示((r && r.错误) || '切换房型失败'); return; }
   提示('已切换为' + 新); 刷新设置详情();
 };
 

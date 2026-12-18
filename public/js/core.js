@@ -234,7 +234,7 @@ function 中文日期(日期) { if (!日期) return ''; const [y, m, d] = String
 function 中文年月(月份) { if (!月份) return ''; const [y, m] = String(月份).split('-'); return `${y}年${Number(m)}月`; }
 function 状态徽章(状态) {
   const map = { '已核收': '<span class="徽章 已核收">已核收</span>', '新租': '<span class="徽章 新租">新租</span>', '未交': '<span class="徽章 未交">未交</span>', '欠款': '<span class="徽章 欠款">欠款</span>', '未出租': '<span class="徽章 未出租">未出租</span>', '已退房': '<span class="徽章 已退房">已退房</span>' };
-  return map[状态] || 状态;
+  return map[状态] || 转义(状态);
 }
 
 // ============ 模态框 ============

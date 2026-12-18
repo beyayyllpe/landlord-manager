@@ -1388,6 +1388,7 @@ window.追缴 = async function(房号, 来自详情 = false) {
       <div class="追缴摘卡">
         ${账单欠 > 0 ? `<div class="追缴摘行"><span>${未抄 ? '上月结转待清' : '当前账单欠款'}</span><b class="红">¥${数字(账单欠)}</b></div>` : ''}
         ${押金欠 > 0 ? `<div class="追缴摘行"><span>押金未结清${押金明 ? `（${转义(押金明)}）` : ''}</span><b class="红">¥${数字(押金欠)}</b></div>` : ''}
+        ${(结转剩 <= 0 && 押金欠 <= 0) ? `<div class="追缴摘行" style="font-size:12px;color:var(--ink-3)"><span>当前无上月结转与待补押金，本次收款将记入「补缴」；如为当月首期/整月房租请优先点「核收」录入</span></div>` : ''}
         <div class="追缴摘行" style="font-size:12px;color:var(--ink-3)"><span>${口径提示}</span></div>
       </div>
       <label class="划押卡" for="追缴金额">

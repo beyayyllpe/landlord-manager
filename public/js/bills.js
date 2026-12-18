@@ -21,10 +21,14 @@ function 追缴拆分显示(b) {
 function 预缴展示拆分(b) {
   const 预缴总 = Math.max(0, Number(b.预缴) || 0);
   if (!(预缴总 > 0)) return { 有预缴: false, 房租显: b.房租, 管理显: b.管理费, 预缴款: 0, 预缴说明: '', 预缴总: 0 };
-  const 预房余 = Math.max(0, Number(b.预缴余额房租) || 0);
-  const 预管余 = Math.max(0, Number(b.预缴余额管理费) || 0);
-  const 房租显 = Math.max(0, Math.round(((Number(b.房租) || 0) - 预房余) * 100) / 100);
-  const 管理显 = Math.max(0, Math.round(((Number(b.管理费) || 0) - 预管余) * 100) / 100);
+  const 房租值 = Math.max(0, Number(b.房租) || 0);
+  const 管理值 = Math.max(0, Number(b.管理费) || 0);
+  const 预房上限 = b.当月预缴房租 != null ? Math.min(房租值, Math.max(0, Number(b.当月预缴房租) || 0)) : Math.min(房租值, 预缴总);
+  const 预房余 = Math.min(Math.max(0, Number(b.预缴余额房租) || 0), 预房上限);
+  const 预管上限 = b.当月预缴管理费 != null ? Math.min(管理值, Math.max(0, Number(b.当月预缴管理费) || 0)) : Math.min(管理值, Math.max(0, 预缴总 - 预房余));
+  const 预管余 = Math.min(Math.max(0, Number(b.预缴余额管理费) || 0), 预管上限);
+  const 房租显 = Math.max(0, Math.round((房租值 - 预房余) * 100) / 100);
+  const 管理显 = Math.max(0, Math.round((管理值 - 预管余) * 100) / 100);
   const 预缴款 = Math.round((预房余 + 预管余) * 100) / 100;
   const 预缴说明 = [预房余 > 0 ? `房租 ¥${数字(预房余)}` : '', 预管余 > 0 ? `管理费 ¥${数字(预管余)}` : ''].filter(Boolean).join(' + ');
   return { 有预缴: true, 房租显, 管理显, 预缴款, 预缴说明, 预缴总 };

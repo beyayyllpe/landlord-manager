@@ -428,7 +428,14 @@ window.切换前任展开 = function(键) {
 // 月租表（独立导航页「月租」可编辑；「汇总」页引用为只读）
 function 月租表HTML(账单, 月, 只读, 嵌入工具栏 = '') {
   const 在租账单 = 账单.filter(b => b.状态 !== '未出租');
-  const 应收分 = 在租账单.reduce((s, b) => s + Math.round((Number(b.应付租金) || 0) * 100), 0);
+  const 目标月 = String(月 || '').slice(0, 7);
+  const 应收分 = 在租账单.reduce((s, b) => {
+    if (b.状态 === '已退房' && String(b.退房日期 || '').slice(0, 7) === 目标月) {
+      const 本实收 = (Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0);
+      if (本实收 <= 0) return s;
+    }
+    return s + Math.round((Number(b.应付租金) || 0) * 100);
+  }, 0);
   const 实收分 = 在租账单.reduce((s, b) => {
     const 前任分 = Array.isArray(b.前任退房) ? b.前任退房.reduce((ps, p) => ps + Math.round(((Number(p.实收) || 0) + (Number(p.补缴) || 0) + (Number(p.新收押金) || 0) + (Number(p.预缴) || 0)) * 100), 0) : 0;
     return s + Math.round(((Number(b.实收) || 0) + (Number(b.补缴) || 0) + (Number(b.新收押金) || 0) + (Number(b.预缴) || 0)) * 100) + 前任分;
@@ -881,7 +888,7 @@ function 更新AI分析头部控件() {
     if (可用.length) {
       渠道盒.innerHTML = `<div class="ai渠选壳">
         <select id="ai分析渠道选" class="ai渠选精修" onchange="切换AI分析渠道(this.value)">
-          <option value="" ${!st.选渠道 ? 'selected' : ''}>${可用.length > 1 ? '自动（主用优先容灾）' : `${可用[0].name} · ${可用[0].model}`}</option>
+          <option value="" ${!st.选渠道 ? 'selected' : ''}>${可用.length > 1 ? '自动（主用优先容灾）' : `${转义(可用[0].name)} · ${转义(可用[0].model)}`}</option>
           ${可用.length > 1 ? 可用.map(p => `<option value="${转义(p.id)}" ${st.选渠道 === p.id ? 'selected' : ''}>${转义(p.name)}${p.isPrimary ? ' [首选]' : ''} · ${转义(p.model)}</option>`).join('') : ''}
         </select>
         <svg class="ai渠选箭" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>

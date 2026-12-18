@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const net = require('net');
 const { execFile, execFileSync } = require('child_process');
 const { AsyncLocalStorage } = require('async_hooks');
 const 请求上下文 = new AsyncLocalStorage();
@@ -611,24 +612,29 @@ function 是可信反代(ip) {
   if (!norm) return false;
   return 可信反代集合().has(norm);
 }
+function 是合法IP(s) {
+  return Boolean(s) && net.isIP(s) !== 0;
+}
 function 取客户端IP(req) {
   const 直连 = String((req.socket && req.socket.remoteAddress) || '').trim().replace(/^::ffff:/, '');
   if (!是可信反代(直连)) return 直连;
   // 默认不采信外部可伪造的 CF-Connecting-IP，仅当明确部署在 Cloudflare 后并开启 TRUST_CF_HEADER=1 时才读取
   if (process.env.TRUST_CF_HEADER === '1' && req.headers['cf-connecting-ip']) {
     const cf = String(req.headers['cf-connecting-ip']).trim().replace(/^::ffff:/, '');
-    if (cf) return cf;
+    if (是合法IP(cf)) return cf;
   }
+  // 最末跳可信反代覆盖写入的 X-Real-IP（非回环/非反代自身 IP）优先于可追加的 XFF
+  const realIp = String(req.headers['x-real-ip'] || '').trim().replace(/^::ffff:/, '');
+  if (是合法IP(realIp) && !是可信反代(realIp)) return realIp;
   const xff = String(req.headers['x-forwarded-for'] || '');
   if (xff) {
-    const parts = xff.split(',').map(s => s.trim().replace(/^::ffff:/, '')).filter(Boolean);
+    const parts = xff.split(',').map(s => s.trim().replace(/^::ffff:/, '')).filter(是合法IP);
     for (let i = parts.length - 1; i >= 0; i--) {
       if (!是可信反代(parts[i])) return parts[i];
     }
     if (parts.length) return parts[0];
   }
-  const realIp = String(req.headers['x-real-ip'] || '').trim().replace(/^::ffff:/, '');
-  return realIp || 直连;
+  return 是合法IP(realIp) ? realIp : 直连;
 }
 function 写登录Cookie(res, req, token) {
   const 属性 = [`${会话Cookie名}=${encodeURIComponent(token)}`, 'HttpOnly', 'Path=/', 'SameSite=Lax', `Max-Age=${会话有效期秒}`];
@@ -1826,6 +1832,9 @@ function 断言账务不变量(data) {
       if ((Number(b.实收) || 0) < 0 || (Number(b.补收押金) || 0) < 0 || (Number(b.补缴) || 0) < 0) {
         throw new Error(`账务不变量破坏：月账单 ${b.房号 || ''}(${b.月份 || ''}) 实收/补缴/补收押金为负`);
       }
+      if ((Number(b.结转) || 0) < 0 || (Number(b.转下月) || 0) < 0) {
+        throw new Error(`账务不变量破坏：月账单 ${b.房号 || ''}(${b.月份 || ''}) 结转/转下月为负`);
+      }
     }
   }
   for (const [表名, 字段列表] of [
@@ -1871,7 +1880,24 @@ function 断言账务不变量(data) {
       }
     }
   }
-  for (const [表名, 列表] of [['房源', data.房源], ['rooms', data.rooms]]) {
+  if (Array.isArray(data.日租预订)) {
+    for (const bk of data.日租预订) {
+      if (!bk || typeof bk !== 'object') continue;
+      if (!Number.isFinite(Number(bk.金额)) || Number(bk.金额) <= 0) {
+        throw new Error(`账务不变量破坏：日租预订 id=${bk.id || ''} 金额非法`);
+      }
+      if (bk.定金 !== undefined && bk.定金 !== null && bk.定金 !== '') {
+        const dj = Number(bk.定金);
+        if (!Number.isFinite(dj) || dj < 0) {
+          throw new Error(`账务不变量破坏：日租预订 id=${bk.id || ''} 定金非法`);
+        }
+      }
+    }
+  }
+  for (const [表名, 列表] of [
+    ['房源', data.房源], ['rooms', data.rooms], ['bills', data.bills],
+    ['meters', data.meters], ['daily', data.daily], ['退房记录', data.退房记录], ['日租预订', data.日租预订],
+  ]) {
     if (!Array.isArray(列表)) continue;
     for (const item of 列表) {
       if (item && item.房号 != null && /['"<>\r\n\0]/.test(String(item.房号))) {
@@ -1879,6 +1905,18 @@ function 断言账务不变量(data) {
       }
     }
   }
+}
+
+const 合法房号正则 = /^[\u4e00-\u9fa5A-Za-z0-9_-]{1,20}$/;
+function 校验合法且存在房号(data, rawRoom) {
+  const 房号 = String(rawRoom == null ? '' : rawRoom).trim();
+  if (!房号 || !合法房号正则.test(房号)) return { ok: false, 错误: '房号格式无效' };
+  const 存在 = (data.房源 || []).some(h => h && h.房号 === 房号)
+    || (data.rooms || []).some(r => r && r.房号 === 房号)
+    || (data.退房记录 || []).some(c => c && c.房号 === 房号)
+    || (data.bills || []).some(b => b && b.房号 === 房号);
+  if (!存在) return { ok: false, 错误: `房号「${房号}」不存在，请先在房源管理中添加` };
+  return { ok: true, 值: 房号 };
 }
 
 function 写数据(data, 选项 = {}) {
@@ -2168,7 +2206,7 @@ function 构造前任退房项(data, 记, 月份) {
       租客: 记.租客 || (记.房间快照 && 记.房间快照.租客姓名) || '',
       当月状态: '已退房',
       房租: 0, 管理费: 0, 水费: 0, 电费: 0,
-      新收押金: 0, 补收押金: 0, 预缴: 0,
+      新收押金: 跨月 ? 0 : 退房快照净押金(data, 记, 月), 补收押金: 0, 预缴: 0,
       实收: 0, 补缴: 0, 结转: 0, 应付租金: 0,
     };
   const 倒补 = 取退房倒补摘要(data, 记, 月);
@@ -2324,6 +2362,7 @@ function 生成账单(data, 房, 月份) {
     // 预缴：免缴月份让前端显示「已预缴」而不是 0；余额用于退房结算
     房租已预缴: 预缴态.房租已预缴, 管理费已预缴: 预缴态.管理费已预缴,
     预缴余额房租: 预缴态.房租余额, 预缴余额管理费: 预缴态.管理费余额,
+    当月预缴房租: 预缴态.当月预缴房租, 当月预缴管理费: 预缴态.当月预缴管理费,
     收款日期: 记录.收款日期 || '', 账务备注: String(记录.账务备注 || ''), 月份,
     前任退房: (data.退房记录 || [])
       .filter(记 => {
@@ -2375,7 +2414,11 @@ function 找退房记录(data, 房号, 月份) {
     return String(b.日期 || '').localeCompare(String(a.日期 || ''));
   });
   if (匹配.length) return 匹配[0];
-  const 兜 = 候.filter(记 => !记.日期 || String(记.日期).slice(0, 7) >= 月份).sort((a, b) => String(a.日期 || '').localeCompare(String(b.日期 || '')));
+  const 兜 = 候.filter(记 => {
+    const 入 = 记.房间快照.入住日 ? String(记.房间快照.入住日).slice(0, 7) : '';
+    const 退 = 记.日期 ? String(记.日期).slice(0, 7) : '';
+    return (!入 || 入 <= 月份) && (!退 || 退 >= 月份);
+  }).sort((a, b) => String(a.日期 || '').localeCompare(String(b.日期 || '')));
   return 兜[0] || null;
 }
 function 找换房原快照(data, 房号, 月份) {
@@ -2400,8 +2443,12 @@ function 生成已退房账单(data, 房号, 月份, b) {
     const 算 = 生成账单(data, { ...记.房间快照, _退房记录id: 记.id, _退房截止月: 退截止 }, 月份);
     const 倒补 = 取退房倒补摘要(data, 记, 月份);
     const 加实收 = (倒补 && 倒补.命中) ? 倒补.当月实收 : 0;
+    const 是无账当月退 = 退截止 === String(月份 || '').slice(0, 7)
+      && !记.退房当月账单
+      && !(Number(算.实收) > 0 || Number(算.补缴) > 0 || Number(算.新收押金) > 0 || Number(算.预缴) > 0 || Number(算.结转) > 0 || Number(算.转下月) > 0 || 加实收 > 0 || 算.平账 || (b && b.强制));
     return {
       ...算,
+      ...(是无账当月退 ? { 应付租金: 0, 欠款: 0 } : {}),
       实收: 舍入((Number(算.实收) || 0) + 加实收),
       状态: '已退房',
       当月状态: 算.状态,
@@ -2791,6 +2838,10 @@ app.post('/api/settings', (req, res) => {
     变更项.push(k === 'TurnstileSecretKey' ? 'TurnstileSecretKey(已更新)' : k);
     变更明细.push(敏感或复合.has(k) ? `${k}: 已更新` : `${k}: ${旧 ?? '空'} → ${新 ?? '空'}`);
   }
+  const 需验密设置键 = new Set(['TurnstileSecretKey', '水价', '电价', '工资分段', '房租成本分段']);
+  if (Object.keys(补丁).some(k => 需验密设置键.has(k) && !值相等(data.settings[k], 补丁[k]))) {
+    if (需要二次验密拦截(req, res, data)) return;
+  }
   记录全局价格变更(data, 补丁, 补丁.当前月份 ? String(补丁.当前月份).slice(0, 7) : data.settings.当前月份);
   Object.assign(data.settings, 补丁);
   if (变更项.length > 0) {
@@ -3113,7 +3164,7 @@ function 规范化分月单价(list) {
   return { 列表: 结果, 错误: '' };
 }
 function 规范化房间数值字段(目标) {
-  const 数值键 = ['月租金', '管理费', '押金', '房卡押金', '待补押金', '待补房卡押金', '水费单价', '电费单价'];
+  const 数值键 = ['月租金', '管理费', '押金', '房卡押金', '待补押金', '待补房卡押金', '水费单价', '电费单价', '水表底度', '电表底度'];
   for (const k of 数值键) {
     if (目标[k] === undefined || 目标[k] === '' || 目标[k] === null) continue;
     const n = Number(目标[k]);
@@ -3649,17 +3700,59 @@ function 统计附件大小() {
   走(归档根目录);
   return { 总字节, 文件数 };
 }
-// 镜像还原附件与归档：仅在备份包含「文件」字段时调用，先清空当前在租附件与归档目录，再按备份写回，避免残留备份里没有的旧归档
+// 镜像还原附件与归档：仅在备份包含「文件」字段时调用，先在临时 staging 目录写齐再与正式目录原子互换，避免写盘中途异常导致丢档
 function 还原附件文件(文件表) {
-  fs.rmSync(附件在租目录, { recursive: true, force: true });
-  fs.rmSync(归档根目录, { recursive: true, force: true });
-  for (const [相对, b64] of Object.entries(文件表 || {})) {
-    const 安全 = 附件库.安全相对路径(相对);
-    if (!安全 || typeof b64 !== 'string') continue;
-    const p = path.join(数据目录, 安全);
-    if (!p.startsWith(数据目录 + path.sep)) continue;
-    确保目录(path.dirname(p));
-    fs.writeFileSync(p, Buffer.from(b64, 'base64'));
+  const 暂存根 = path.join(数据目录, `.restore-stage-${process.pid}-${Date.now()}`);
+  const 旧在租 = path.join(数据目录, `.restore-old-active-${process.pid}-${Date.now()}`);
+  const 旧归档 = path.join(数据目录, `.restore-old-archive-${process.pid}-${Date.now()}`);
+  const 移动还原 = (源, 目标) => {
+    if (fs.existsSync(源)) fs.renameSync(源, 目标);
+  };
+  let 已换在租 = false;
+  let 已换归档 = false;
+  try {
+    确保目录(暂存根);
+    for (const [相对, b64] of Object.entries(文件表 || {})) {
+      const 安全 = 附件库.安全相对路径(相对);
+      if (!安全 || typeof b64 !== 'string') continue;
+      const p = path.join(暂存根, 安全);
+      if (!p.startsWith(暂存根 + path.sep)) continue;
+      确保目录(path.dirname(p));
+      fs.writeFileSync(p, Buffer.from(b64, 'base64'));
+    }
+    const 暂在租 = path.join(暂存根, '附件', '在租');
+    const 暂归档 = path.join(暂存根, '归档');
+    const 暂校验 = path.join(暂存根, '附件', '密钥校验.json');
+    移动还原(附件在租目录, 旧在租);
+    已换在租 = true;
+    if (fs.existsSync(暂在租)) {
+      确保目录(path.dirname(附件在租目录));
+      fs.renameSync(暂在租, 附件在租目录);
+    }
+    移动还原(归档根目录, 旧归档);
+    已换归档 = true;
+    if (fs.existsSync(暂归档)) {
+      确保目录(path.dirname(归档根目录));
+      fs.renameSync(暂归档, 归档根目录);
+    }
+    if (fs.existsSync(暂校验)) {
+      确保目录(附件根目录);
+      fs.copyFileSync(暂校验, path.join(附件根目录, '密钥校验.json'));
+    }
+    fs.rmSync(旧在租, { recursive: true, force: true });
+    fs.rmSync(旧归档, { recursive: true, force: true });
+  } catch (e) {
+    if (已换在租) {
+      try { fs.rmSync(附件在租目录, { recursive: true, force: true }); } catch {}
+      try { 移动还原(旧在租, 附件在租目录); } catch {}
+    }
+    if (已换归档) {
+      try { fs.rmSync(归档根目录, { recursive: true, force: true }); } catch {}
+      try { 移动还原(旧归档, 归档根目录); } catch {}
+    }
+    throw e;
+  } finally {
+    try { fs.rmSync(暂存根, { recursive: true, force: true }); } catch {}
   }
 }
 
@@ -3719,9 +3812,9 @@ app.delete('/api/rooms/:id/attachments/:pid', (req, res) => {
   if (!条) return res.status(404).json({ 错误: '附件不存在' });
   房.附件 = 房.附件.filter(a => a.pid !== req.params.pid);
   const 文件 = 附件绝对路径(条.路径);
-  if (文件) fs.rmSync(文件, { force: true });
   记操作日志(data, 当前操作人(), '删除附件', 房.房号, `${条.类型}：${条.名称}`);
   写数据(data);
+  if (文件) fs.rmSync(文件, { force: true });
   res.json({ ok: true, 附件: 房.附件 });
 });
 // 退租快照（解密后的 HTML；同时支持 query ?dir= 与路径参数，兼容两层 房号/租期 目录）
@@ -3873,6 +3966,14 @@ app.get('/api/checkout/preview', (req, res) => {
     起度来源 = '最近抄表';
   }
 
+  const 入住月_p = 房.入住日 ? String(房.入住日).slice(0, 7) : '';
+  const 已交押总_p = 舍入((Number(房.押金) || 0) + (Number(房.房卡押金) || 0));
+  const 待补总_p = 舍入((Number(房.待补押金) || 0) + (Number(房.待补房卡押金) || 0));
+  const 入住快照_p = 入住月_p ? (data.月度快照 || []).find(k => k.月份 === 入住月_p) : null;
+  const 入住行_p = 入住快照_p && Array.isArray(入住快照_p.账单) ? 入住快照_p.账单.find(x => x.房号 === 房.房号) : null;
+  const 本任补收_p = (data.bills || []).filter(x => x.房号 === 房.房号 && x.月份 && (!入住月_p || x.月份 >= 入住月_p)).reduce((s, x) => s + Math.max(0, Number(x.补收押金) || 0), 0);
+  const 押金未入入住月告警 = Boolean(房.押金不计入入住月 && 已交押总_p > 0 && 待补总_p <= 0 && 本任补收_p <= 0 && (!入住行_p || (Number(入住行_p.新收押金) || 0) <= 0));
+
   res.json({
     房号: 房.房号,
     租客姓名: 房.租客姓名 || '',
@@ -3886,6 +3987,7 @@ app.get('/api/checkout/preview', (req, res) => {
     已交房卡押金: Math.max(0, 舍入(Number(房.房卡押金) || 0)),
     待补押金: Math.max(0, 舍入(Number(房.待补押金) || 0)),
     待补房卡押金: Math.max(0, 舍入(Number(房.待补房卡押金) || 0)),
+    押金未入入住月告警,
     预缴房: Boolean(预缴 && 预缴.笔数 > 0),
     预缴留存: Math.max(0, 舍入(Number(预缴 && 预缴.余额) || 0)),
     水价,
@@ -4247,11 +4349,13 @@ app.post('/api/checkouts/undo/:id', (req, res) => {
   // 退房超过 3 天不再允许撤销（防止旧账被误动，也避免拿错流水）
   if (记录.日期 && 距今天数(记录.日期) > 3) return res.status(400).json({ 错误: `退房已超过 3 天，不能再撤销（如需恢复请去「房间档案 → 添加租户」手动重建 ${记录.房号}）` });
   if (data.rooms.some(r => r.房号 === 记录.房号)) return res.status(400).json({ 错误: `房号「${记录.房号}」已在租，无法撤销退房` });
-  if (记录.归档目录) {
-    for (const a of (记录.附件 || [])) 移动附件(a, '附件/在租');
-    删除归档目录(记录.归档目录);
+  const 原归档目录 = 记录.归档目录 || '';
+  const 原附件们 = (记录.附件 || []).map(a => ({ ...a }));
+  if (记录.附件) {
+    记录.房间快照.附件 = 原归档目录
+      ? 原附件们.map(a => ({ ...a, 路径: `附件/在租/${a.pid}.enc` }))
+      : 原附件们.map(a => ({ ...a }));
   }
-  if (记录.附件) 记录.房间快照.附件 = (记录.附件 || []).map(a => ({ ...a }));
   data.rooms.push(记录.房间快照); // 恢复房间为在租
   if (data.settings && Array.isArray(data.settings.空置脏房)) {
     data.settings.空置脏房 = data.settings.空置脏房.filter(x => x !== 记录.房号);
@@ -4276,6 +4380,10 @@ app.post('/api/checkouts/undo/:id', (req, res) => {
   data.待归档 = (data.待归档 || []).filter(x => x.记录id != req.params.id);
   记操作日志(data, 当前操作人(), '撤销月租退房', `${记录.房号} (${记录.租客 || '—'})`, `原退房日:${记录.日期}`);
   写数据(data);
+  if (原归档目录) {
+    for (const a of 原附件们) 移动附件(a, '附件/在租');
+    删除归档目录(原归档目录);
+  }
   res.json({ ok: true, 房号: 记录.房号 });
 });
 // 退房倒补处理：核收进当月月租实收 / 平账核销（不计实收）
@@ -4392,9 +4500,9 @@ app.delete('/api/checkouts/:id', (req, res) => {
   if (记录 && 记录.倒补核收月份 && 月份已锁定(data, 记录.倒补核收月份)) {
     return res.status(400).json({ 错误: `该退房记录已将倒补款核收入已锁定月份（${记录.倒补核收月份}），请先在设置里解锁后再删除` });
   }
+  const 删归档 = 记录 ? (记录.归档目录 || '') : '';
+  const 删附件路径 = 记录 ? (记录.附件 || []).map(a => a.路径).filter(Boolean) : [];
   if (记录) {
-    if (记录.归档目录) 删除归档目录(记录.归档目录);
-    for (const a of (记录.附件 || [])) { const f = 附件绝对路径(a.路径); if (f) fs.rmSync(f, { force: true }); }
     const 可恢复副本 = { ...记录, 归档目录: '', 附件: [], 归档状态: 记录.归档目录 ? '已清理' : (记录.归档状态 || '') };
     if (可恢复副本.房间快照 && 可恢复副本.房间快照.附件) {
       可恢复副本.房间快照 = { ...可恢复副本.房间快照, 附件: [] };
@@ -4410,16 +4518,19 @@ app.delete('/api/checkouts/:id', (req, res) => {
   data.待归档 = (data.待归档 || []).filter(x => x.记录id != req.params.id);
   data.退房记录 = data.退房记录.filter(r => r.id != req.params.id);
   if (记录) 记操作日志(data, 当前操作人(), '删除退房记录', `${记录.房号} (${记录.租客 || '—'})`, `退房日:${记录.日期}`);
-  写数据(data); res.json({ ok: true });
+  写数据(data);
+  if (删归档) 删除归档目录(删归档);
+  for (const 路 of 删附件路径) { const f = 附件绝对路径(路); if (f) fs.rmSync(f, { force: true }); }
+  res.json({ ok: true });
 });
 // 仅手动删除归档文件夹与附件（完整保留退房结算单与财务流水）
 app.delete('/api/checkouts/:id/archive', (req, res) => {
   const data = 读数据();
+  if (需要二次验密拦截(req, res, data)) return;
   const 记录 = data.退房记录.find(r => r.id == req.params.id);
   if (!记录) return res.status(404).json({ 错误: '退房记录不存在' });
   const 原目录 = 记录.归档目录 || '';
-  if (原目录) 删除归档目录(原目录);
-  for (const a of (记录.附件 || [])) { const f = 附件绝对路径(a.路径); if (f) fs.rmSync(f, { force: true }); }
+  const 原附件路径 = (记录.附件 || []).map(a => a.路径).filter(Boolean);
   记录.归档目录 = '';
   记录.附件 = [];
   记录.保留至 = '';
@@ -4428,6 +4539,8 @@ app.delete('/api/checkouts/:id/archive', (req, res) => {
   data.待归档 = (data.待归档 || []).filter(x => x.记录id != req.params.id);
   记操作日志(data, 当前操作人(), '手动清理退房归档', `${记录.房号} (${记录.租客 || '—'})`, 原目录 || '待归档');
   写数据(data);
+  if (原目录) 删除归档目录(原目录);
+  for (const 路 of 原附件路径) { const f = 附件绝对路径(路); if (f) fs.rmSync(f, { force: true }); }
   res.json({ ok: true, 记录 });
 });
 
@@ -4440,7 +4553,10 @@ app.get('/api/meters', (req, res) => {
 });
 app.post('/api/meters', (req, res) => {
   const data = 读数据();
-  const { 房号, 水表, 电表, 日期, 上月水表, 上月电表 } = req.body;
+  const 房检 = 校验合法且存在房号(data, req.body && req.body.房号);
+  if (!房检.ok) return res.status(400).json({ 错误: 房检.错误 });
+  const 房号 = 房检.值;
+  const { 水表, 电表, 日期, 上月水表, 上月电表 } = req.body;
   const 房 = data.rooms.find(r => r.房号 === 房号);
   // 抄表日期按交租日（入住日日号，按当月天数夹紧）落到当前月份；无入住日则用传入日期或今天
   let 抄表日期 = String(日期 || '').trim() || 今天();
@@ -4593,7 +4709,11 @@ app.get('/api/bills', (req, res) => {
   res.json(账单.map(x => 补齐快照押金展示字段(data, x, x.月份 || 月份)));
 });
 app.post('/api/bills/collect', (req, res) => {
-  const data = 读数据(); const { 房号, 实收, 强制, 平账, 房间损耗, 损耗说明, 收款日期, 水费单价, 电费单价, 月租覆盖, 管理费覆盖, 账务备注 } = req.body;
+  const data = 读数据();
+  const 房检 = 校验合法且存在房号(data, req.body && req.body.房号);
+  if (!房检.ok) return res.status(400).json({ 错误: 房检.错误 });
+  const 房号 = 房检.值;
+  const { 实收, 强制, 平账, 房间损耗, 损耗说明, 收款日期, 水费单价, 电费单价, 月租覆盖, 管理费覆盖, 账务备注 } = req.body;
   const 月检 = 校验年月(req.body.月份);
   if (!月检.ok) return res.status(400).json({ 错误: 月检.错误 });
   const 月份 = 月检.值;
@@ -4638,7 +4758,7 @@ app.post('/api/bills/collect', (req, res) => {
     if (v === '' || v === null) delete 记录[k];
     else 记录[k] = 舍入(Number(v));
   }
-  记财务(记录, '核收', 记录.实收, 记录.收款日期);
+  if (旧态.实收 !== (Number(记录.实收) || 0)) 记财务(记录, '核收', Number(记录.实收) || 0, 记录.收款日期);
   const 差异项 = [];
   const 新实收 = Number(记录.实收) || 0;
   const 新损耗 = Number(记录.房间损耗) || 0;
@@ -4706,7 +4826,10 @@ const 已处理追缴 = new Map();
 const 已处理滚存 = new Map();
 app.post('/api/bills/arrears', (req, res) => {
   const data = 读数据();
-  const { 房号, 金额, requestId } = req.body;
+  const 房检 = 校验合法且存在房号(data, req.body && req.body.房号);
+  if (!房检.ok) return res.status(400).json({ 错误: 房检.错误 });
+  const 房号 = 房检.值;
+  const { 金额, requestId } = req.body;
   const 月检 = 校验年月(req.body.月份);
   if (!月检.ok) return res.status(400).json({ 错误: 月检.错误 });
   const 月份 = 月检.值;
@@ -4801,7 +4924,10 @@ app.post('/api/bills/carry', (req, res) => {
 // 只把差额写入账单，并同步到下月「结转」，因此下月已锁定时拒绝修改滚存。
 app.post('/api/bills/adjust', (req, res) => {
   const data = 读数据();
-  const { 房号, 补缴, 转下月, 结转, 同步下月结转, 抄表前, 日期 } = req.body;
+  const 房检 = 校验合法且存在房号(data, req.body && req.body.房号);
+  if (!房检.ok) return res.status(400).json({ 错误: 房检.错误 });
+  const 房号 = 房检.值;
+  const { 补缴, 转下月, 结转, 同步下月结转, 抄表前, 日期 } = req.body;
   const 月检 = 校验年月(req.body.月份);
   if (!月检.ok) return res.status(400).json({ 错误: 月检.错误 });
   const 月份 = 月检.值;
@@ -5337,7 +5463,12 @@ app.post('/api/bookings', (req, res) => {
   const 入检 = 校验日期(req.body.入住日);
   if (!入检.ok) return res.status(400).json({ 错误: `入住日：${入检.错误}` });
   const 入住日 = 入检.值;
-  const 天数 = Math.max(0, Number(req.body.天数) || 0);
+  let 天数 = 0;
+  if (req.body.天数 !== undefined && req.body.天数 !== null && req.body.天数 !== '') {
+    const 天Raw = Number(req.body.天数);
+    if (!Number.isFinite(天Raw) || 天Raw < 0 || 天Raw > 366) return res.status(400).json({ 错误: '预订天数无效' });
+    天数 = Math.round(天Raw);
+  }
   let 离店日 = '';
   if (req.body.离店日 !== undefined && req.body.离店日 !== null && String(req.body.离店日).trim() !== '') {
     const 离检 = 校验日期(req.body.离店日);
@@ -5348,14 +5479,25 @@ app.post('/api/bookings', (req, res) => {
   }
   const { 客户, 电话, 身份证, 客人们 } = 规范化预订客人们(req.body);
   const 渠道 = String(req.body.渠道 || '电话').trim() || '电话';
-  const 人数 = Math.max(1, Number(req.body.人数) || 1);
-  const 金额 = 舍入(Number(req.body.金额) || 0);
-  const 定金 = 舍入(Math.max(0, Number(req.body.定金) || 0));
+  let 人数 = 1;
+  if (req.body.人数 !== undefined && req.body.人数 !== null && req.body.人数 !== '') {
+    const 人Raw = Number(req.body.人数);
+    if (!Number.isFinite(人Raw) || 人Raw < 1 || 人Raw > 100) return res.status(400).json({ 错误: '预订人数必须为 1~100 的有效数字' });
+    人数 = Math.round(人Raw);
+  }
+  const 额检 = 解析有限金额(req.body.金额, { 允许负: false, 允许零: false, 最大值: 1e7, 字段: '预订金额' });
+  if (!额检.ok) return res.status(400).json({ 错误: 额检.错误 });
+  const 金额 = 额检.值;
+  let 定金 = 0;
+  if (req.body.定金 !== undefined && req.body.定金 !== null && req.body.定金 !== '') {
+    const 定检 = 解析有限金额(req.body.定金, { 允许负: false, 允许零: true, 最大值: 1e7, 字段: '定金' });
+    if (!定检.ok) return res.status(400).json({ 错误: 定检.错误 });
+    定金 = 定检.值;
+  }
   const 备注 = String(req.body.备注 || '').trim();
   if (!是日租房(data, 房号)) return res.status(400).json({ 错误: '请选择有效的日租房号' });
   if (!入住日 || !离店日 || 离店日 <= 入住日) return res.status(400).json({ 错误: '预订天数必须至少 1 天' });
   if (!客户) return res.status(400).json({ 错误: '请填写客户姓名' });
-  if (!(金额 > 0)) return res.status(400).json({ 错误: '预订金额必须大于 0' });
   const 冲突 = 预订冲突检查(data, { 房号, 入住日, 离店日 });
   if (冲突) return res.status(400).json({ 错误: 冲突 });
   const 记录 = {
@@ -5407,7 +5549,12 @@ app.put('/api/bookings/:id', (req, res) => {
   }
 
   const 原晚数 = Math.max(1, Math.round((new Date(记录.离店日 + 'T00:00:00Z') - new Date(记录.入住日 + 'T00:00:00Z')) / 86400000) || Number(记录.天数) || 1);
-  let 新天数 = req.body.天数 !== undefined ? Math.max(0, Number(req.body.天数) || 0) : 原晚数;
+  let 新天数 = 原晚数;
+  if (req.body.天数 !== undefined && req.body.天数 !== null && req.body.天数 !== '') {
+    const 天Raw = Number(req.body.天数);
+    if (!Number.isFinite(天Raw) || 天Raw < 0 || 天Raw > 366) return res.status(400).json({ 错误: '预订天数无效' });
+    新天数 = Math.round(天Raw);
+  }
   let 新离店日 = 记录.离店日;
   if (req.body.离店日 !== undefined && req.body.离店日 !== null && String(req.body.离店日).trim() !== '') {
     const 离检 = 校验日期(req.body.离店日);
@@ -5426,9 +5573,27 @@ app.put('/api/bookings/:id', (req, res) => {
     : { 客户: 记录.客户, 电话: 记录.电话, 身份证: 记录.身份证, 客人们: 记录.客人们 };
   if (改核心 && !客信息.客户) return res.status(400).json({ 错误: '请填写客户姓名' });
 
-  const 新金额 = req.body.金额 !== undefined ? 舍入(Number(req.body.金额) || 0) : 记录.金额;
-  if (req.body.金额 !== undefined && !(新金额 > 0)) {
-    return res.status(400).json({ 错误: '预订金额必须大于 0' });
+  let 新金额 = 记录.金额;
+  if (req.body.金额 !== undefined) {
+    const 额检 = 解析有限金额(req.body.金额, { 允许负: false, 允许零: false, 最大值: 1e7, 字段: '预订金额' });
+    if (!额检.ok) return res.status(400).json({ 错误: 额检.错误 });
+    新金额 = 额检.值;
+  }
+  let 新定金 = 记录.定金;
+  if (req.body.定金 !== undefined) {
+    if (req.body.定金 === '' || req.body.定金 === null) {
+      新定金 = 0;
+    } else {
+      const 定检 = 解析有限金额(req.body.定金, { 允许负: false, 允许零: true, 最大值: 1e7, 字段: '定金' });
+      if (!定检.ok) return res.status(400).json({ 错误: 定检.错误 });
+      新定金 = 定检.值;
+    }
+  }
+  let 新人数 = 记录.人数;
+  if (req.body.人数 !== undefined && req.body.人数 !== null && req.body.人数 !== '') {
+    const 人Raw = Number(req.body.人数);
+    if (!Number.isFinite(人Raw) || 人Raw < 1 || 人Raw > 100) return res.status(400).json({ 错误: '预订人数必须为 1~100 的有效数字' });
+    新人数 = Math.round(人Raw);
   }
 
   const 最终状态 = 目标状态 || 记录.状态;
@@ -5446,10 +5611,10 @@ app.put('/api/bookings/:id', (req, res) => {
   记录.电话 = 客信息.电话;
   记录.身份证 = 客信息.身份证;
   if (Array.isArray(客信息.客人们) && 客信息.客人们.length) 记录.客人们 = 客信息.客人们;
-  if (req.body.人数 !== undefined) 记录.人数 = Math.max(1, Number(req.body.人数) || 1);
+  if (req.body.人数 !== undefined) 记录.人数 = 新人数;
   if (req.body.渠道 !== undefined) 记录.渠道 = String(req.body.渠道 || '电话').trim() || '电话';
   记录.金额 = 新金额;
-  if (req.body.定金 !== undefined) 记录.定金 = 舍入(Math.max(0, Number(req.body.定金) || 0));
+  if (req.body.定金 !== undefined) 记录.定金 = 新定金;
   if (req.body.备注 !== undefined) 记录.备注 = String(req.body.备注 || '').trim();
   if (目标状态) 记录.状态 = 目标状态;
 
@@ -5916,10 +6081,16 @@ function 交租日异常(data, 月份) {
 // 修正交租日：写入账单的「交租日覆盖」；已锁定月同时改快照里的交租日期，之后不再串
 app.post('/api/audit/fix-rentday', (req, res) => {
   const data = 读数据();
-  const { 月份, 房号, 日 } = req.body;
+  if (需要二次验密拦截(req, res, data)) return;
+  const { 月份, 日 } = req.body;
+  const 房检 = 校验合法且存在房号(data, req.body && req.body.房号);
+  if (!房检.ok) return res.status(400).json({ 错误: 房检.错误 });
+  const 房号 = 房检.值;
   const 月检 = 规范查询年月(月份);
   if (!月检.ok) return res.status(400).json({ 错误: 月检.错误 });
   const 规范月 = 月检.值;
+  if (是写死历史月(data, 规范月)) return res.status(400).json({ 错误: `月份 ${规范月} 为历史汇总数据，锁死不可修改` });
+  if (月份已锁定(data, 规范月)) return res.status(400).json({ 错误: `该月（${规范月}）已锁定，请先在设置里解锁后再修改交租日` });
   const 号 = Math.round(Number(日));
   if (!(号 >= 1 && 号 <= 31)) return res.status(400).json({ 错误: '交租日须为 1–31 号' });
   const 有效号 = 当月有效日(规范月, 号) || 号;
@@ -6505,48 +6676,77 @@ app.post('/api/audit-month/restore-lock', (req, res) => {
 // 应用核算结果（支持前端确认或微调后的历史总账单数值，并可一步完成锁定）
 app.post('/api/audit-month/apply', (req, res) => {
   const data = 读数据();
+  if (需要二次验密拦截(req, res, data)) return;
   const 月检 = 校验年月(req.body.月份);
   if (!月检.ok) return res.status(400).json({ 错误: 月检.错误 });
   const 月份 = 月检.值;
   if (是写死历史月(data, 月份)) return res.status(400).json({ 错误: `月份 ${月份} 为历史汇总数据，锁死不可修改` });
   if (月份已锁定(data, 月份)) return res.status(400).json({ 错误: `月份 ${月份} 已锁定，请先在设置里解锁后再应用核算结果` });
   const 核 = 核算月份差异(data, 月份);
-  let 记录 = (data.历史总账单 || []).find(h => h.月份 === 月份);
-  if (!记录) { 记录 = { 月份, 月租: 0, 日租: 0, 支出: 0 }; data.历史总账单.push(记录); }
-  const 旧文 = `月租${记录.月租}/日租${记录.日租}/支出${记录.支出}`;
+  const 新值表 = { 月租: 核.新汇总.月租, 日租: 核.新汇总.日租, 支出: 核.新汇总.支出 };
+  const 手工覆盖项 = [];
   if (req.body.以快照为准 && 核.快照月租 !== null) {
-    记录.月租 = 核.快照月租;
-    记录.日租 = 核.新汇总.日租;
-    记录.支出 = 核.新汇总.支出;
+    新值表.月租 = 核.快照月租;
+    新值表.日租 = 核.新汇总.日租;
+    新值表.支出 = 核.新汇总.支出;
   } else {
     for (const [k, defVal] of [['月租', 核.新汇总.月租], ['日租', 核.新汇总.日租], ['支出', 核.新汇总.支出]]) {
       if (req.body[k] != null && req.body[k] !== '') {
         const 验 = 解析有限金额(req.body[k], { 允许负: false, 允许零: true, 字段: k });
         if (!验.ok) return res.status(400).json({ 错误: 验.错误 });
-        记录[k] = 验.值;
+        if (Math.abs(验.值 - defVal) > 0.01) {
+          if (req.body.允许覆盖汇总 !== true) {
+            return res.status(400).json({ 错误: `提交的${k}（¥${验.值}）与系统核算汇总（¥${defVal}）不一致，请核对明细或确认覆盖汇总` });
+          }
+          手工覆盖项.push(`${k}:¥${defVal}→¥${验.值}`);
+        }
+        新值表[k] = 验.值;
       } else {
-        记录[k] = defVal;
+        新值表[k] = defVal;
       }
     }
   }
-  data.历史总账单.sort((a, b) => String(a.月份 || '').localeCompare(String(b.月份 || '')));
-  const 新文 = `月租${记录.月租}/日租${记录.日租}/支出${记录.支出}`;
   const 新账单 = 生成月度账单列表(data, 月份);
+  const 锁定账单 = req.body.同时锁定
+    ? ((req.body.以快照为准 && data.解锁前快照 && data.解锁前快照[月份] && Array.isArray(data.解锁前快照[月份].账单))
+      ? data.解锁前快照[月份].账单 : 新账单)
+    : null;
+  const 候选历史 = (data.历史总账单 || []).filter(h => h.月份 !== 月份).concat([{ 月份, 月租: 新值表.月租, 日租: 新值表.日租, 支出: 新值表.支出 }]);
+  候选历史.sort((a, b) => String(a.月份 || '').localeCompare(String(b.月份 || '')));
+  const 候选快照 = req.body.同时锁定
+    ? (data.月度快照 || []).filter(k => k.月份 !== 月份).concat([{ 月份, 锁定时间: new Date().toISOString(), 账单: 锁定账单 }]).sort((a, b) => String(a.月份 || '').localeCompare(String(b.月份 || '')))
+    : (data.月度快照 || []);
+  if (req.body.同时锁定 && req.body.强制覆盖 !== true) {
+    if (!核.第一条通过) {
+      return res.status(409).json({ 错误: `月份 ${月份} 存在 ${核.第一条异常.length} 间房实收与应付不符，请先修正后再锁定`, 第一条异常: 核.第一条异常 });
+    }
+    const 候审计 = 运行影子审计({ ...data, 历史总账单: 候选历史, 月度快照: 候选快照 });
+    if (候审计 && !候审计.ok) {
+      return res.status(409).json({ 错误: `独立影子审计未通过：${候审计.异常[0] || '账目异常'}`, 影子审计: 候审计 });
+    }
+    if (!req.body.以快照为准 && !手工覆盖项.length) {
+      const 自检 = 切月数据自检(data, 月份, { 月份, ...新值表 }, { 月份, 账单: 新账单 });
+      if (!自检.通过) {
+        return res.status(409).json({ 错误: `固化自检发现数据差异：${自检.差异列表.join('；')}`, 自检 });
+      }
+    }
+  }
+  const 原历史 = (data.历史总账单 || []).find(h => h.月份 === 月份);
+  const 旧文 = 原历史 ? `月租${原历史.月租}/日租${原历史.日租}/支出${原历史.支出}` : '月租0/日租0/支出0';
+  data.历史总账单 = 候选历史;
+  const 记录 = data.历史总账单.find(h => h.月份 === 月份);
+  const 新文 = `月租${记录.月租}/日租${记录.日租}/支出${记录.支出}`;
+  const 覆盖注 = 手工覆盖项.length ? `（手工覆盖 ${手工覆盖项.join('、')}）` : '';
   if (req.body.同时锁定) {
-    // 以快照为准时，快照账单必须与历史总账单同源（都取解锁前快照），否则锁完两边对不上
-    const 锁定账单 = (req.body.以快照为准 && data.解锁前快照 && data.解锁前快照[月份] && Array.isArray(data.解锁前快照[月份].账单))
-      ? data.解锁前快照[月份].账单 : 新账单;
-    data.月度快照 = (data.月度快照 || []).filter(k => k.月份 !== 月份);
-    data.月度快照.push({ 月份, 锁定时间: new Date().toISOString(), 账单: 锁定账单 });
-    data.月度快照.sort((a, b) => String(a.月份 || '').localeCompare(String(b.月份 || '')));
+    data.月度快照 = 候选快照;
     if (data.解锁前快照 && data.解锁前快照[月份]) delete data.解锁前快照[月份]; if (data.解锁前流水) delete data.解锁前流水[月份];
-    记操作日志(data, 当前操作人(), '确定核算并锁定', 月份, `${旧文} → ${新文}`);
+    记操作日志(data, 当前操作人(), '确定核算并锁定', 月份, `${旧文} → ${新文}${覆盖注}`);
   } else {
     if (!data.解锁前快照) data.解锁前快照 = {};
     data.解锁前快照[月份] = { 锁定时间: new Date().toISOString(), 账单: 新账单 };
     const 锁快照 = (data.月度快照 || []).find(k => k.月份 === 月份);
     if (锁快照) 锁快照.账单 = 新账单;
-    记操作日志(data, 当前操作人(), '应用核算结果', 月份, `${旧文} → ${新文}`);
+    记操作日志(data, 当前操作人(), '应用核算结果', 月份, `${旧文} → ${新文}${覆盖注}`);
   }
   写数据(data);
   清理核算会话();
@@ -6663,7 +6863,13 @@ app.post('/api/backup/offsite', (req, res) => {
     const username = b.username !== undefined ? String(b.username || '').trim() : 原.username;
     const 传密 = b.password !== undefined ? String(b.password) : '';
     const 清密 = b.clearPassword === true;
-    const password = 清密 ? '' : (传密 ? 传密 : 原.password);
+    const 原地址 = String(原.url || '').trim();
+    const 地址变更 = Boolean(url) && url !== 原地址;
+    const 账号变更 = username !== String(原.username || '').trim();
+    if (原.password && !传密 && !清密 && (地址变更 || 账号变更)) {
+      return res.status(400).json({ 错误: '修改 WebDAV 地址或账号时请重新填写密码' });
+    }
+    const password = 清密 ? '' : (传密 ? 传密 : (url ? 原.password : ''));
     const 新 = 异地备份.写异地配置原始(数据目录, { ...原, enabled, url, username, password });
     try {
       const d = 读数据();
@@ -6811,6 +7017,7 @@ app.post('/api/recycle-bin/restore', (req, res) => {
 
 app.post('/api/recycle-bin/clear', (req, res) => {
   const data = 读数据();
+  if (需要二次验密拦截(req, res, data)) return;
   const 数量 = Array.isArray(data.回收站) ? data.回收站.length : 0;
   data.回收站 = [];
   if (数量 > 0) 记操作日志(data, 当前操作人(), '清空回收站', `共 ${数量} 条`, '');
@@ -6851,25 +7058,25 @@ app.post('/api/export', (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="rental-full-backup-${时间戳}.enc.json"`);
     res.send(JSON.stringify(密文包, null, 2));
   } catch (e) {
-    res.status(500).json({ 错误: '导出失败：' + e.message });
+    记系统错误('export', e, 'POST /api/export');
+    res.status(500).json({ 错误: '导出失败，请查看系统错误日志或稍后重试' });
   }
 });
 // 导入备份：单独放宽至 100mb（支持含附件完整备份），超限时返回 413 明确提示
 const 导入Json解析 = express.json({ limit: '100mb' });
 function 导入解析中间件(req, res, next) {
+  if (需要二次验密拦截(req, res, 安全读数据())) return;
   导入Json解析(req, res, err => {
     if (err && (err.status === 413 || err.type === 'entity.too.large')) {
       return res.status(413).json({ 错误: '备份文件超过 100 MB 上限，无法直接导入（建议在导出时取消勾选附件或清理旧归档）' });
     }
-    if (err) return res.status(400).json({ 错误: '备份文件格式无效：' + err.message });
+    if (err) return res.status(400).json({ 错误: '备份文件格式无效' });
     next();
   });
 }
 // 导入备份：支持加密备份（AES-256-GCM + scrypt）与旧明文备份
 app.post('/api/import', 导入解析中间件, (req, res) => {
   try {
-    const 当前数据 = 安全读数据();
-    if (需要二次验密拦截(req, res, 当前数据)) return;
     const 请求体 = req.body;
     let 上传 = (请求体 && 请求体.备份 && typeof 请求体.备份 === 'object') ? 请求体.备份 : 请求体;
     const 口令 = (请求体 && typeof 请求体.口令 === 'string') ? 请求体.口令 : '';
@@ -6894,6 +7101,12 @@ app.post('/api/import', 导入解析中间件, (req, res) => {
         if (!当前密码 || !校验凭据(当前凭据.用户名, 当前密码)) {
           return res.status(403).json({ 错误: '覆盖登录凭据必须先输入当前登录密码验证' });
         }
+        if (当前凭据.totpEnabled) {
+          const 验二步 = 校验二步动态码或恢复码(当前凭据, 请求体.totpCode);
+          if (!验二步.ok) {
+            return res.status(403).json({ 错误: 验二步.错误 || '当前账号已开启两步验证，覆盖登录凭据需提供动态验证码或恢复码', 需TOTP: true });
+          }
+        }
         const 新凭 = 上传.登录凭据;
         if (!新凭 || typeof 新凭 !== 'object' || typeof 新凭.用户名 !== 'string' || !新凭.用户名.trim() || typeof 新凭.盐 !== 'string' || !新凭.盐 || typeof 新凭.哈希 !== 'string' || !新凭.哈希) {
           return res.status(400).json({ 错误: '备份里的登录凭据结构不完整，拒绝覆盖' });
@@ -6904,22 +7117,39 @@ app.post('/api/import', 导入解析中间件, (req, res) => {
           if (!p || typeof p !== 'object') continue;
           if (p.baseUrl) AI客户端.校验BaseUrl(p.baseUrl, 服务端口);
           if (p.proxyUrl) AI客户端.校验ProxyUrl(p.proxyUrl, 服务端口);
+          if (p.id != null && !/^[A-Za-z0-9_-]{1,64}$/.test(String(p.id))) {
+            p.id = `ai_${crypto.randomBytes(6).toString('hex')}`;
+          }
+          if (p.name != null) p.name = String(p.name).replace(/[<>\r\n\0]/g, '').trim().slice(0, 60);
+          if (p.model != null) p.model = String(p.model).replace(/[<>"'\r\n\0]/g, '').trim().slice(0, 160);
+          if (Array.isArray(p.models)) {
+            p.models = p.models.map(x => String(x || '').replace(/[<>"'\r\n\0]/g, '').trim()).filter(Boolean);
+          }
         }
+      }
+      if (上传.异地备份配置 && typeof 上传.异地备份配置 === 'object' && 上传.异地备份配置.url) {
+        AI客户端.校验BaseUrl(上传.异地备份配置.url, 服务端口);
       }
       迁移(上传.数据);
       记操作日志(上传.数据, 当前操作人(), '导入数据备份', '完整备份', `rooms:${上传.数据.rooms.length}`);
       写数据(上传.数据, { 允许损坏恢复: true });
       if (请求体 && 请求体.覆盖凭据 === true) {
         const 新凭 = 上传.登录凭据;
+        const 写回凭 = { 用户名: 新凭.用户名.trim(), 盐: 新凭.盐, 哈希: 新凭.哈希 };
+        if (新凭.totpEnabled && typeof 新凭.totpSecret === 'string' && 新凭.totpSecret) {
+          写回凭.totpEnabled = true;
+          写回凭.totpSecret = 新凭.totpSecret;
+          if (Array.isArray(新凭.totpRecoveryHashes)) 写回凭.totpRecoveryHashes = 新凭.totpRecoveryHashes;
+          if (Number.isFinite(Number(新凭.totpLastStep))) 写回凭.totpLastStep = Number(新凭.totpLastStep);
+        }
         const 临时 = 凭据文件 + '.tmp';
-        fs.writeFileSync(临时, JSON.stringify({ 用户名: 新凭.用户名.trim(), 盐: 新凭.盐, 哈希: 新凭.哈希 }, null, 2), { encoding: 'utf8', mode: 0o600 });
+        fs.writeFileSync(临时, JSON.stringify(写回凭, null, 2), { encoding: 'utf8', mode: 0o600 });
         fs.renameSync(临时, 凭据文件);
         凭据缓存 = null;
       }
       if (Array.isArray(上传.客人档案)) 写客人档案(上传.客人档案);
       if (上传.AI配置 && typeof 上传.AI配置 === 'object') AI客户端.写AI配置原始(数据目录, 上传.AI配置);
       if (上传.异地备份配置 && typeof 上传.异地备份配置 === 'object') {
-        if (上传.异地备份配置.url) AI客户端.校验BaseUrl(上传.异地备份配置.url, 服务端口);
         异地备份.写异地配置原始(数据目录, 上传.异地备份配置);
       }
       if (上传.文件) 还原附件文件(上传.文件);
@@ -6936,7 +7166,10 @@ app.post('/api/import', 导入解析中间件, (req, res) => {
       return res.status(400).json({ 错误: '数据格式不正确，请上传有效的备份文件' });
     }
   } catch (e) {
-    res.status(400).json({ 错误: '导入失败：' + e.message });
+    const msg = e && e.message ? String(e.message) : '';
+    const 可展示 = /账务不变量破坏|Base URL|代理|安全策略|无法解析|仅支持|缺少主机/.test(msg);
+    if (!可展示) 记系统错误('import', e, 'POST /api/import');
+    res.status(400).json({ 错误: 可展示 ? msg : '导入失败，请检查备份文件或查看系统错误日志' });
   }
 });
 
@@ -6994,7 +7227,8 @@ app.get('/api/update/check', async (req, res) => {
         : ''
     });
   } catch (e) {
-    res.status(500).json({ 错误: '拉取远程失败：' + e.message + '。请检查网络连接。' });
+    记系统错误('update-check', e, 'GET /api/update/check');
+    res.status(500).json({ 错误: '拉取远程失败，请检查网络连接或查看系统错误日志' });
   }
 });
 
@@ -7359,15 +7593,15 @@ app.post('/api/ai/providers', (req, res) => {
     const cfg = AI客户端.读AI配置原始(数据目录);
     const id = String(b.id || '').trim();
     const 协议 = ['openai', 'gemini', 'anthropic'].includes(b.protocol) ? b.protocol : 'openai';
-    const 名称 = String(b.name || '').trim().slice(0, 60);
+    const 名称 = String(b.name || '').replace(/[<>\r\n\0]/g, '').trim().slice(0, 60);
     if (!名称) return res.status(400).json({ 错误: '请填写接口名称' });
     const 校验后地址 = AI客户端.校验BaseUrl(b.baseUrl, 服务端口);
-    const 模型 = String(b.model || '').trim().slice(0, 160);
+    const 模型 = String(b.model || '').replace(/[<>"'\r\n\0]/g, '').trim().slice(0, 160);
     const 传入Key = String(b.apiKey || '').trim();
     const 传入代理 = String(b.proxyUrl || '').trim();
     const 清空代理 = b.clearProxy === true;
     const 校验后代理 = 清空代理 ? '' : (传入代理 ? AI客户端.校验ProxyUrl(传入代理, 服务端口) : '');
-    const 模型列表 = Array.isArray(b.models) ? b.models.map(x => String(x || '').trim()).filter(Boolean) : null;
+    const 模型列表 = Array.isArray(b.models) ? b.models.map(x => String(x || '').replace(/[<>"'\r\n\0]/g, '').trim()).filter(Boolean) : null;
 
     if (id) {
       const idx = cfg.providers.findIndex(p => p.id === id);
@@ -7375,6 +7609,14 @@ app.post('/api/ai/providers', (req, res) => {
       const 原 = cfg.providers[idx];
       const 最终Key = 传入Key || 原.apiKey;
       const 最终代理 = 清空代理 ? '' : (传入代理 ? 校验后代理 : (原.proxyUrl || ''));
+      const 原地址 = 原.baseUrl ? (() => { try { return AI客户端.校验BaseUrl(原.baseUrl, 服务端口); } catch { return String(原.baseUrl).trim(); } })() : '';
+      const 原代理 = 原.proxyUrl ? (() => { try { return AI客户端.校验ProxyUrl(原.proxyUrl, 服务端口); } catch { return String(原.proxyUrl).trim(); } })() : '';
+      const 地址变更 = 校验后地址 !== 原地址;
+      const 代理变更 = Boolean(最终代理) && 最终代理 !== 原代理;
+      const 协议变更 = 协议 !== String(原.protocol || 'openai');
+      if (原.apiKey && !传入Key && (地址变更 || 代理变更 || 协议变更)) {
+        return res.status(400).json({ 错误: '修改接口地址、代理地址或协议时，请重新输入 API Key' });
+      }
       if (!最终Key) return res.status(400).json({ 错误: '请填写 API Key' });
       if (b.isPrimary === true) cfg.providers.forEach(p => { p.isPrimary = false; });
       cfg.providers[idx] = {
@@ -7422,6 +7664,7 @@ app.post('/api/ai/providers', (req, res) => {
 
 app.put('/api/ai/providers/settings', (req, res) => {
   try {
+    if (需要二次验密拦截(req, res, 安全读数据())) return;
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     const cfg = AI客户端.读AI配置原始(数据目录);
     if ('autoFallback' in b) cfg.autoFallback = Boolean(b.autoFallback);
@@ -7474,8 +7717,8 @@ app.post('/api/ai/models', async (req, res) => {
     const protocol = b.protocol || (已有 && 已有.protocol) || 'openai';
     const baseUrl = String(b.baseUrl || (已有 && 已有.baseUrl) || '').trim();
     const proxyUrl = b.clearProxy === true ? '' : String(b.proxyUrl || (已有 && 已有.proxyUrl) || '').trim();
-    if (已有 && !b.apiKey && (baseUrl !== String(已有.baseUrl || '').trim() || proxyUrl !== String(已有.proxyUrl || '').trim())) {
-      return res.status(400).json({ ok: false, 错误: '修改接口地址或代理地址测试时，请重新输入 API Key' });
+    if (已有 && !b.apiKey && (baseUrl !== String(已有.baseUrl || '').trim() || proxyUrl !== String(已有.proxyUrl || '').trim() || protocol !== String(已有.protocol || 'openai'))) {
+      return res.status(400).json({ ok: false, 错误: '修改接口地址、代理地址或协议测试时，请重新输入 API Key' });
     }
     const apiKey = String(b.apiKey || (已有 && 已有.apiKey) || '').trim();
     const r = await AI客户端.拉取模型列表({ protocol, baseUrl, apiKey, proxyUrl }, 服务端口);
@@ -7498,13 +7741,14 @@ app.post('/api/ai/test', async (req, res) => {
   const cfg = AI客户端.读AI配置原始(数据目录);
   const id = String(b.id || '').trim();
   const 已有 = id ? cfg.providers.find(p => p.id === id) : null;
+  const protocol = b.protocol || (已有 && 已有.protocol) || 'openai';
   const baseUrl = String(b.baseUrl || (已有 && 已有.baseUrl) || '').trim();
   const proxyUrl = b.clearProxy === true ? '' : String(b.proxyUrl || (已有 && 已有.proxyUrl) || '').trim();
-  if (已有 && !b.apiKey && (baseUrl !== String(已有.baseUrl || '').trim() || proxyUrl !== String(已有.proxyUrl || '').trim())) {
-    return res.status(400).json({ ok: false, 错误: '修改接口地址或代理地址测试时，请重新输入 API Key' });
+  if (已有 && !b.apiKey && (baseUrl !== String(已有.baseUrl || '').trim() || proxyUrl !== String(已有.proxyUrl || '').trim() || protocol !== String(已有.protocol || 'openai'))) {
+    return res.status(400).json({ ok: false, 错误: '修改接口地址、代理地址或协议测试时，请重新输入 API Key' });
   }
   const 临时 = {
-    protocol: b.protocol || (已有 && 已有.protocol) || 'openai',
+    protocol,
     baseUrl,
     apiKey: String(b.apiKey || (已有 && 已有.apiKey) || '').trim(),
     proxyUrl,

@@ -1074,10 +1074,12 @@
         if (actBtn.dataset.act === 'toggle') {
           const m = 态.列表.find(x => x.id === id);
           if (!m) return;
-          await api('/api/memos/' + id, { method: 'PUT', body: { 完成: !m.完成 } });
+          const r = await api('/api/memos/' + id, { method: 'PUT', body: { 完成: !m.完成 } });
+          if (!r || r.错误) { 提示((r && r.错误) || '更新备忘失败'); return; }
           await 拉取最新备忘();
         } else if (actBtn.dataset.act === 'del') {
-          await api('/api/memos/' + id, { method: 'DELETE' });
+          const r = await api('/api/memos/' + id, { method: 'DELETE' });
+          if (!r || r.错误) { 提示((r && r.错误) || '删除备忘失败'); return; }
           if (态.当前id === id) { 态.当前id = null; 态.原内容 = ''; }
           await 拉取最新备忘();
           if (态.当前id == null) {
