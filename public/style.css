@@ -4909,8 +4909,30 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
   border-color: color-mix(in srgb, var(--ink) 32%, var(--border));
   background: var(--surface);
 }
-.模态框:has(.退房新卡) { max-width: 680px; }
+.模态框:has(.退房新卡) {
+  max-width: 860px;
+  width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.退房新卡 { min-width: 0; max-width: 100%; }
 .退房新卡 .模态头 { margin-bottom: 12px; }
+.退房新卡 .表单块,
+.退房新卡 .退房区块,
+.退房新卡 .字段 { min-width: 0; max-width: 100%; }
+.退房新卡 .行 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.退房新卡 .行三 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.退房新卡 .行四 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.退房新卡 .字段 input,
+.退房新卡 .字段 select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.退房新卡 .退房押金项 { min-width: 0; }
+.退房新卡 .退房押金项 span:last-child { min-width: 0; word-break: break-word; }
 .退房区块 {
   margin-top: 12px;
   padding: 12px 14px;
@@ -4939,6 +4961,7 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
   color: var(--ink-2);
   background: var(--surface);
   border: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 .退房提示条.暖 {
   background: var(--warn-bg);
@@ -5017,6 +5040,9 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
 .退房汇总条.退 .退房汇总右 b { color: var(--ok-text); }
 .退房汇总条.补 .退房汇总右 b { color: var(--danger-text); }
 @media (max-width: 640px) {
+  .退房新卡 .行,
+  .退房新卡 .行三 { grid-template-columns: minmax(0, 1fr); }
+  .退房新卡 .行四 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .退房区块 { padding: 10px 11px; }
   .退房汇总条 { flex-direction: column; align-items: stretch; }
   .退房汇总右 { margin-left: 0; justify-content: space-between; }

@@ -1113,7 +1113,7 @@ window.打开退房模态 = async function(房号, 指定日期 = '') {
     </div>
     ${p.月份已锁定 ? `<div class="退房提示条 危" style="margin-bottom:10px">当前退房日期所在月份（${转义(p.月份)}）已锁定，请更换日期或先到设置解锁</div>` : ''}
     <div class="表单块" style="margin-top:0">
-      <div class="行">
+      <div class="行三">
         <div class="字段"><label>退房日期 <span id="退房日期天数注" style="color:var(--ink-3);font-weight:400"></span></label><input id="退日期" type="date" value="${转义(p.退房日期)}" onchange="切换退房日期(this.value)"></div>
         <div class="字段"><label>手机</label><input id="退电话" value="${转义(p.电话 || '')}"></div>
         <div class="字段"><label>身份证</label><input id="退身份证" value="${转义(p.身份证 || '')}"></div>
@@ -1130,7 +1130,7 @@ window.打开退房模态 = async function(房号, 指定日期 = '') {
       </div>
 
       <div class="退房区块">
-        <div class="退房区块头"><b>2. 退房水电（读数均可手改）</b><span>水 ${p.水价} 元/方 · 电 ${p.电价} 元/度</span></div>
+        <div class="退房区块头"><b>2. 退房水电</b><span>水 ${p.水价} 元/方 · 电 ${p.电价} 元/度</span></div>
         <div class="退房提示条 暖" style="margin-bottom:10px">${起度提示文}</div>
         <div class="行四">
           <div class="字段"><label>起始水表</label><input id="退上月水" type="number" min="0" step="0.01" value="${起水文}" oninput="重算退房预览()"></div>
