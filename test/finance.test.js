@@ -1673,6 +1673,115 @@ async function main() {
       assert.ok(todoPreview.includes('stroke="currentColor"'), '写板渲染待办勾选框应继承 currentColor');
     });
 
+    await test('40. 退房预览与结算优化：未交押金剔除、按交齐状态自动选水电起度、协商房租及多收转留存', async () => {
+      assert.strictEqual((await req('POST', '/api/settings', { 当前月份: '2028-04', 水价: 5, 电价: 1.3 })).status, 200);
+      for (const h of ['918', '919', '920']) {
+        assert.strictEqual((await req('POST', '/api/houses', { 房号: h, 房型: '月租' })).status, 200);
+      }
+
+      // 1) 场景 A（同 901）：2028-04-07 入住（已交押金 100 + 待补押金 900），2028-05 抄表 209/6045 并滚存 100，2028-06 抄表 226/6241 未交齐
+      assert.strictEqual((await req('POST', '/api/rooms', {
+        房号: '918', 租客姓名: '欠费退房客', 月租金: 1000, 管理费: 20,
+        押金: 100, 房卡押金: 0, 待补押金: 900, 水表底度: 193, 电表底度: 5832, 入住日: '2028-04-07'
+      })).status, 200);
+      assert.strictEqual((await req('POST', '/api/rooms', {
+        房号: '919', 租客姓名: '交齐退房客', 月租金: 1000, 管理费: 20,
+        押金: 1000, 房卡押金: 0, 水表底度: 100, 电表底度: 500, 入住日: '2028-04-07'
+      })).status, 200);
+      assert.strictEqual((await req('POST', '/api/rooms', {
+        房号: '920', 租客姓名: '多收留存客', 月租金: 1000, 管理费: 20,
+        押金: 500, 房卡押金: 0, 水表底度: 10, 电表底度: 100, 入住日: '2028-04-07'
+      })).status, 200);
+
+      // 进入 2028-05 录上期抄表，并给 918 设置结转 100 到 2028-06
+      assert.strictEqual((await req('POST', '/api/settings', { 当前月份: '2028-05' })).status, 200);
+      assert.strictEqual((await req('POST', '/api/meters', { 房号: '918', 日期: '2028-05-07', 水表: 209, 电表: 6045 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/meters', { 房号: '919', 日期: '2028-05-07', 水表: 110, 电表: 550 })).status, 200);
+      const dataPath40 = path.join(TMP_DIR, '数据.json');
+      const raw40 = JSON.parse(fs.readFileSync(dataPath40, 'utf8'));
+      const b918May = raw40.bills.find(b => b.房号 === '918' && b.月份 === '2028-05') || { 房号: '918', 月份: '2028-05' };
+      if (!raw40.bills.includes(b918May)) raw40.bills.push(b918May);
+      b918May.转下月 = 100;
+      raw40.bills.push({ 房号: '918', 月份: '2028-06', 结转: 100, 实收: 0, 补缴: 0, 房间损耗: 0, 转下月: 0, 已发送: true });
+      fs.writeFileSync(dataPath40, JSON.stringify(raw40, null, 2), 'utf8');
+      const ft40 = new Date(Date.now() + 4000);
+      fs.utimesSync(dataPath40, ft40, ft40);
+
+      // 进入 2028-06 录本期抄表并验证退房预览与结算
+      assert.strictEqual((await req('POST', '/api/settings', { 当前月份: '2028-06' })).status, 200);
+      assert.strictEqual((await req('POST', '/api/meters', { 房号: '918', 日期: '2028-06-07', 水表: 226, 电表: 6241 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/meters', { 房号: '919', 日期: '2028-06-07', 水表: 120, 电表: 600 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/meters', { 房号: '920', 日期: '2028-06-07', 水表: 15, 电表: 150 })).status, 200);
+
+      // 校验 918 预览：未交齐 → 默认取上月底度 209/6045，已交押金 100，待补押金 900
+      const pv918 = await req('GET', '/api/checkout/preview?房号=918&日期=2028-06-18');
+      assert.strictEqual(pv918.status, 200);
+      assert.strictEqual(pv918.json.已交押金, 100);
+      assert.strictEqual(pv918.json.待补押金, 900);
+      assert.strictEqual(pv918.json.起度来源, '上月底度');
+      assert.strictEqual(pv918.json.默认起水, 209);
+      assert.strictEqual(pv918.json.默认起电, 6045);
+      assert.strictEqual(pv918.json.账单.已交齐, false);
+      assert.strictEqual(pv918.json.账单.结转, 100);
+      assert.strictEqual(pv918.json.账单.合同月租金, 1000);
+
+      // 918 退房（水电 209→230 / 6045→6280 = 105 + 305.5 = 410.5，结转 100 + 协商房租 367 = 467；100 - 410.5 - 467 = -777.5 → -778）
+      const co918 = await req('POST', '/api/checkout', {
+        房号: '918', 日期: '2028-06-18',
+        上月水底: 209, 上月电底: 6045, 退房水底: 230, 退房电底: 6280,
+        退押金: true, 退房卡押金: false, 退房卫生费: 0, 房间损耗: 0, 留存金额: 0,
+        欠款对冲: 467,
+        欠款对冲明细: {
+          上月结转: 100, 本期房租: 367, 本期管理费: 0, 原账单损耗: 0, 其它补扣: 0,
+          已收抵扣: 0, 多收转留存: 0, 起度来源: '上月底度', 本月已抄水底: 226, 本月已抄电底: 6241
+        }
+      });
+      assert.strictEqual(co918.status, 200);
+      assert.strictEqual(co918.json.退入金额, -778);
+      assert.strictEqual(co918.json.流水id, undefined);
+      assert.deepStrictEqual(co918.json.未交押金快照, { 押金: 900, 房卡押金: 0 });
+      assert.strictEqual(co918.json.欠款对冲明细.本期房租, 367);
+
+      // 校验 919 核收后预览：已交齐 → 默认取本月底度 120/600
+      assert.strictEqual((await req('POST', '/api/bills/collect', { 房号: '919', 月份: '2028-06', 强制: true, 实收: 1135 })).status, 200);
+      const pv919 = await req('GET', '/api/checkout/preview?房号=919&日期=2028-06-18');
+      assert.strictEqual(pv919.status, 200);
+      assert.strictEqual(pv919.json.账单.已交齐, true);
+      assert.strictEqual(pv919.json.起度来源, '本月底度');
+      assert.strictEqual(pv919.json.默认起水, 120);
+      assert.strictEqual(pv919.json.默认起电, 600);
+
+      // 校验 920 无结转部分实收 600：先测明细篡改 400，再测多收转留存 300 精确入留存
+      assert.strictEqual((await req('POST', '/api/bills/collect', { 房号: '920', 月份: '2028-06', 实收: 600, 强制: false })).status, 200);
+      const pv920 = await req('GET', '/api/checkout/preview?房号=920&日期=2028-06-18');
+      assert.strictEqual(pv920.status, 200);
+      assert.strictEqual(pv920.json.账单.已交齐, false);
+      assert.strictEqual(pv920.json.起度来源, '上月底度');
+      assert.strictEqual(pv920.json.默认起水, 10);
+      assert.strictEqual(pv920.json.默认起电, 100);
+      assert.strictEqual(pv920.json.账单.已收非押金, 600);
+
+      const badCo920 = await req('POST', '/api/checkout', {
+        房号: '920', 日期: '2028-06-18',
+        上月水底: 10, 上月电底: 100, 退房水底: 15, 退房电底: 150,
+        欠款对冲: 99,
+        欠款对冲明细: { 上月结转: 0, 本期房租: 300, 本期管理费: 0, 原账单损耗: 0, 其它补扣: 0, 已收抵扣: 600, 多收转留存: 300 }
+      });
+      assert.strictEqual(badCo920.status, 400);
+
+      const okCo920 = await req('POST', '/api/checkout', {
+        房号: '920', 日期: '2028-06-18',
+        上月水底: 10, 上月电底: 100, 退房水底: 15, 退房电底: 150,
+        退押金: true, 退房卡押金: false, 留存金额: 300, 留存说明: '本月多收转留存 ¥300',
+        欠款对冲: 0,
+        欠款对冲明细: { 上月结转: 0, 本期房租: 300, 本期管理费: 0, 原账单损耗: 0, 其它补扣: 0, 已收抵扣: 600, 多收转留存: 300, 起度来源: '上月底度' }
+      });
+      assert.strictEqual(okCo920.status, 200);
+      assert.strictEqual(okCo920.json.退入金额, 710);
+      assert.strictEqual(okCo920.json.欠款对冲, 0);
+      assert.strictEqual(okCo920.json.欠款对冲明细.多收转留存, 300);
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();
