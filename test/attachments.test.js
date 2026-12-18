@@ -323,7 +323,7 @@ async function 场景A_已配置密钥() {
       assert.strictEqual(核收.status, 200, 核收.text);
       const s2 = await 请求(ctx, 'GET', `/api/archives/snapshot?dir=${encodeURIComponent(出.json.归档目录)}`);
       assert.strictEqual(s2.status, 200);
-      assert.ok(s2.text.includes('已核收 ¥150.00'), '核收后快照应实时同步已核收金额');
+      assert.ok(s2.text.includes('已核收 ¥150'), '核收后快照应实时同步已核收金额');
       assert.ok(!s2.text.includes('内部私密核收备注XYZ'), '房东内部备注绝不能进入可打印退租快照');
 
       const 撤 = await 请求(ctx, 'POST', `/api/checkouts/${出.json.id}/unsettle`);

@@ -94,19 +94,22 @@ const 场景1档案 = {
   附件: [],
 };
 const html1 = L.生成快照HTML(场景1档案);
-assert.ok(html1.includes('¥3,580.00'), '房租+管理费应按 3 月原账 + 退房协商 520 汇总为 3,580.00');
-assert.ok(html1.includes('¥1,178.80'), '水电合计应去重 12 月原单后为 1,178.80');
-assert.ok(!html1.includes('1,518.60'), '不得重复计算退房月原单水电');
-assert.ok(!html1.includes('¥4,000.00'), '不得把已转结算的 12 月原整月房租计入顶部房租合计');
-assert.ok(html1.includes('¥100.00') && html1.includes('未交') && html1.includes('900.00'), '应明确展示已交押金与未交押金');
-assert.ok(html1.includes('¥3,768.00'), '待补前累计净实收应为 3,768.00');
-assert.ok(html1.includes('4,778.80') && html1.includes('4,779.00') && html1.includes('+¥0.20'), '对账条应正确显示应收、资金构成与取整差');
-assert.ok(html1.includes('退房月 · 转结算') && html1.includes('已去重') && html1.includes('待租客补缴'));
+assert.ok(html1.includes('¥3,580'), '房租+管理费应按 3 月原账 + 退房协商 520 汇总为 3,580');
+assert.ok(html1.includes('¥1,179'), '水电合计应去重 12 月原单后四舍五入为 1,179');
+assert.ok(!html1.includes('1,518') && !html1.includes('1,519'), '不得重复计算退房月原单水电');
+assert.ok(!html1.includes('¥4,000'), '不得把已转结算的 12 月原整月房租计入顶部房租合计');
+assert.ok(!html1.includes('¥3,580.00') && !html1.includes('¥1,000.00') && !html1.includes('+¥0.20'), '展示金额应去掉小数点');
+assert.ok(html1.includes('¥100') && html1.includes('未交 900'), '应明确展示已交押金与未交押金');
+assert.ok(html1.includes('¥3,768'), '待补前累计净实收应为 3,768');
+assert.ok(html1.includes('¥4,779') && html1.includes('金额按元四舍五入'), '对账条应正确显示应收、资金构成与元取整说明');
+assert.ok(html1.includes('退房 · 转结算') && html1.includes('水 9 方 · 电 235 度') && !html1.includes('水 9 方 / 电'), '水电用量应合并进水电列且去掉斜杠');
+assert.ok(html1.includes('已并入退房') && html1.includes('已去重') && html1.includes('待租客补缴'));
+assert.ok(html1.includes('.行左{flex:0 0 auto') && html1.includes('.信息行 b{flex:1 1 0%'), '长备注应自动换行且不得挤压左标签');
 
 const 场景1核收 = JSON.parse(JSON.stringify(场景1档案));
 Object.assign(场景1核收.退房记录, { 倒补已结清: true, 倒补处理方式: '核收', 倒补实收: 1011, 倒补核收月份: '2026-12' });
 const html1核收 = L.生成快照HTML(场景1核收);
-assert.ok(html1核收.includes('¥4,779.00') && html1核收.includes('已核收'), '补缴核收后累计净实收应变为 4,779.00 并标示已核收');
+assert.ok(html1核收.includes('¥4,779') && html1核收.includes('已核收 ¥1,011'), '补缴核收后累计净实收应变为 4,779 并标示已核收');
 
 // 场景 2：退房月已交齐 + 本月底度 + 多行其它补扣（水电不重叠、其它补扣进杂费）
 const html2 = L.生成快照HTML({
@@ -126,9 +129,9 @@ const html2 = L.生成快照HTML({
   ],
   附件: [],
 });
-assert.ok(html2.includes('¥270.00'), '已交齐本月底度应保留 11 月水电 180 + 退房水电 90 = 270.00');
-assert.ok(html2.includes('¥110.00'), '卫生与损耗应含退房卫生 30 + 其它补扣 80 = 110.00');
-assert.ok(!html2.includes('退房月 · 转结算'), '退房月已交齐不应标记为转结算');
+assert.ok(html2.includes('¥270'), '已交齐本月底度应保留 11 月水电 180 + 退房水电 90 = 270');
+assert.ok(html2.includes('¥110'), '卫生与损耗应含退房卫生 30 + 其它补扣 80 = 110');
+assert.ok(!html2.includes('退房 · 转结算'), '退房月已交齐不应标记为转结算');
 
 // 场景 3：部分实收超出未结账单（欠款对冲=0 且 多收转留存>0）
 const html3 = L.生成快照HTML({
@@ -148,6 +151,6 @@ const html3 = L.生成快照HTML({
   ],
   附件: [],
 });
-assert.ok(html3.includes('已收/补缴抵扣') && html3.includes('本期房租+管理费') && html3.includes('300.00'), '欠款对冲为 0 但存在多收转留存时应完整展示拆解明细');
-assert.ok(html3.includes('¥1,400.00') && html3.includes('¥1,515.00'), '部分实收转留存场景累计净实收与整期应收应严格钩稽');
+assert.ok(html3.includes('已收/补缴抵扣') && html3.includes('本期房租+管理费') && html3.includes('300'), '欠款对冲为 0 但存在多收转留存时应完整展示拆解明细');
+assert.ok(html3.includes('¥1,400') && html3.includes('¥1,515'), '部分实收转留存场景累计净实收与整期应收应严格钩稽');
 console.log('ALL LIB TESTS PASSED');
