@@ -3787,6 +3787,31 @@ function 解析欠款对冲明细(raw) {
   }
   明细.起度来源 = 来源;
   明细.其它说明 = raw.其它说明 !== undefined ? String(raw.其它说明 || '').trim().slice(0, 120) : '';
+  if (raw.房租含管理费) 明细.房租含管理费 = true;
+  if (raw.其它补扣项 !== undefined && raw.其它补扣项 !== null) {
+    if (!Array.isArray(raw.其它补扣项)) return { ok: false, 错误: '其它补扣项格式无效' };
+    if (raw.其它补扣项.length > 50) return { ok: false, 错误: '其它补扣项最多支持 50 条' };
+    const 项列表 = [];
+    for (const item of raw.其它补扣项) {
+      if (!item || typeof item !== 'object') return { ok: false, 错误: '其它补扣项条目格式无效' };
+      const 说明 = String(item.说明 || '').trim().slice(0, 100);
+      const v = item.金额;
+      let 额 = 0;
+      if (v !== undefined && v !== null && v !== '') {
+        const 验 = 解析有限金额(v, { 允许负: false, 允许零: true, 字段: '其它补扣项金额' });
+        if (!验.ok) return { ok: false, 错误: 验.错误 };
+        额 = 验.值;
+      }
+      if (说明 || 额 > 0) 项列表.push({ 说明, 金额: 额 });
+    }
+    if (项列表.length) {
+      const 项合 = 舍入(项列表.reduce((s, x) => s + x.金额, 0));
+      if (Math.abs(项合 - 明细.其它补扣) > 0.01) {
+        return { ok: false, 错误: '其它补扣项明细与其它补扣合计不一致' };
+      }
+      明细.其它补扣项 = 项列表;
+    }
+  }
   const 净欠 = 舍入((明细.上月结转 + 明细.本期房租 + 明细.本期管理费 + 明细.原账单损耗 + 明细.其它补扣) - 明细.已收抵扣);
   const 预期对冲 = Math.max(0, 净欠);
   const 预期多收 = 净欠 < 0 ? 舍入(-净欠) : 0;
@@ -4001,6 +4026,9 @@ app.post('/api/checkout', (req, res) => {
   if (读自动备份密钥()) { 写入归档(记录, 档案); 记录.归档状态 = '已归档'; }
   else { 记录.归档状态 = '待归档'; data.待归档 = [...(data.待归档 || []), { 记录id: 记录.id, 档案 }]; }
   data.rooms = data.rooms.filter(r => r.房号 !== 房号);
+  if (!data.settings) data.settings = {};
+  if (!Array.isArray(data.settings.空置脏房)) data.settings.空置脏房 = [];
+  if (!data.settings.空置脏房.includes(房号)) data.settings.空置脏房.push(房号);
   记操作日志(data, 当前操作人(), '月租退房', `${房号} (${记录.租客 || '—'})`, `退房日期:${记录.日期}，欠款对冲 ¥${对冲}，实退 ¥${退入金额}`);
   写数据(data);
   res.json(记录);
@@ -4219,6 +4247,9 @@ app.post('/api/checkouts/undo/:id', (req, res) => {
   }
   if (记录.附件) 记录.房间快照.附件 = (记录.附件 || []).map(a => ({ ...a }));
   data.rooms.push(记录.房间快照); // 恢复房间为在租
+  if (data.settings && Array.isArray(data.settings.空置脏房)) {
+    data.settings.空置脏房 = data.settings.空置脏房.filter(x => x !== 记录.房号);
+  }
   // 还原退房时被作废的本任预缴标记与被清零的结转/转下月欠款
   for (const p of (data.预缴记录 || [])) {
     if (p.已退房作废 === 记录.id) delete p.已退房作废;

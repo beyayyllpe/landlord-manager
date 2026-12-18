@@ -294,12 +294,14 @@ async function main() {
       const todayMonth = today.slice(0, 7);
       const txAfterCo1 = (await req('GET', `/api/transactions?month=${todayMonth}`)).json;
       assert.ok(txAfterCo1.some(t => t.id === co1.json.流水id && t.金额 === 924));
+      assert.ok(((await req('GET', '/api/all')).json.settings.空置脏房 || []).includes('201'), '退房后应自动标记为空置脏房');
 
       // 撤销退房：房间恢复、退房记录删除、对应支出流水同步删除
       const undo = await req('POST', `/api/checkouts/undo/${co1.json.id}`);
       assert.strictEqual(undo.status, 200);
       const roomsAfterUndo = (await req('GET', '/api/rooms')).json;
       assert.ok(roomsAfterUndo.some(r => r.房号 === '201'));
+      assert.ok(!((await req('GET', '/api/all')).json.settings.空置脏房 || []).includes('201'), '撤销退房后必须清除空置脏房标记');
       const txAfterUndo = (await req('GET', `/api/transactions?month=${todayMonth}`)).json;
       assert.ok(!txAfterUndo.some(t => t.id === co1.json.流水id), '撤销退房必须删除对应支出流水');
 
@@ -1741,8 +1743,9 @@ async function main() {
       assert.strictEqual(co918.json.流水id, undefined);
       assert.deepStrictEqual(co918.json.未交押金快照, { 押金: 900, 房卡押金: 0 });
       assert.strictEqual(co918.json.欠款对冲明细.本期房租, 367);
+      assert.ok(((await req('GET', '/api/all')).json.settings.空置脏房 || []).includes('918'), '918 退房后应进入空置脏房');
 
-      // 校验 919 核收后预览：已交齐 → 默认取本月底度 120/600
+      // 校验 919 核收后预览：已交齐 → 默认取本月底度 120/600；并测多条其它补扣项校验与落库
       assert.strictEqual((await req('POST', '/api/bills/collect', { 房号: '919', 月份: '2028-06', 强制: true, 实收: 1135 })).status, 200);
       const pv919 = await req('GET', '/api/checkout/preview?房号=919&日期=2028-06-18');
       assert.strictEqual(pv919.status, 200);
@@ -1750,6 +1753,33 @@ async function main() {
       assert.strictEqual(pv919.json.起度来源, '本月底度');
       assert.strictEqual(pv919.json.默认起水, 120);
       assert.strictEqual(pv919.json.默认起电, 600);
+
+      const badItems919 = await req('POST', '/api/checkout', {
+        房号: '919', 日期: '2028-06-18',
+        上月水底: 120, 上月电底: 600, 退房水底: 120, 退房电底: 600,
+        欠款对冲: 50,
+        欠款对冲明细: {
+          上月结转: 0, 本期房租: 0, 本期管理费: 0, 原账单损耗: 0, 其它补扣: 50, 已收抵扣: 0, 多收转留存: 0,
+          其它补扣项: [{ 说明: '门禁卡', 金额: 20 }, { 说明: '钥匙', 金额: 10 }]
+        }
+      });
+      assert.strictEqual(badItems919.status, 400);
+
+      const okCo919 = await req('POST', '/api/checkout', {
+        房号: '919', 日期: '2028-06-18',
+        上月水底: 120, 上月电底: 600, 退房水底: 120, 退房电底: 600,
+        退押金: true, 退房卡押金: false, 退房卫生费: 20, 房间损耗: 0,
+        欠款对冲: 80,
+        欠款对冲明细: {
+          上月结转: 0, 本期房租: 0, 本期管理费: 0, 房租含管理费: true, 原账单损耗: 0, 其它补扣: 80,
+          其它说明: '门禁卡；床垫污渍', 已收抵扣: 0, 多收转留存: 0, 起度来源: '本月底度',
+          其它补扣项: [{ 说明: '门禁卡', 金额: 30 }, { 说明: '床垫污渍', 金额: 50 }]
+        }
+      });
+      assert.strictEqual(okCo919.status, 200);
+      assert.strictEqual(okCo919.json.退入金额, 900);
+      assert.strictEqual(okCo919.json.欠款对冲明细.其它补扣项.length, 2);
+      assert.strictEqual(okCo919.json.欠款对冲明细.房租含管理费, true);
 
       // 校验 920 无结转部分实收 600：先测明细篡改 400，再测多收转留存 300 精确入留存
       assert.strictEqual((await req('POST', '/api/bills/collect', { 房号: '920', 月份: '2028-06', 实收: 600, 强制: false })).status, 200);
