@@ -340,7 +340,20 @@ function 画圆角矩形(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function 生成账单图片Blob(原始) {
+function dataUrl转Blob(dataUrl, fallbackMime = 'image/png') {
+  const s = String(dataUrl || '');
+  const idx = s.indexOf(',');
+  const head = idx >= 0 ? s.slice(0, idx) : '';
+  const body = idx >= 0 ? s.slice(idx + 1) : s;
+  const m = head.match(/data:([^;]+)/i);
+  const mime = (m && m[1]) || fallbackMime;
+  const bin = atob(body);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+function 生成账单图片数据(原始) {
   const b = 合成展示账单(原始);
   const 未抄 = b.状态 === '未交' && !b.可计算;
   const 免算 = b.当月新租 && b.本月水底 == null;
@@ -556,30 +569,114 @@ function 生成账单图片Blob(原始) {
   ctx.fillText('应付：', W - padX - 18 - 应付宽 - 4, sumCy + 2);
   ctx.textAlign = 'left';
 
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('图片生成失败')), 'image/png');
-  });
+  const dataUrl = canvas.toDataURL('image/png');
+  const blob = dataUrl转Blob(dataUrl, 'image/png');
+  const rClean = String(原始.房号 || 'room').replace(/[^a-zA-Z0-9_-]/g, '') || 'room';
+  const mClean = String(原始.月份 || 'bill').replace(/[^a-zA-Z0-9_-]/g, '') || 'bill';
+  const safeName = `bill_${rClean}_${mClean}`;
+  return {
+    canvas,
+    dataUrl,
+    blob,
+    safeName,
+    转JpegFile: () => {
+      const jpgUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const jpgBlob = dataUrl转Blob(jpgUrl, 'image/jpeg');
+      return new File([jpgBlob], `${safeName}.jpg`, { type: 'image/jpeg' });
+    },
+  };
+}
+
+function 生成账单图片Blob(原始) {
+  try {
+    return Promise.resolve(生成账单图片数据(原始).blob);
+  } catch (e) {
+    return Promise.reject(e);
+  }
+}
+
+async function 尝试复制图片到剪贴板(blob) {
+  if (typeof navigator === 'undefined' || !navigator.clipboard || typeof window === 'undefined' || typeof window.ClipboardItem !== 'function' || typeof navigator.clipboard.write !== 'function') {
+    return { ok: false, reason: 'no-clipboard' };
+  }
+  try {
+    await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+    return { ok: true, reason: '' };
+  } catch (e) {
+    return { ok: false, reason: (e && e.name) || 'copy-err' };
+  }
+}
+
+async function 尝试系统分享文件(file, 标题, 图数据) {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+    return { ok: false, cancelled: false, notAllowed: false, reason: 'no-share', detail: 'share=否' };
+  }
+  let 目标文件 = file;
+  let pngCan = '无canShare';
+  let jpgCan = '';
+  if (typeof navigator.canShare === 'function') {
+    let okPng = false;
+    try { okPng = Boolean(navigator.canShare({ files: [file] })); } catch (e) { okPng = false; }
+    pngCan = okPng ? '是' : '否';
+    if (!okPng && 图数据 && typeof 图数据.转JpegFile === 'function') {
+      try {
+        const jpgFile = 图数据.转JpegFile();
+        const okJpg = Boolean(navigator.canShare({ files: [jpgFile] }));
+        jpgCan = okJpg ? '是' : '否';
+        if (okJpg) 目标文件 = jpgFile;
+      } catch (e) {
+        jpgCan = '否';
+      }
+    }
+  }
+  const detail = `canShare(png)=${pngCan}${jpgCan ? ` · jpg=${jpgCan}` : ''}`;
+  try {
+    await navigator.share(标题 ? { files: [目标文件], title: 标题 } : { files: [目标文件] });
+    return { ok: true, cancelled: false, notAllowed: false, reason: '', detail };
+  } catch (err) {
+    if (err && err.name === 'TypeError' && 标题) {
+      try {
+        await navigator.share({ files: [目标文件] });
+        return { ok: true, cancelled: false, notAllowed: false, reason: '', detail };
+      } catch (err2) {
+        err = err2;
+      }
+    }
+    if (err && err.name === 'AbortError') {
+      return { ok: false, cancelled: true, notAllowed: false, reason: 'AbortError', detail };
+    }
+    if (err && err.name === 'NotAllowedError') {
+      return { ok: false, cancelled: false, notAllowed: true, reason: 'NotAllowedError', detail };
+    }
+    return { ok: false, cancelled: false, notAllowed: false, reason: (err && err.name) || 'share-err', detail };
+  }
+}
+
+async function 询问并标记已发送(原始, 选项 = {}) {
+  if (!原始 || 选项.不重复询问发送 || 原始.已发送 || 月份锁定(原始.月份)) return;
+  if (await 询问确认('是否标记为已发送？', `已分享 ${转义(原始.房号)}（${原始.月份}）账单，要同时标记为「已发送」吗？`)) {
+    const r = await api('/api/bills/sent', { method: 'POST', body: { 房号: 原始.房号, 月份: 原始.月份 } });
+    if (!r.错误) { 提示('已标记为已发送'); 渲染(); }
+  }
 }
 
 window.复制账单图片 = async function(idx, 选项 = {}) {
-  const 原始 = (window._当前账单列表 || [])[idx];
+  const 原始 = 选项.账单对象 || (window._当前账单列表 || [])[idx];
   if (!原始) return false;
   try {
-    const blob = await 生成账单图片Blob(原始);
-    if (navigator.clipboard && window.ClipboardItem && navigator.clipboard.write) {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    const 图 = 生成账单图片数据(原始);
+    const 复制 = await 尝试复制图片到剪贴板(图.blob);
+    if (复制.ok) {
       if (!选项.静默成功) 提示(`已复制 ${原始.房号} 账单图片，可直接粘贴发送`);
       return true;
     }
     if (!选项.不下载) {
-      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
+      a.href = 图.dataUrl;
       a.download = `房租账单_${原始.房号}_${原始.月份}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
       提示(`当前环境不支持直接写图片到剪贴板，已保存 ${原始.房号} 账单图片`);
     }
     return false;
@@ -589,48 +686,130 @@ window.复制账单图片 = async function(idx, 选项 = {}) {
   }
 };
 
-function 弹出账单大图预览(blob, 原始) {
-  const url = URL.createObjectURL(blob);
+function 弹出账单大图预览(图, 原始, 状态 = {}) {
+  const 已有遮 = document.getElementById('账单大图预览遮罩');
+  if (已有遮 && typeof 已有遮.remove === 'function') 已有遮.remove();
   const 遮罩 = document.createElement('div');
-  遮罩.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.85);backdrop-filter:blur(6px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px';
+  遮罩.id = '账单大图预览遮罩';
+  遮罩.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.86);backdrop-filter:blur(6px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px';
+
+  let 顶部HTML = '当前浏览器未开放系统图片分享，可点「复制图片」去微信粘贴，或<b>长按下方图片</b>保存/转发';
+  if (状态.已自动复制) {
+    顶部HTML = '已自动复制账单图片，切到微信粘贴即可发送（也可<b>长按下方图片</b>转发或保存）';
+  } else if (状态.手势过期) {
+    顶部HTML = '账单已生成，请再点一下<b>「立即分享」</b>呼出系统分享';
+  }
+
+  const 主钮白 = 'background:#fff;color:#111;border-color:#fff;font-weight:600';
+  const 次钮暗 = 'background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.28);text-decoration:none';
   遮罩.innerHTML = `
-    <div style="color:rgba(255,255,255,0.88);font-size:13px;text-align:center">当前浏览器不支持直接呼出系统分享，请<b>长按下方图片</b>保存或转发</div>
-    <img src="${url}" alt="${转义(原始.房号)} 账单图片" style="max-width:92vw;max-height:74vh;object-fit:contain;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.45)">
-    <div style="display:flex;gap:10px">
-      <a href="${url}" download="房租账单_${转义(原始.房号)}_${转义(原始.月份)}.png" class="btn 次 小" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.28);text-decoration:none">保存图片</a>
-      <button type="button" class="btn 次 小" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.28)">关闭</button>
-    </div>`;
-  const 关闭 = () => { 遮罩.remove(); URL.revokeObjectURL(url); };
+    <div data-role="hint" style="color:rgba(255,255,255,0.9);font-size:13px;text-align:center;line-height:1.5;max-width:90vw">${顶部HTML}</div>
+    <img src="${图.dataUrl}" draggable="true" alt="${转义(原始.房号)} 账单图片" style="max-width:92vw;max-height:70vh;object-fit:contain;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.45)">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+      ${状态.可再试分享 ? `<button type="button" data-act="share" class="btn 次 小" style="${状态.手势过期 ? 主钮白 : 次钮暗}">立即分享</button>` : ''}
+      <button type="button" data-act="copy" class="btn 次 小" style="${!状态.手势过期 ? 主钮白 : 次钮暗}">复制图片</button>
+      <a data-act="save" href="${图.dataUrl}" download="房租账单_${转义(原始.房号)}_${转义(原始.月份)}.png" class="btn 次 小" style="${次钮暗}">保存图片</a>
+      <button type="button" data-act="close" class="btn 次 小" style="${次钮暗}">关闭</button>
+    </div>
+    ${状态.诊断文 ? `<div data-role="diag" style="font-size:11px;color:rgba(255,255,255,0.48);text-align:center;max-width:90vw;word-break:break-all">${转义(状态.诊断文)}</div>` : ''}`;
+
+  const 关闭 = () => { 遮罩.remove(); };
+  const hintEl = 遮罩.querySelector('[data-role="hint"]');
+  const diagEl = 遮罩.querySelector('[data-role="diag"]');
+
+  const 分享钮 = 遮罩.querySelector('[data-act="share"]');
+  if (分享钮) {
+    分享钮.addEventListener('click', async () => {
+      const r = await 尝试系统分享文件(状态.文件, 状态.标题, 图);
+      if (r.ok) {
+        关闭();
+        await 询问并标记已发送(原始, 状态.选项);
+        return;
+      }
+      if (r.cancelled) return;
+      if (diagEl) diagEl.textContent = `检测：share=是 · ${r.detail || ''} · 原因=${r.reason}`;
+      if (!r.notAllowed) {
+        const 复制 = await 尝试复制图片到剪贴板(图.blob);
+        if (复制.ok) {
+          提示(`已复制 ${原始.房号} 账单图片，去微信粘贴即可发送`);
+          if (hintEl) hintEl.innerHTML = '系统分享未调起，已自动复制图片，切到微信粘贴即可（也可<b>长按下方图片</b>转发）';
+          return;
+        }
+      }
+      if (hintEl) hintEl.innerHTML = '当前浏览器仍无法呼出系统分享，请点「复制图片」或<b>长按下方图片</b>保存/转发';
+    });
+  }
+
+  const 复制钮 = 遮罩.querySelector('[data-act="copy"]');
+  if (复制钮) {
+    复制钮.addEventListener('click', async () => {
+      const 复制 = await 尝试复制图片到剪贴板(图.blob);
+      if (复制.ok) {
+        提示(`已复制 ${原始.房号} 账单图片，去微信粘贴即可发送`);
+        if (hintEl) hintEl.innerHTML = '已复制账单图片，切到微信粘贴即可发送（也可<b>长按下方图片</b>转发或保存）';
+      } else {
+        提示('复制失败，请长按图片保存或转发');
+        if (diagEl) diagEl.textContent = `${diagEl.textContent ? diagEl.textContent + ' · ' : ''}复制=${复制.reason}`;
+      }
+    });
+  }
+
   遮罩.addEventListener('click', (e) => { if (e.target === 遮罩) 关闭(); });
-  遮罩.querySelector('button').addEventListener('click', 关闭);
+  遮罩.querySelector('[data-act="close"]')?.addEventListener('click', 关闭);
   document.body.appendChild(遮罩);
 }
 
 window.分享账单图片 = async function(idx, 选项 = {}) {
-  const 原始 = (window._当前账单列表 || [])[idx];
+  const 原始 = 选项.账单对象 || (window._当前账单列表 || [])[idx];
   if (!原始) return false;
   try {
-    const blob = await 生成账单图片Blob(原始);
-    const fileName = `房租账单_${原始.房号}_${原始.月份}.png`;
-    const file = new File([blob], fileName, { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
-      try {
-        await navigator.share({ files: [file], title: `${原始.房号} 房租账单` });
-        if (!选项.不重复询问发送 && !原始.已发送 && !月份锁定(原始.月份)) {
-          if (await 询问确认('是否标记为已发送？', `已分享 ${转义(原始.房号)}（${原始.月份}）账单，要同时标记为「已发送」吗？`)) {
-            const r = await api('/api/bills/sent', { method: 'POST', body: { 房号: 原始.房号, 月份: 原始.月份 } });
-            if (!r.错误) { 提示('已标记为已发送'); 渲染(); }
-          }
-        }
-        return true;
-      } catch (shareErr) {
-        if (shareErr && shareErr.name === 'AbortError') return false;
-        // 若 iOS Safari 因异步调用限制（NotAllowedError）拦截分享面板，自动降级为大图预览
-        弹出账单大图预览(blob, 原始);
-        return false;
-      }
+    const 图 = 生成账单图片数据(原始);
+    const file = new File([图.blob], `${图.safeName}.png`, { type: 'image/png' });
+    const 标题 = `${原始.房号} 房租账单`;
+    const 有Share = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+    const 有Clip = typeof navigator !== 'undefined' && Boolean(navigator.clipboard && typeof window !== 'undefined' && typeof window.ClipboardItem === 'function' && typeof navigator.clipboard.write === 'function');
+
+    if (!有Share) {
+      const 复制 = await 尝试复制图片到剪贴板(图.blob);
+      if (复制.ok) 提示(`已复制 ${原始.房号} 账单图片，去微信粘贴即可发送`);
+      弹出账单大图预览(图, 原始, {
+        已自动复制: 复制.ok,
+        可再试分享: false,
+        诊断文: `检测：share=否 · clipboard=${有Clip ? (复制.ok ? '已复制' : 复制.reason) : '否'}`,
+        选项,
+      });
+      return false;
     }
-    弹出账单大图预览(blob, 原始);
+
+    const res = await 尝试系统分享文件(file, 标题, 图);
+    if (res.ok) {
+      await 询问并标记已发送(原始, 选项);
+      return true;
+    }
+    if (res.cancelled) return false;
+
+    if (res.notAllowed) {
+      弹出账单大图预览(图, 原始, {
+        手势过期: true,
+        可再试分享: true,
+        文件: file,
+        标题,
+        诊断文: `检测：share=是 · ${res.detail || ''} · 原因=NotAllowedError`,
+        选项,
+      });
+      return false;
+    }
+
+    const 复制 = await 尝试复制图片到剪贴板(图.blob);
+    if (复制.ok) 提示(`已复制 ${原始.房号} 账单图片，去微信粘贴即可发送`);
+    弹出账单大图预览(图, 原始, {
+      已自动复制: 复制.ok,
+      可再试分享: true,
+      文件: file,
+      标题,
+      诊断文: `检测：share=是 · ${res.detail || ''} · 原因=${res.reason} · clipboard=${有Clip ? (复制.ok ? '已复制' : 复制.reason) : '否'}`,
+      选项,
+    });
     return false;
   } catch (e) {
     提示('分享失败：' + (e && e.message || '请稍后重试'));

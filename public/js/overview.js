@@ -1581,18 +1581,20 @@ window.触发手动备份下载 = function() {
 };
 // 标记账单已发送给租客（电脑端自动复制账单图片到剪贴板，手机端自动调起分享图片）
 window.标记已发送 = async function(房号, 月份, idx) {
+  const 原始快照 = (idx != null && Array.isArray(window._当前账单列表)) ? window._当前账单列表[idx] : null;
   if (!(await 询问确认('确认发送账单？', `${转义(房号)}　${月份} 账单标记为已发送给租客`))) return;
   const r = await api('/api/bills/sent', { method: 'POST', body: { 房号, 月份 } });
   if (r.错误) { 提示(r.错误); return; }
   const 是手机 = Boolean(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
-  if (是手机 && idx != null && typeof 分享账单图片 === 'function') {
-    await 渲染();
-    await 分享账单图片(idx, { 不重复询问发送: true });
+  if (是手机 && (原始快照 || idx != null) && typeof 分享账单图片 === 'function') {
+    const 分享Promise = 分享账单图片(idx, { 不重复询问发送: true, 账单对象: 原始快照 });
+    渲染();
+    await 分享Promise;
     return;
   }
   let 已复制图 = false;
-  if (idx != null && typeof 复制账单图片 === 'function') {
-    已复制图 = await 复制账单图片(idx, { 静默成功: true, 不下载: true });
+  if ((原始快照 || idx != null) && typeof 复制账单图片 === 'function') {
+    已复制图 = await 复制账单图片(idx, { 静默成功: true, 不下载: true, 账单对象: 原始快照 });
   }
   提示(已复制图 ? `已标记发送，${房号} 账单图片已复制到剪贴板` : '已标记发送（可点「复制图片」粘贴给租客）');
   渲染();

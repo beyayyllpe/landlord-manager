@@ -2158,6 +2158,190 @@ async function main() {
       }
     });
 
+    await test('42. 手机端账单图片分享兼容：同步调用栈、title+files 回退、NotAllowedError 重试、AbortError 静默与自动复制兜底', async () => {
+      const vm = require('vm');
+      const jsDir = path.join(__dirname, '..', 'public', 'js');
+      const coreCode = fs.readFileSync(path.join(jsDir, 'core.js'), 'utf8');
+      const billsCode = fs.readFileSync(path.join(jsDir, 'bills.js'), 'utf8');
+      const 样本账单 = {
+        房号: '202房', 月份: '2026-12', 交租日期: '2026-12-18', 状态: '未交', 可计算: true, 已发送: false,
+        房租: 1630, 管理费: 20, 水费单价: 5, 电费单价: 1.1,
+        上月水底: 732, 本月水底: 751, 用水量: 19, 水费: 95,
+        上月电底: 6558, 本月电底: 6774, 用电量: 216, 电费: 237.6, 应付租金: 1983,
+      };
+
+      const 创建分享沙箱 = ({ shareFn, canShareFn, clipboardWriteFn, 有ClipboardItem = true } = {}) => {
+        const noop = () => {};
+        const bodyNodes = new Set();
+        const 提示历史 = [];
+        const makeNode = () => {
+          const listeners = new Map();
+          const children = new Map();
+          const node = {
+            id: '',
+            style: {},
+            _html: '',
+            get innerHTML() { return this._html; },
+            set innerHTML(v) {
+              this._html = String(v);
+              for (const sel of ['[data-act="share"]', '[data-act="copy"]', '[data-act="close"]', '[data-role="hint"]', '[data-role="diag"]']) {
+                const attr = sel.slice(1, -1);
+                if (this._html.includes(attr) && !children.has(sel)) children.set(sel, makeNode());
+              }
+            },
+            textContent: '',
+            addEventListener: (ev, fn) => {
+              if (!listeners.has(ev)) listeners.set(ev, []);
+              listeners.get(ev).push(fn);
+            },
+            querySelector: sel => children.get(sel) || null,
+            remove: () => { bodyNodes.delete(node); },
+            async click() { for (const fn of (listeners.get('click') || [])) await fn({ target: node }); },
+          };
+          return node;
+        };
+        const fakeCtx = {
+          scale: noop, beginPath: noop, moveTo: noop, lineTo: noop, arcTo: noop, closePath: noop,
+          fill: noop, stroke: noop, fillText: noop,
+          measureText: t => ({ width: String(t || '').length * 10 }),
+        };
+        const sandbox = {
+          console, Math, Date, Number, String, Array, Object, Set, Map, JSON, RegExp, Error, TypeError, Promise, URLSearchParams, Intl,
+          Uint8Array, atob, Blob, File,
+          setTimeout: noop, clearTimeout: noop,
+          localStorage: { getItem: () => null, setItem: noop },
+          sessionStorage: { getItem: () => null, setItem: noop },
+          location: { replace: noop, reload: noop, pathname: '/', hash: '' },
+          document: {
+            documentElement: { setAttribute: noop },
+            body: {
+              appendChild: n => { bodyNodes.add(n); return n; },
+            },
+            createElement: tag => tag === 'canvas'
+              ? { width: 0, height: 0, getContext: () => fakeCtx, toDataURL: (mime) => `data:${mime || 'image/png'};base64,iVBORw0KGgo=` }
+              : makeNode(),
+            getElementById: id => {
+              for (const n of bodyNodes) if (n.id === id) return n;
+              return { id, classList: { toggle: noop, add: noop, remove: noop }, textContent: '', innerHTML: '' };
+            },
+            querySelectorAll: () => [],
+            querySelector: () => null,
+            addEventListener: noop,
+          },
+          navigator: {
+            ...(shareFn ? { share: shareFn } : {}),
+            ...(canShareFn ? { canShare: canShareFn } : {}),
+            ...(clipboardWriteFn ? { clipboard: { write: clipboardWriteFn } } : {}),
+          },
+          fetch: async () => ({ ok: true, status: 200, text: async () => '{}' }),
+          window: null,
+        };
+        if (有ClipboardItem) {
+          sandbox.ClipboardItem = function(items) { this.items = items; };
+        }
+        sandbox.window = sandbox;
+        vm.runInNewContext(coreCode, sandbox, { filename: 'core.js' });
+        vm.runInNewContext(billsCode, sandbox, { filename: 'bills.js' });
+        sandbox.提示 = m => { 提示历史.push(String(m)); };
+        sandbox.询问确认 = async () => false;
+        sandbox.window._当前账单列表 = [样本账单];
+        return {
+          sandbox, 提示历史,
+          取预览遮罩: () => {
+            for (const n of bodyNodes) if (n.id === '账单大图预览遮罩') return n;
+            return null;
+          },
+        };
+      };
+
+      // 子项 1：首次调用必须在同一同步 tick 发起 navigator.share、使用 ASCII 文件名，且 title+files 抛 TypeError 时自动降级仅 files 重试
+      {
+        const calls = [];
+        let inSyncTick = false;
+        const env = 创建分享沙箱({
+          canShareFn: data => Boolean(data && data.files && data.files[0]),
+          shareFn: async (data) => {
+            calls.push({
+              inSyncTick,
+              name: data && data.files && data.files[0] && data.files[0].name,
+              hasTitle: 'title' in (data || {}),
+            });
+            if (data && 'title' in data) {
+              const e = new TypeError('files + title unsupported');
+              e.name = 'TypeError';
+              throw e;
+            }
+          },
+        });
+        inSyncTick = true;
+        const p = env.sandbox.分享账单图片(0);
+        inSyncTick = false;
+        const ok = await p;
+        assert.strictEqual(ok, true, '降级仅传 files 重试后应分享成功');
+        assert.strictEqual(calls.length, 2);
+        assert.strictEqual(calls[0].inSyncTick, true, 'navigator.share 必须在同一同步事件栈内调用以保留用户手势');
+        assert.strictEqual(calls[0].name, 'bill_202_2026-12.png', '分享文件名应剥离中文避免手机内核拒绝');
+        assert.strictEqual(calls[0].hasTitle, true);
+        assert.strictEqual(calls[1].hasTitle, false);
+        assert.strictEqual(env.取预览遮罩(), null);
+      }
+
+      // 子项 2：触发 NotAllowedError 时弹出带「立即分享」重试钮的遮罩，点击重试成功并关闭
+      {
+        let 次数 = 0;
+        const env = 创建分享沙箱({
+          canShareFn: () => true,
+          shareFn: async () => {
+            次数++;
+            if (次数 === 1) {
+              const e = new Error('gesture lost');
+              e.name = 'NotAllowedError';
+              throw e;
+            }
+          },
+        });
+        const ok = await env.sandbox.分享账单图片(0);
+        assert.strictEqual(ok, false);
+        const mask = env.取预览遮罩();
+        assert.ok(mask && mask.innerHTML.includes('立即分享'), 'NotAllowedError 应引导用户点「立即分享」重试');
+        assert.ok(mask.innerHTML.includes('data:image/png;base64,') && !mask.innerHTML.includes('blob:'), '预览图应使用 data URL 提升手机保存/长按兼容性');
+        await mask.querySelector('[data-act="share"]').click();
+        assert.strictEqual(次数, 2, '点击「立即分享」应再次调用系统分享');
+        assert.strictEqual(env.取预览遮罩(), null, '重试成功后应自动关闭预览遮罩');
+      }
+
+      // 子项 3：不支持 navigator.share 时自动尝试剪贴板复制并保留复制按钮与诊断栏
+      {
+        const written = [];
+        const env = 创建分享沙箱({
+          clipboardWriteFn: async items => { written.push(items); },
+          有ClipboardItem: true,
+        });
+        const ok = await env.sandbox.分享账单图片(0);
+        assert.strictEqual(ok, false);
+        assert.strictEqual(written.length, 1, '不支持 navigator.share 时应自动写入 image/png 到剪贴板');
+        assert.ok(written[0][0].items['image/png'] instanceof Blob);
+        assert.ok(env.提示历史.some(m => m.includes('已复制')), '自动复制成功应提示用户去微信粘贴');
+        const mask = env.取预览遮罩();
+        assert.ok(mask && mask.innerHTML.includes('复制图片') && mask.innerHTML.includes('检测：share=否'));
+      }
+
+      // 子项 4：用户主动取消系统分享（AbortError）应静默返回，不弹预览遮罩
+      {
+        const env = 创建分享沙箱({
+          canShareFn: () => true,
+          shareFn: async () => {
+            const e = new Error('user cancelled');
+            e.name = 'AbortError';
+            throw e;
+          },
+        });
+        const ok = await env.sandbox.分享账单图片(0);
+        assert.strictEqual(ok, false);
+        assert.strictEqual(env.取预览遮罩(), null);
+      }
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();
