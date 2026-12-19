@@ -2453,6 +2453,57 @@ async function main() {
 
       await ensureClean801();
 
+      // 2b) 后端预订转入住必须持久化 预订id 与 渠道 到日租房态
+      const todayRs = await req('GET', '/api/roomstatus');
+      const todayStr = todayRs.json.今日;
+      const nextStr = new Date(new Date(todayStr + 'T00:00:00Z').getTime() + 86400000).toISOString().slice(0, 10);
+      const bk801 = await req('POST', '/api/bookings', {
+        房号: '801', 入住日: todayStr, 离店日: nextStr, 天数: 1, 客户: '渠道测试客', 渠道: '美团', 金额: 118, 定金: 118, 状态: 'confirmed'
+      });
+      assert.strictEqual(bk801.status, 200);
+      const bk801Id = bk801.json.记录.id;
+      const ci801 = await req('POST', '/api/roomstatus/checkin', {
+        房号: '801', 入住日: todayStr, 天数: 1, 金额: 118, 预订id: bk801Id,
+        客人们: [{ 姓名: '渠道测试客' }, { 姓名: '同行人甲' }], 备注: ''
+      });
+      assert.strictEqual(ci801.status, 200);
+      const afterRs = await req('GET', '/api/roomstatus');
+      const r801Live = (afterRs.json.房间 || []).find(x => x.房号 === '801');
+      assert.strictEqual(r801Live.预订id, bk801Id, '房态应持久化预订id');
+      assert.strictEqual(r801Live.渠道, '美团', '房态应持久化预订渠道');
+      await req('POST', '/api/roomstatus/undo-checkin', { 房号: '801' });
+      await req('DELETE', `/api/bookings/${bk801Id}`);
+      await ensureClean801();
+
+      // 2c) 非预订直接入住默认非平台，可自选平台并持久化至 daily，extend 可改平台，退房清洁后历史仍保留
+      const ciPlain = await req('POST', '/api/roomstatus/checkin', {
+        房号: '801', 入住日: '2031-12-01', 天数: 1, 金额: 100, 客人们: [{ 姓名: '直住无平台客' }]
+      });
+      assert.strictEqual(ciPlain.status, 200);
+      assert.strictEqual(ciPlain.json.房态.渠道, '', '非预订未传渠道应默认非平台');
+      assert.strictEqual(ciPlain.json.账单.渠道, undefined, '非平台 daily 记录不写冗余渠道字段');
+      await req('POST', '/api/roomstatus/undo-checkin', { 房号: '801' });
+
+      const ciWalkinMt = await req('POST', '/api/roomstatus/checkin', {
+        房号: '801', 入住日: '2031-12-02', 天数: 1, 金额: 130, 渠道: '美团',
+        客人们: [{ 姓名: '非预订平台客' }]
+      });
+      assert.strictEqual(ciWalkinMt.status, 200);
+      assert.strictEqual(ciWalkinMt.json.房态.渠道, '美团');
+      assert.strictEqual(ciWalkinMt.json.账单.渠道, '美团', '非预订自选平台应同步写入 daily');
+
+      const extCh = await req('POST', '/api/roomstatus/extend', {
+        房号: '801', 天数: 1, 金额: 130, 渠道: '携程'
+      });
+      assert.strictEqual(extCh.status, 200);
+      assert.strictEqual(extCh.json.房态.渠道, '携程');
+      assert.strictEqual(extCh.json.账单.渠道, '携程', '修改在住平台应同步更新 daily');
+      await req('POST', '/api/roomstatus/checkout', { 房号: '801' });
+      await req('POST', '/api/roomstatus/clean', { 房号: '801' });
+      const histCh = await req('GET', '/api/guests/history?name=' + encodeURIComponent('非预订平台客'));
+      assert.strictEqual(histCh.json.记录[0].渠道, '携程', '已清洁的非预订平台单仍应在历史中保留渠道');
+      await ensureClean801();
+
       // 3) 前端 core.js 过滤函数 + daily.js VM 沙箱回归
       const vm = require('vm');
       const stateStore = new Map();
@@ -2584,6 +2635,7 @@ async function main() {
       assert.ok(tlHtml.includes('class="同日退徽"') && tlHtml.includes('+1退'), '802 同日在住与已退钟点单应内嵌 +1退 徽标');
       assert.ok(!tlHtml.includes('<img src=x onerror=1>'), '时间线 HTML 不得透出未转义标签');
       assert.ok(!tlHtml.includes('<script>m</script>'), '多单叠卡提示不得透出未转义标签');
+      assert.ok(!tlHtml.includes('undefined'), '时间线 HTML 绝不得输出 undefined');
       assert.ok(tlHtml.includes('<small class="脏">脏房</small>'), '脏房房标应显示脏房提示');
       assert.ok(tlHtml.includes('class="图例筛'), '左下角图例应为可点击筛选按钮');
 
@@ -2593,6 +2645,37 @@ async function main() {
       vm.runInContext(`打开已退组详情(${JSON.stringify(grpMatch[1])})`, ctx);
       assert.ok(lastModalHtml.includes('共 2 笔') && lastModalHtml.includes('¥120'), '分组弹窗应汇总笔数与金额');
       assert.ok(lastModalHtml.includes('&lt;script&gt;m&lt;/script&gt;') && !lastModalHtml.includes('<script>m</script>'), '分组弹窗须防 XSS');
+      assert.ok(!lastModalHtml.includes('undefined'), '分组弹窗不得输出 undefined');
+
+      // 缺陷回归：多人同行匹配美团单人预订、入住改名匹配携程预订、散客归入电话/到店
+      sandbox.__filterData = {
+        今日: '2026-12-19',
+        房间: [
+          { 房号: '801', 状态: '在住', 入住日: '2026-12-19', 天数: 1, 房型: '全天', 日租id: 301, 金额: 105, 客人: '卢林宁', 备注: '', 客人们: [] },
+          { 房号: '805', 状态: '在住', 入住日: '2026-12-19', 天数: 1, 房型: '全天', 日租id: 302, 金额: 80, 客人: '黄锐滨、黄钰莎', 备注: '', 客人们: [] },
+          { 房号: '808', 状态: '在住', 入住日: '2026-12-19', 天数: 1, 房型: '全天', 日租id: 303, 金额: 90, 客人: '到店散客', 备注: '', 客人们: [] },
+        ],
+      };
+      sandbox.__filterBookings = [
+        { id: 21, 房号: '801', 入住日: '2026-12-19', 离店日: '2026-12-20', 客户: '卢林英', 渠道: '携程', 金额: 105, 状态: 'checkedin' },
+        { id: 22, 房号: '805', 入住日: '2026-12-19', 离店日: '2026-12-20', 客户: '黄锐滨', 渠道: '美团', 金额: 80, 状态: 'checkedin' },
+      ];
+      vm.runInContext('房态数据 = __filterData; 时间线流水缓存 = []; 预订缓存 = { 今日: "2026-12-19", 列表: __filterBookings };', ctx);
+      vm.runInContext('切时间线筛选("美团")', ctx);
+      const mtTl = vm.runInContext('渲染时间线卡片HTML(__filterData)', ctx);
+      assert.ok(mtTl.includes('data-live-room="805"') && !mtTl.includes('data-live-room="801"') && !mtTl.includes('data-live-room="808"'), '多人同行入住应能匹配美团单人预订');
+      assert.ok(!mtTl.includes('undefined'), '美团筛选结果不得输出 undefined');
+      vm.runInContext('切时间线筛选("")', ctx);
+      vm.runInContext('切时间线筛选("携程")', ctx);
+      const xcRenameTl = vm.runInContext('渲染时间线卡片HTML(__filterData)', ctx);
+      assert.ok(xcRenameTl.includes('data-live-room="801"') && !xcRenameTl.includes('data-live-room="805"') && !xcRenameTl.includes('data-live-room="808"'), '入住改名/互换房间应能按同房日金额匹配携程预订');
+      vm.runInContext('切时间线筛选("")', ctx);
+      vm.runInContext('切时间线筛选("电话/到店")', ctx);
+      const walkinTl = vm.runInContext('渲染时间线卡片HTML(__filterData)', ctx);
+      assert.ok(walkinTl.includes('data-live-room="808"') && !walkinTl.includes('data-live-room="801"') && !walkinTl.includes('data-live-room="805"'), '无渠道散客应归入电话/到店筛选');
+      vm.runInContext('切时间线筛选("")', ctx);
+      // 还原 mock 数据供后续断言使用
+      vm.runInContext('房态数据 = __mockData; 时间线流水缓存 = __mockDaily; 预订缓存 = { 今日: "2026-12-19", 列表: __mockBookings };', ctx);
 
       // 「当前状态」空闲房今日预订直引 + 改按散客 / 切回引用
       const card806 = vm.runInContext('房态卡(__mockData.房间[3])', ctx);
@@ -2611,6 +2694,7 @@ async function main() {
       const xcTl = vm.runInContext('渲染时间线卡片HTML(__mockData)', ctx);
       assert.ok(xcTl.includes('data-bid="10"'), '携程筛选应保留携程预订');
       assert.ok(xcTl.includes('data-live-room="802"'), '携程筛选应匹配备注含携程预订的在住单');
+      assert.ok(!xcTl.includes('undefined'), '携程筛选结果不得输出 undefined');
       assert.ok(!xcTl.includes('data-bid="11"'), '携程筛选应隐藏美团预订');
       assert.ok(!xcTl.includes('data-past-key="d-203"'), '携程筛选应隐藏微信已退房记录');
       const xcList = vm.runInContext('渲染预订列表卡HTML(__mockData)', ctx);
@@ -2634,11 +2718,25 @@ async function main() {
       assert.ok(hmHtml.includes('--热力列:90'), '热力条应配置 90 列');
       assert.ok(hmHtml.includes('class="热力刻度标') && hmHtml.includes('style="left:'), '热力刻度应按列百分比精确定位');
       assert.ok(!hmHtml.includes('height:133%') && !hmHtml.includes('height:200%'), '同房多单历史热力柱不得超过 100%');
+      assert.ok(!hmHtml.includes('undefined'), '热力条 HTML 不得输出 undefined');
 
-      // 预订转入住备注格式：携程预订 ¥126（无旧文案「预订已收定金」）
+      // 预订转入住备注格式：携程预订 ¥126（无旧文案「预订已收定金」）+ 来源平台默认与预选检查
+      vm.runInContext('打开入住模态(__mockData.房间[0], null)', ctx);
+      assert.ok(lastModalHtml.includes('data-channel="" aria-pressed="true"'), '非预订办理入住应默认选中「非平台 / 到店」');
+      assert.ok(lastModalHtml.includes('非平台 / 到店') && lastModalHtml.includes('data-channel="美团"'), '入住弹窗应提供来源平台选项');
       vm.runInContext('打开入住模态(__mockData.房间[0], { id: 10, 房号: "801", 入住日: "2026-12-19", 离店日: "2026-12-20", 客户: "新客", 渠道: "携程", 金额: 126, 定金: 126, 备注: "" })', ctx);
+      assert.ok(lastModalHtml.includes('data-channel="携程" aria-pressed="true"'), '预订转入住应默认选中对应平台');
       assert.ok(lastModalHtml.includes('value="携程预订 ¥126"'), '预订转入住备注应为 携程预订 ¥126');
       assert.ok(!lastModalHtml.includes('预订已收定金'), '不得再出现旧文案 预订已收定金');
+
+      // 已退房 daily 记录直存渠道（无预订记录）也应能被平台筛选命中
+      sandbox.__pastChDaily = [
+        { id: 401, 日期: '2026-12-17', 房号: '801', 房型: '全天', 入住天数: 1, 金额: 110, 客人: '美团直住已退', 渠道: '美团' },
+      ];
+      vm.runInContext('时间线流水缓存 = __pastChDaily; 预订缓存 = { 今日: "2026-12-19", 列表: [] }; 切时间线筛选("美团");', ctx);
+      const pastMtTl = vm.runInContext('渲染时间线卡片HTML(__mockData)', ctx);
+      assert.ok(pastMtTl.includes('data-past-key="d-401"') && !pastMtTl.includes('undefined'), '直存渠道的已退房记录应被美团筛选命中且无 undefined');
+      vm.runInContext('切时间线筛选(""); 房态数据 = __mockData; 时间线流水缓存 = __mockDaily; 预订缓存 = { 今日: "2026-12-19", 列表: __mockBookings }; 渲染时间线卡片HTML(__mockData);', ctx);
 
       // 熟客历史卡：新客为空、熟客渲染折叠态且严格防 XSS
       const histBox = { innerHTML: '' };

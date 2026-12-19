@@ -473,6 +473,18 @@ function 打开入住模态(r, 预订 = null) {
       <div class="字段"><label>入住天数 *</label><input id="住天数" type="number" min="1" value="${天数}"></div>
       <div class="字段"><label>金额 *</label><input id="住金额" type="number" min="0" value="${金额}" placeholder="总房费"></div>
     </div>
+    <div class="字段" style="margin-top:10px">
+      <label>来源 / 平台</label>
+      <div class="渠道组" id="住渠道组">
+        ${[
+          { 值: '', 标: '非平台 / 到店' },
+          { 值: '微信', 标: '微信' },
+          { 值: '美团', 标: '美团' },
+          { 值: '携程', 标: '携程' },
+          { 值: '电话', 标: '电话' }
+        ].map(o => `<button type="button" class="渠道钮" data-channel="${o.值}" aria-pressed="${(预订 && ['微信', '美团', '携程', '电话'].includes(订平台) ? 订平台 : '') === o.值}" onclick="选入住渠道(this)">${o.标}</button>`).join('')}
+      </div>
+    </div>
     <div class="字段" style="margin-top:10px"><label>备注信息</label><input id="住备注" value="${转义(备注)}" placeholder="选填"></div>
     <div style="margin-top:16px;display:flex;justify-content:flex-end">
       <div class="分段操作栏">
@@ -498,6 +510,10 @@ window.加客人行 = function() {
   区.insertAdjacentHTML('beforeend', 客人行HTML(false));
   const 行们 = 区.querySelectorAll('.客人行');
   行们[行们.length - 1].querySelector('.客名').focus();
+};
+window.选入住渠道 = function(btn) {
+  document.querySelectorAll('#住渠道组 .渠道钮').forEach(x => x.setAttribute('aria-pressed', 'false'));
+  btn.setAttribute('aria-pressed', 'true');
 };
 window.选住房型 = function(房型) {
   const 钟点 = 房型 === '钟点';
@@ -564,6 +580,17 @@ function 打开在住详情(r) {
           : `<div class="字段"><label>入住天数</label><input id="续天数" type="number" min="1" value="${r.天数 || 1}" disabled></div>`}
         <div class="字段"><label>金额（累计）</label><input id="续金额" type="number" min="0" value="${r.金额}" disabled></div>
         <div class="字段"><label>备注</label><input id="续备注" value="${转义(r.备注 || '')}" disabled></div>
+        <div class="字段"><label>来源 / 平台</label><select id="续渠道" disabled>${(() => {
+          const 原渠 = 推断住宿渠道(r.房号, r.入住日, r.客人, r.备注, { 渠道: r.渠道, 预订id: r.预订id, 金额: r.金额, 是钟点: 钟点 });
+          const 当前渠 = ['微信', '美团', '携程', '电话'].includes(原渠) ? 原渠 : '';
+          return [
+            { 值: '', 标: '非平台 / 到店' },
+            { 值: '微信', 标: '微信' },
+            { 值: '美团', 标: '美团' },
+            { 值: '携程', 标: '携程' },
+            { 值: '电话', 标: '电话' }
+          ].map(o => `<option value="${o.值}"${当前渠 === o.值 ? ' selected' : ''}>${o.标}</option>`).join('');
+        })()}</select></div>
       </div>
       <p style="color:var(--次文字);font-size:13px;margin-top:8px">默认只读，点「修改」解锁后可改客人、备注、${钟点 ? '时长' : '入住天数'}和金额，改完点「保存」生效；改成 <b>0 元会撤掉账单</b>，从 0 改成正数会补记一条。${r.日租id == null ? '（当前 0 元未入账）' : ''}</p>
     </div>
@@ -610,7 +637,7 @@ window.切换编辑 = function() {
     document.getElementById('续住钮')?.classList.remove('激活');
   }
   const 区 = document.getElementById('编辑区');
-  if (区) 区.querySelectorAll('input').forEach(el => { el.disabled = !在住编辑中; });
+  if (区) 区.querySelectorAll('input, select').forEach(el => { el.disabled = !在住编辑中; });
   const 修改钮 = document.getElementById('修改钮');
   if (修改钮) {
     修改钮.textContent = 在住编辑中 ? '锁定' : '修改';
@@ -664,12 +691,13 @@ window.办入住 = async function(房号, 预订id = 0) {
     if (!证.有效) { 提示(`${客.姓名 || '客人'} 的身份证${证.原因}`); return; }
   }
   const 名字 = 客人们.map(x => x.姓名).filter(Boolean).join('、');
+  const 渠道 = document.querySelector('#住渠道组 .渠道钮[aria-pressed="true"]')?.dataset.channel || '';
   const 时长文 = 钟点 ? `钟点房 ${时长小时} 小时` : `${天数} 天`;
   if (!await 询问确认('确认办理入住？',
-    `${转义(房号)}　${转义(名字 || '未留姓名')}${客人们.length > 1 ? `（${客人们.length} 人）` : ''}<br>${时长文}　¥${数字(金额)}${金额 > 0 ? '' : '（0 元只占房、不入账）'}`)) return;
+    `${转义(房号)}　${转义(名字 || '未留姓名')}${客人们.length > 1 ? `（${客人们.length} 人）` : ''}${渠道 ? ` · ${转义(渠道)}` : ''}<br>${时长文}　¥${数字(金额)}${金额 > 0 ? '' : '（0 元只占房、不入账）'}`)) return;
   const r = await api('/api/roomstatus/checkin', { method: 'POST', body: {
     房号, 客人们, 入住日: document.getElementById('住日期').value,
-    天数, 金额, 房型, 时长小时,
+    天数, 金额, 房型, 时长小时, 渠道,
     备注: document.getElementById('住备注').value.trim(),
     预订id: 预订id || undefined
   } });
@@ -704,10 +732,11 @@ window.保存在住 = async function(房号) {
     if (!证.有效) { 提示(`${客.姓名 || '客人'} 的身份证${证.原因}`); return; }
   }
   const 备注 = document.getElementById('续备注').value.trim();
+  const 渠道 = document.getElementById('续渠道')?.value ?? '';
   const 名字 = 客人们.map(x => x.姓名).filter(Boolean).join('、');
   if (!await 询问确认('确认保存？',
     `${转义(房号)}　${转义(名字 || '未留姓名')}　改为 ${钟点 ? 时长小时 + ' 小时（从入住时刻起算）' : 天数 + ' 天'}　¥${数字(金额)}<br>对应的日租账单会一起改。`)) return;
-  const r = await api('/api/roomstatus/extend', { method: 'POST', body: { 房号, 天数, 金额, 时长小时, 客人们, 备注 } });
+  const r = await api('/api/roomstatus/extend', { method: 'POST', body: { 房号, 天数, 金额, 时长小时, 客人们, 备注, 渠道 } });
   if (r.错误) { 提示(r.错误); return; }
   提示(r.提示 || '已保存'); 关闭模态(); 渲染();
 };
@@ -788,25 +817,47 @@ function 预订平台归类(渠道) {
   if (渠道 === '携程') return '携程';
   return '电话/到店';
 }
-function 推断住宿渠道(房号, 入住日, 客人名, 备注) {
+function 拆客人名(s) {
+  return String(s || '').split(/[、,，/\s]+/).map(x => x.trim()).filter(Boolean);
+}
+function 匹配已入住预订(房号, 入住日, 客人名, 选项 = {}) {
+  const 列表 = 预订缓存.列表 || [];
+  if (选项 && 选项.预订id != null) {
+    const 精 = 列表.find(b => b && b.id === Number(选项.预订id));
+    if (精) return 精;
+  }
   const 入日 = String(入住日 || '').slice(0, 10);
-  const 订 = (预订缓存.列表 || []).find(b =>
-    b && b.状态 === 'checkedin' &&
-    b.房号 === 房号 &&
-    String(b.入住日 || '').slice(0, 10) === 入日 &&
-    (!客人名 || !b.客户 || b.客户 === 客人名 || (Array.isArray(b.客人们) && b.客人们.some(g => g && g.姓名 === 客人名)))
-  );
+  const 同房日 = 列表.filter(b => b && b.状态 === 'checkedin' && b.房号 === 房号 && String(b.入住日 || '').slice(0, 10) === 入日);
+  if (!同房日.length) return null;
+  const 客名们 = 拆客人名(客人名);
+  if (客名们.length) {
+    const 名命中 = 同房日.find(b => {
+      const 订名们 = [...拆客人名(b.客户), ...(Array.isArray(b.客人们) ? b.客人们.flatMap(g => 拆客人名(g && g.姓名)) : [])];
+      return 订名们.some(n => 客名们.includes(n));
+    });
+    if (名命中) return 名命中;
+  }
+  if (!选项.是钟点) {
+    if (选项.金额 != null) {
+      const 额命中 = 同房日.find(b => Math.abs((Number(b.金额) || 0) - Number(选项.金额)) < 0.01);
+      if (额命中) return 额命中;
+    }
+    if (同房日.length === 1) return 同房日[0];
+  }
+  return null;
+}
+function 推断住宿渠道(房号, 入住日, 客人名, 备注, 额外 = {}) {
+  if (额外 && 额外.渠道) return String(额外.渠道).trim();
+  const 订 = 匹配已入住预订(房号, 入住日, 客人名, 额外);
   if (订 && 订.渠道) return String(订.渠道).trim();
-  const m = String(备注 || '').match(/^(微信|美团|携程|电话|到店)预订/);
+  const m = String(备注 || '').match(/(微信|美团|携程|电话|到店)预订/);
   return m ? m[1] : '';
 }
 function 匹配时间线筛选({ 类型, 渠道 = '', 待确认 = false }) {
   if (!时间线筛选集.size) return true;
   const 平台们 = ['微信', '美团', '携程', '电话/到店'].filter(k => 时间线筛选集.has(k));
   const 状态们 = ['在住', '已退房', '待确认'].filter(k => 时间线筛选集.has(k));
-  const 平台通过 = !平台们.length || (类型 === '预订'
-    ? 平台们.includes(预订平台归类(渠道))
-    : (!!渠道 && 平台们.includes(预订平台归类(渠道))));
+  const 平台通过 = !平台们.length || 平台们.includes(预订平台归类(渠道));
   const 状态通过 = !状态们.length || 状态们.includes(类型) || (待确认 && 状态们.includes('待确认'));
   return 平台通过 && 状态通过;
 }
@@ -963,8 +1014,8 @@ function 提取已退日租列表(d) {
     const 脏 = recId != null ? (脏房按日租id.get(recId) || null) : null;
     if (脏) 已见脏房.add(脏.房号);
     const 客人名 = String(rec.客人 || (脏 && 脏.客人) || '').trim();
-    const 匹配订 = 已入住预订.find(b => b.房号 === rec.房号 && String(b.入住日 || '').slice(0, 10) === 入住日 && (!客人名 || !b.客户 || b.客户 === 客人名)) || null;
     const 是钟点 = rec.房型 === '钟点' || !!(脏 && (脏.房型 === '钟点' || Number(脏.时长小时) > 0));
+    const 匹配订 = 匹配已入住预订(rec.房号, 入住日, 客人名, { 预订id: 脏 ? 脏.预订id : null, 金额: rec.金额, 是钟点 });
     const 原晚数 = 是钟点 ? 1 : Math.max(1, Number(rec.入住天数) || 1);
     const 计划离店日 = 日租加天(入住日, 原晚数);
     let 显示离店日 = 计划离店日;
@@ -993,7 +1044,7 @@ function 提取已退日租列表(d) {
       客人: 客人名,
       客人们,
       备注: (脏 && 脏.备注) || (匹配订 && 匹配订.备注) || '',
-      渠道: (匹配订 && 匹配订.渠道) || '',
+      渠道: String((脏 && 脏.渠道) || rec.渠道 || (匹配订 && 匹配订.渠道) || '').trim(),
       退房时间: (脏 && 脏.退房时间) || '',
       待清洁: !!脏
     });
@@ -1160,11 +1211,13 @@ function 渲染时间线卡片HTML(d) {
       const 加入活跃 = obj => {
         const vs = Math.max(obj.s, start), ve = Math.min(obj.e, winEnd);
         if (ve <= vs) return;
-        活跃块们.push({ ...obj, vs, ve, 附退列表: [] });
+        活跃块们.push({ 前标: '', ...obj, vs, ve, 附退列表: [] });
       };
 
       if (r.状态 === '在住' && r.入住日) {
-        const 在住渠道 = 推断住宿渠道(r.房号, r.入住日, r.客人, r.备注);
+        const 在住渠道 = 推断住宿渠道(r.房号, r.入住日, r.客人, r.备注, {
+          渠道: r.渠道, 预订id: r.预订id, 金额: r.金额, 是钟点: r.房型 === '钟点'
+        });
         if (匹配时间线筛选({ 类型: '在住', 渠道: 在住渠道 })) {
           const 离店 = r.房型 === '钟点' ? 日租加天(r.入住日, 1) : 日租加天(r.入住日, Math.max(1, Number(r.天数) || 1));
           const s = 晚数差(今日, r.入住日), e = 晚数差(今日, 离店);
@@ -1191,7 +1244,9 @@ function 渲染时间线卡片HTML(d) {
 
       const 已退可见 = [];
       for (const p of (已退按房.get(r.房号) || [])) {
-        const 退渠道 = p.渠道 || 推断住宿渠道(p.房号, p.入住日, p.客人, p.备注);
+        const 退渠道 = p.渠道 || 推断住宿渠道(p.房号, p.入住日, p.客人, p.备注, {
+          渠道: p.渠道, 金额: p.金额, 是钟点: p.房型 === '钟点'
+        });
         if (!匹配时间线筛选({ 类型: '已退房', 渠道: 退渠道 })) continue;
         const s = 晚数差(今日, p.入住日);
         const e = Math.max(s + 1, 晚数差(今日, p.显示离店日));
@@ -1288,7 +1343,7 @@ function 渲染时间线卡片HTML(d) {
           : (块.尾标 || '');
         块们 += `<div class="日历块 ${块.类}${截左 ? ' 截左' : ''}${截右 ? ' 截右' : ''}" ${块.数据属性} style="left:${left}%;width:calc(${width}% - 4px)" title="${块.标题提示}">
           ${过比 > 0 ? `<span class="已住斜纹" style="width:${过比}%"></span>` : ''}
-          <span class="块文">${块.前标}<span class="块名">${转义(块.名字)}</span>${副文 && !块.附退列表?.length ? `<span class="晚">${副文}</span>` : ''}${附徽}</span>
+          <span class="块文">${块.前标 || ''}<span class="块名">${转义(块.名字)}</span>${副文 && !块.附退列表?.length ? `<span class="晚">${副文}</span>` : ''}${附徽}</span>
         </div>`;
       }
       const 房标状态 = r.状态 === '在住' ? '<small>在住</small>' : (r.状态 === '脏房' ? '<small class="脏">脏房</small>' : '');
@@ -1576,13 +1631,14 @@ window.打开在住日历详情 = function(房号) {
   const 客人们 = (r.客人们 && r.客人们.length) ? r.客人们 : [{ 姓名: r.客人, 电话: r.电话, 身份证: r.身份证 }];
   const 农入 = 农历信息(r.入住日);
   const 农离 = 农历信息(离店);
+  const 在住渠道 = 推断住宿渠道(r.房号, r.入住日, r.客人, r.备注, { 渠道: r.渠道, 预订id: r.预订id, 金额: r.金额, 是钟点: r.房型 === '钟点' });
   打开模态(`
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:10px">
         <h2 style="margin:0">在住详情 · ${转义(r.房号)}</h2>
         <span class="徽章" style="background:var(--daily-occupied-bg);color:var(--daily-occupied-text)">在住中</span>
       </div>
-      <span style="font-size:12.5px;color:var(--ink-3)">已住 ${已住晚} 晚 · 剩 ${剩晚} 晚</span>
+      <span style="font-size:12.5px;color:var(--ink-3)">${在住渠道 ? `${转义(在住渠道)} · ` : ''}已住 ${已住晚} 晚 · 剩 ${剩晚} 晚</span>
     </div>
     <div class="详情格" style="margin-bottom:12px">
       <div class="详情项"><span class="详情键">入住日期</span><span class="详情值">${转义(r.入住日)} <small style="color:var(--ink-3);font-weight:400">农历${农入.全称}</small></span></div>
