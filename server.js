@@ -5082,7 +5082,35 @@ app.delete('/api/bills', (req, res) => {
 
 // 日租
 app.get('/api/daily', (req, res) => {
-  const data = 读数据(); const 月份 = req.query.month || data.settings.当前月份;
+  const data = 读数据();
+  const hasFrom = req.query.from !== undefined && req.query.from !== '';
+  const hasTo = req.query.to !== undefined && req.query.to !== '';
+  if (hasFrom || hasTo) {
+    let from = '';
+    let to = '';
+    if (hasFrom) {
+      const 检 = 校验日期(req.query.from);
+      if (!检.ok) return res.status(400).json({ 错误: `起始日期：${检.错误}` });
+      from = 检.值;
+    }
+    if (hasTo) {
+      const 检 = 校验日期(req.query.to);
+      if (!检.ok) return res.status(400).json({ 错误: `结束日期：${检.错误}` });
+      to = 检.值;
+    }
+    if (from && to && from > to) return res.status(400).json({ 错误: '起始日期不能晚于结束日期' });
+    const 列表 = data.daily.filter(d => {
+      const 入住日 = String(d && d.日期 || '').slice(0, 10);
+      if (!入住日) return false;
+      const 天数 = d.房型 === '钟点' ? 1 : Math.max(1, Number(d.入住天数) || 1);
+      const 离店日 = 加天(入住日, 天数) || 入住日;
+      if (from && 离店日 <= from) return false;
+      if (to && 入住日 > to) return false;
+      return true;
+    }).sort((a, b) => (a.日期 || '').localeCompare(b.日期 || '') || (Number(a.id) || 0) - (Number(b.id) || 0));
+    return res.json(列表);
+  }
+  const 月份 = req.query.month || data.settings.当前月份;
   res.json(data.daily.filter(d => (d.日期 || '').startsWith(月份)).sort((a, b) => (a.日期 || '').localeCompare(b.日期 || '')));
 });
 app.post('/api/daily', (req, res) => {

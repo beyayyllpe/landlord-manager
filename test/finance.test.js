@@ -2342,6 +2342,161 @@ async function main() {
       }
     });
 
+    await test('43. 日租时间线回看扩展、跨月范围查询、已退房展示、多轨排布与防 XSS 回归', async () => {
+      // 1) 后端 GET /api/daily 跨月范围查询与参数校验
+      const c1 = await req('POST', '/api/daily', { 日期: '2031-09-29', 房号: '801', 房型: '全天', 入住天数: 4, 金额: 400, 客人: '跨月客' });
+      const c2 = await req('POST', '/api/daily', { 日期: '2031-10-05', 房号: '801', 房型: '全天', 入住天数: 1, 金额: 120, 客人: '十月客' });
+      const c3 = await req('POST', '/api/daily', { 日期: '2031-10-25', 房号: '801', 房型: '全天', 入住天数: 1, 金额: 150, 客人: '下旬客' });
+      const c4 = await req('POST', '/api/daily', { 日期: '2031-09-30', 房号: '801', 房型: '全天', 入住天数: 1, 金额: 99, 客人: '边界离店客' });
+      assert.strictEqual(c1.status, 200);
+      assert.strictEqual(c2.status, 200);
+      assert.strictEqual(c3.status, 200);
+      assert.strictEqual(c4.status, 200);
+
+      const rangeRes = await req('GET', '/api/daily?from=2031-10-01&to=2031-10-20');
+      assert.strictEqual(rangeRes.status, 200);
+      const rangeIds = rangeRes.json.map(x => x.id);
+      assert.ok(rangeIds.includes(c1.json.id), '跨 from 边界的多晚住宿应被包含');
+      assert.ok(rangeIds.includes(c2.json.id), '区间内记录应被包含');
+      assert.ok(!rangeIds.includes(c3.json.id), '晚于 to 的记录应被排除');
+      assert.ok(!rangeIds.includes(c4.json.id), '恰好在 from 当天离店的记录不应混入');
+
+      const badOrder = await req('GET', '/api/daily?from=2031-10-20&to=2031-10-01');
+      assert.strictEqual(badOrder.status, 400, 'from > to 应返回 400');
+      const badDate = await req('GET', '/api/daily?from=2031-02-30&to=2031-03-01');
+      assert.strictEqual(badDate.status, 400, '非法日期应返回 400');
+
+      const monthRes = await req('GET', '/api/daily?month=2031-10');
+      assert.strictEqual(monthRes.status, 200);
+      assert.ok(monthRes.json.every(x => String(x.日期).startsWith('2031-10')), '按月查询须保持原口径');
+      assert.ok(monthRes.json.some(x => x.id === c2.json.id));
+      assert.ok(monthRes.json.some(x => x.id === c3.json.id));
+      assert.ok(!monthRes.json.some(x => x.id === c1.json.id));
+
+      // 2) 前端 daily.js VM 沙箱回归
+      const vm = require('vm');
+      const stateStore = new Map();
+      let lastModalHtml = '';
+      const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      const sandbox = {
+        console,
+        document: {
+          getElementById: () => null,
+          querySelectorAll: () => [],
+          body: { insertAdjacentHTML: () => {} },
+        },
+        Map, Set, Array, Object, Number, String, Boolean, Math, Date, JSON, Intl, RegExp, Promise,
+        requestAnimationFrame: fn => fn(),
+        requestIdleCallback: fn => fn(),
+        setTimeout, clearTimeout,
+        CSS: { escape: s => String(s) },
+        读状态: (k, def) => (stateStore.has(k) ? stateStore.get(k) : def),
+        写状态: (k, v) => stateStore.set(k, v),
+        营业日: () => '2026-12-19',
+        全局: { settings: { 当前月份: '2026-12', 钟点房默认价: 60 } },
+        转义: esc,
+        数字: n => String(Math.round(Number(n) || 0)),
+        千分位: n => String(Math.round(Number(n) || 0)),
+        金额HTML: n => `¥${Math.round(Number(n) || 0)}`,
+        中文日期: s => s,
+        短日期: s => s,
+        北京: t => new Date(new Date(t).getTime() + 8 * 3600 * 1000),
+        北京时分: () => '14:00',
+        api: async () => [],
+        启用删除: false,
+        提示: () => {},
+        询问确认: async () => true,
+        打开模态: html => { lastModalHtml = html; },
+        关闭模态: () => {},
+        请求关闭模态: () => {},
+        删除模式开关HTML: () => '',
+        行删钮HTML: () => '',
+      };
+      sandbox.window = sandbox;
+      const ctx = vm.createContext(sandbox);
+      const dailyJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'daily.js'), 'utf8');
+      vm.runInContext(dailyJs, ctx, { filename: 'daily.js' });
+
+      // 默认起点偏移与钳位检查
+      assert.strictEqual(vm.runInContext('时间线窗宽', ctx), 14);
+      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -7, '14 天窗默认应前看 7 天');
+      vm.runInContext('切时间线窗宽(7)', ctx);
+      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -3, '7 天窗默认应前看 3 天');
+      assert.strictEqual(stateStore.get('时间线窗宽'), 7, '切时间线窗宽应持久化');
+      vm.runInContext('切时间线窗宽(30)', ctx);
+      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -10, '30 天窗默认应前看 10 天');
+      vm.runInContext('切时间线窗宽(14)', ctx);
+      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -7, '切回 14 天窗应回到 -7');
+
+      vm.runInContext('切时间线偏移(-90)', ctx);
+      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -90, '应支持回看 90 天');
+      vm.runInContext('切时间线偏移(-120)', ctx);
+      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -90, '超过 90 天应钳位在 -90');
+      assert.strictEqual(vm.runInContext('计算热力视口几何(-70, 14).可见', ctx), false, '超出热力 30 天范围时视口框应隐藏');
+      vm.runInContext('切时间线偏移(-7)', ctx);
+
+      // 注入测试房态、流水与预订数据
+      sandbox.__mockData = {
+        今日: '2026-12-19',
+        房间: [
+          { 房号: '801', 状态: '空闲', 入住日: '', 天数: 0, 房型: '', 日租id: null, 金额: 0, 客人们: [] },
+          { 房号: '802', 状态: '在住', 入住日: '2026-12-18', 天数: 2, 房型: '全天', 日租id: 201, 金额: 200, 客人: '在住甲', 客人们: [] },
+          { 房号: '803', 状态: '脏房', 入住日: '2026-12-19', 天数: 1, 房型: '', 时长小时: 3, 日租id: 204, 金额: 60, 客人: '钟点脏客', 退房时间: '2026-12-19T04:00:00.000Z', 客人们: [] },
+        ],
+      };
+      sandbox.__mockDaily = [
+        // 802 在住流水（同 日租id=201，不得重复画成已退房）
+        { id: 201, 日期: '2026-12-18', 房号: '802', 房型: '全天', 入住天数: 2, 金额: 200, 客人: '在住甲' },
+        // 802 同日已退钟点单（不同 id=202，必须保留并触发 2 轨自动排布）
+        { id: 202, 日期: '2026-12-18', 房号: '802', 房型: '钟点', 入住天数: 1, 金额: 60, 客人: '同日钟点客' },
+        // 801 提前退房的多晚记录（12-16 住 6 晚到 12-22，应截断在 12-19 不越界未来）
+        { id: 203, 日期: '2026-12-16', 房号: '801', 房型: '全天', 入住天数: 6, 金额: 600, 客人: '<img src=x onerror=1>' },
+        // 803 刚退房待清洁钟点单（与脏房 204 合并）
+        { id: 204, 日期: '2026-12-19', 房号: '803', 房型: '钟点', 入住天数: 1, 金额: 60, 客人: '钟点脏客' },
+      ];
+      sandbox.__mockBookings = [
+        { id: 9, 房号: '801', 入住日: '2026-12-16', 离店日: '2026-12-22', 客户: '<img src=x onerror=1>', 渠道: '微信', 备注: '<script>alert(1)</script>', 状态: 'checkedin' },
+      ];
+      vm.runInContext('房态数据 = __mockData; 时间线流水缓存 = __mockDaily; 预订缓存 = { 今日: "2026-12-19", 列表: __mockBookings };', ctx);
+
+      // 已退房不得影响未来占用与冲突检查
+      assert.strictEqual(vm.runInContext('房间某日占用("801", "2026-12-19", __mockData)', ctx), false, '已退房记录不得占用今日');
+      assert.strictEqual(vm.runInContext('房间某日占用("801", "2026-12-20", __mockData)', ctx), false, '提前退房记录不得占用未来');
+      assert.strictEqual(vm.runInContext('区间冲突检查("801", "2026-12-19", "2026-12-21", __mockData)', ctx), false, '已退房记录不得触发冲突');
+
+      const tlHtml = vm.runInContext('渲染时间线卡片HTML(__mockData)', ctx);
+      assert.ok(tlHtml.includes('data-past-key="d-202"'), '同房同日已退钟点单应保留显示');
+      assert.ok(!tlHtml.includes('data-past-key="d-201"'), '在住记录不得重复渲染为已退房');
+      assert.ok(tlHtml.includes('data-past-key="d-203"'), '801 已退房记录应渲染');
+      assert.ok(tlHtml.includes('data-past-key="d-204"'), '803 脏房已退记录应渲染');
+      assert.ok(tlHtml.includes('早退'), '提前退房多晚记录应标注早退');
+      assert.ok(tlHtml.includes('height:76px'), '802 同日重叠应自动扩高为 2 轨 (2*34+8=76px)');
+      assert.ok(tlHtml.includes('top:6px;height:30px') && tlHtml.includes('top:40px;height:30px'), '重叠块应分配到不同轨道 top');
+      assert.ok(!tlHtml.includes('<img src=x onerror=1>'), '时间线 HTML 不得透出未转义标签');
+      assert.ok(tlHtml.includes('<small class="脏">脏房</small>'), '脏房房标应显示脏房提示');
+
+      // 801 提前退房块截断校验（12-16 -> 12-19 共 3 列，窗宽 14 列）
+      const pastList = vm.runInContext('提取已退日租列表(__mockData)', ctx);
+      const p801 = pastList.find(x => x.key === 'd-203');
+      assert.strictEqual(p801.显示离店日, '2026-12-19', '提前退房显示离店日应截断到今日');
+      assert.strictEqual(p801.已提前截断, true);
+
+      // 热力条 90 天历史 + 今天 + 防超 100%
+      const hmHtml = vm.runInContext('渲染热力导航HTML(__mockData)', ctx);
+      assert.ok(hmHtml.includes('热力格 历史'), '热力条应渲染历史格');
+      assert.ok(hmHtml.includes('热力格 今天'), '热力条应标记今天');
+      assert.ok(hmHtml.includes('--热力列:90'), '热力条应配置 90 列');
+      assert.ok(!hmHtml.includes('height:133%') && !hmHtml.includes('height:200%'), '同房多单历史热力柱不得超过 100%');
+
+      // 详情弹窗防 XSS
+      vm.runInContext('打开已退日历详情("d-203")', ctx);
+      assert.ok(lastModalHtml.includes('&lt;img src=x onerror=1&gt;'), '详情弹窗客人名须 HTML 转义');
+      assert.ok(lastModalHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), '详情弹窗备注须 HTML 转义');
+      assert.ok(!lastModalHtml.includes('<script>alert(1)</script>'), '详情弹窗不得含原始 script 标签');
+      vm.runInContext('打开已退日历详情("d-204")', ctx);
+      assert.ok(lastModalHtml.includes('处理清洁') && lastModalHtml.includes('data-room="803"'), '脏房已退详情应提供安全 data-room 处理清洁按钮');
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();
