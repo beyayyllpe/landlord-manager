@@ -2342,7 +2342,7 @@ async function main() {
       }
     });
 
-    await test('43. 日租时间线回看扩展、跨月范围查询、已退房展示、多轨排布与防 XSS 回归', async () => {
+    await test('43. 日租时间线3天左留白、图例筛选、预订备注防引用、熟客历史记录与防 XSS 回归', async () => {
       // 1) 后端 GET /api/daily 跨月范围查询与参数校验
       const c1 = await req('POST', '/api/daily', { 日期: '2031-09-29', 房号: '801', 房型: '全天', 入住天数: 4, 金额: 400, 客人: '跨月客' });
       const c2 = await req('POST', '/api/daily', { 日期: '2031-10-05', 房号: '801', 房型: '全天', 入住天数: 1, 金额: 120, 客人: '十月客' });
@@ -2373,15 +2373,96 @@ async function main() {
       assert.ok(monthRes.json.some(x => x.id === c3.json.id));
       assert.ok(!monthRes.json.some(x => x.id === c1.json.id));
 
-      // 2) 前端 daily.js VM 沙箱回归
+      // 2) 后端预订类备注不污染客人档案 + GET /api/guests/history 全量历史统计与防错配
+      const idA = '110101199001011234';
+      const idB = '110101199202022345';
+      const idSameName = '110101199505055678';
+      const ensureClean801 = async () => {
+        const rs = await req('GET', '/api/roomstatus');
+        const r801 = (rs.json.房间 || []).find(x => x.房号 === '801');
+        if (r801 && r801.状态 === '在住') await req('POST', '/api/roomstatus/checkout', { 房号: '801' });
+        const rs2 = await req('GET', '/api/roomstatus');
+        const r801b = (rs2.json.房间 || []).find(x => x.房号 === '801');
+        if (r801b && r801b.状态 === '脏房') await req('POST', '/api/roomstatus/clean', { 房号: '801' });
+      };
+      await ensureClean801();
+      // 第一次入住：纯预订备注（房态保留，档案不存；未清洁时历史接口可从房态备注识别渠道）
+      const hi1 = await req('POST', '/api/roomstatus/checkin', {
+        房号: '801', 入住日: '2031-11-01', 天数: 2, 金额: 252,
+        客人们: [{ 姓名: '熟客测试甲', 电话: '13800001111', 身份证: idA }],
+        备注: '携程预订 ¥126'
+      });
+      assert.strictEqual(hi1.status, 200);
+      assert.strictEqual(hi1.json.房态.备注, '携程预订 ¥126', '当次房态应保留完整预订备注');
+      const gA1 = await req('GET', '/api/guests?name=' + encodeURIComponent('熟客测试甲'));
+      assert.strictEqual(gA1.status, 200);
+      assert.strictEqual(gA1.json.候选[0].备注, '', '纯预订备注不得写入客人档案');
+      const histLive = await req('GET', '/api/guests/history?name=' + encodeURIComponent('熟客测试甲') + '&idCard=' + idA);
+      assert.strictEqual(histLive.json.记录[0].状态, '在住');
+      assert.strictEqual(histLive.json.记录[0].渠道, '携程', '在住期间应能从房态备注识别渠道');
+      await req('POST', '/api/roomstatus/checkout', { 房号: '801' });
+      await req('POST', '/api/roomstatus/clean', { 房号: '801' });
+
+      // 第二次入住：混合备注（仅保留真实个人备注）+ 同住副客
+      const hi2 = await req('POST', '/api/roomstatus/checkin', {
+        房号: '801', 入住日: '2031-11-10', 天数: 1, 金额: 108,
+        客人们: [
+          { 姓名: '熟客测试甲', 电话: '13800001111', 身份证: idA },
+          { 姓名: '同住副客乙', 电话: '13800002222', 身份证: idB }
+        ],
+        备注: '美团预订 ¥108；爱住高楼层'
+      });
+      assert.strictEqual(hi2.status, 200);
+      const gA2 = await req('GET', '/api/guests?name=' + encodeURIComponent('熟客测试甲'));
+      assert.strictEqual(gA2.json.候选[0].备注, '爱住高楼层', '混合备注仅保留真实个人偏好');
+      await req('POST', '/api/roomstatus/checkout', { 房号: '801' });
+      await req('POST', '/api/roomstatus/clean', { 房号: '801' });
+
+      // 第三次入住：0 元钟点脏房（未入账）也应纳入历史且不重复，并保留备注渠道识别
+      const hi3 = await req('POST', '/api/roomstatus/checkin', {
+        房号: '801', 入住日: '2031-11-15', 房型: '钟点', 时长小时: 3, 金额: 0,
+        客人们: [{ 姓名: '熟客测试甲', 电话: '13800001111', 身份证: idA }],
+        备注: '美团预订 ¥60；老客体验'
+      });
+      assert.strictEqual(hi3.status, 200);
+      await req('POST', '/api/roomstatus/checkout', { 房号: '801' });
+
+      // 历史统计断言
+      const histA = await req('GET', '/api/guests/history?name=' + encodeURIComponent('熟客测试甲') + '&idCard=' + idA);
+      assert.strictEqual(histA.status, 200);
+      assert.strictEqual(histA.json.总次数, 3, '含 2 次入账 + 1 次 0 元刚退房');
+      assert.strictEqual(histA.json.全日次数, 2);
+      assert.strictEqual(histA.json.钟点次数, 1);
+      assert.strictEqual(histA.json.总晚数, 3, '钟点房不应虚增晚数');
+      assert.strictEqual(histA.json.累计消费, 360);
+      assert.strictEqual(histA.json.常住房号, '801');
+      assert.strictEqual(histA.json.首次入住, '2031-11-01');
+      assert.strictEqual(histA.json.最近入住, '2031-11-15');
+      assert.strictEqual(histA.json.记录[0].状态, '刚退房');
+      assert.strictEqual(histA.json.记录[0].渠道, '美团', '刚退房脏房应从房态备注识别渠道');
+      assert.strictEqual(histA.json.记录[1].状态, '已退房');
+      assert.strictEqual(histA.json.记录[2].状态, '已退房');
+
+      // 同住副客可查到同住记录
+      const histB = await req('GET', '/api/guests/history?name=' + encodeURIComponent('同住副客乙') + '&idCard=' + idB);
+      assert.strictEqual(histB.json.总次数, 1, '多客同住副客应能查到历史记录');
+
+      // 同名不同身份证应排除
+      const histDiff = await req('GET', '/api/guests/history?name=' + encodeURIComponent('熟客测试甲') + '&idCard=' + idSameName);
+      assert.strictEqual(histDiff.json.总次数, 0, '同名不同身份证不得误串历史');
+
+      await ensureClean801();
+
+      // 3) 前端 core.js 过滤函数 + daily.js VM 沙箱回归
       const vm = require('vm');
       const stateStore = new Map();
+      const domMap = new Map();
       let lastModalHtml = '';
       const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       const sandbox = {
         console,
         document: {
-          getElementById: () => null,
+          getElementById: id => domMap.get(id) || null,
           querySelectorAll: () => [],
           body: { insertAdjacentHTML: () => {} },
         },
@@ -2402,7 +2483,19 @@ async function main() {
         短日期: s => s,
         北京: t => new Date(new Date(t).getTime() + 8 * 3600 * 1000),
         北京时分: () => '14:00',
-        api: async () => [],
+        api: async url => {
+          if (String(url).includes('/api/guests/history') && String(url).includes(encodeURIComponent('熟客甲'))) {
+            return {
+              姓名: '熟客甲', 总次数: 2, 全日次数: 2, 钟点次数: 0, 总晚数: 3, 累计消费: 320, 常住房号: '801',
+              记录: [
+                { id: 301, 日期: '2026-12-16', 离店日: '2026-12-18', 房号: '801', 房型: '全天', 天数: 2, 时长小时: 0, 金额: 200, 状态: '已退房', 渠道: '携程', 备注: '<script>xss</script>' },
+                { id: 302, 日期: '2026-12-01', 离店日: '2026-12-02', 房号: '805', 房型: '全天', 天数: 1, 时长小时: 0, 金额: 120, 状态: '已退房', 渠道: '', 备注: '' },
+              ]
+            };
+          }
+          if (String(url).includes('/api/guests/history')) return { 姓名: '', 总次数: 0, 记录: [] };
+          return [];
+        },
         启用删除: false,
         提示: () => {},
         询问确认: async () => true,
@@ -2414,79 +2507,148 @@ async function main() {
       };
       sandbox.window = sandbox;
       const ctx = vm.createContext(sandbox);
+
+      // 验证 core.js 中的真实 过滤预订类备注 实现
+      const coreJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'core.js'), 'utf8');
+      const filterFnMatch = coreJs.match(/function 过滤预订类备注\(备注\)[\s\S]*?\n\}/);
+      assert.ok(filterFnMatch, 'core.js 应定义 过滤预订类备注');
+      vm.runInContext(filterFnMatch[0], ctx, { filename: 'core-filter.js' });
+      assert.strictEqual(vm.runInContext('过滤预订类备注("携程预订 ¥126")', ctx), '');
+      assert.strictEqual(vm.runInContext('过滤预订类备注("预订已收定金 ¥126")', ctx), '');
+      assert.strictEqual(vm.runInContext('过滤预订类备注("美团预订 ¥108；晚到需要加被")', ctx), '晚到需要加被');
+      assert.strictEqual(vm.runInContext('过滤预订类备注("安静朝南")', ctx), '安静朝南');
+
       const dailyJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'daily.js'), 'utf8');
       vm.runInContext(dailyJs, ctx, { filename: 'daily.js' });
 
-      // 默认起点偏移与钳位检查
-      assert.strictEqual(vm.runInContext('时间线窗宽', ctx), 14);
-      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -7, '14 天窗默认应前看 7 天');
+      // 左侧固定 3 天 + 右上角 7/14/30 表示未来天数（总列数 10/17/33）
+      assert.strictEqual(vm.runInContext('时间线未来天数', ctx), 14);
+      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -3, '左侧默认恒保留 3 天');
+      assert.strictEqual(vm.runInContext('时间线总列数()', ctx), 17, '14 天未来窗总列数应为 3+14=17');
       vm.runInContext('切时间线窗宽(7)', ctx);
-      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -3, '7 天窗默认应前看 3 天');
+      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -3);
+      assert.strictEqual(vm.runInContext('时间线总列数()', ctx), 10, '7 天未来窗总列数应为 3+7=10');
       assert.strictEqual(stateStore.get('时间线窗宽'), 7, '切时间线窗宽应持久化');
       vm.runInContext('切时间线窗宽(30)', ctx);
-      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -10, '30 天窗默认应前看 10 天');
+      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -3);
+      assert.strictEqual(vm.runInContext('时间线总列数()', ctx), 33, '30 天未来窗总列数应为 3+30=33');
       vm.runInContext('切时间线窗宽(14)', ctx);
-      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -7, '切回 14 天窗应回到 -7');
+      assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -3);
 
       vm.runInContext('切时间线偏移(-90)', ctx);
       assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -90, '应支持回看 90 天');
       vm.runInContext('切时间线偏移(-120)', ctx);
       assert.strictEqual(vm.runInContext('时间线起点偏移', ctx), -90, '超过 90 天应钳位在 -90');
-      assert.strictEqual(vm.runInContext('计算热力视口几何(-70, 14).可见', ctx), false, '超出热力 30 天范围时视口框应隐藏');
-      vm.runInContext('切时间线偏移(-7)', ctx);
+      assert.strictEqual(vm.runInContext('计算热力视口几何(-70, 17).可见', ctx), false, '超出热力 30 天范围时视口框应隐藏');
+      vm.runInContext('切时间线偏移(-3)', ctx);
 
       // 注入测试房态、流水与预订数据
       sandbox.__mockData = {
         今日: '2026-12-19',
         房间: [
           { 房号: '801', 状态: '空闲', 入住日: '', 天数: 0, 房型: '', 日租id: null, 金额: 0, 客人们: [] },
-          { 房号: '802', 状态: '在住', 入住日: '2026-12-18', 天数: 2, 房型: '全天', 日租id: 201, 金额: 200, 客人: '在住甲', 客人们: [] },
+          { 房号: '802', 状态: '在住', 入住日: '2026-12-18', 天数: 2, 房型: '全天', 日租id: 201, 金额: 200, 客人: '在住甲', 备注: '携程预订 ¥200', 客人们: [] },
           { 房号: '803', 状态: '脏房', 入住日: '2026-12-19', 天数: 1, 房型: '', 时长小时: 3, 日租id: 204, 金额: 60, 客人: '钟点脏客', 退房时间: '2026-12-19T04:00:00.000Z', 客人们: [] },
+          { 房号: '806', 状态: '空闲', 入住日: '', 天数: 0, 房型: '', 日租id: null, 金额: 0, 客人们: [] },
         ],
       };
       sandbox.__mockDaily = [
-        // 802 在住流水（同 日租id=201，不得重复画成已退房）
         { id: 201, 日期: '2026-12-18', 房号: '802', 房型: '全天', 入住天数: 2, 金额: 200, 客人: '在住甲' },
-        // 802 同日已退钟点单（不同 id=202，必须保留并触发 2 轨自动排布）
         { id: 202, 日期: '2026-12-18', 房号: '802', 房型: '钟点', 入住天数: 1, 金额: 60, 客人: '同日钟点客' },
-        // 801 提前退房的多晚记录（12-16 住 6 晚到 12-22，应截断在 12-19 不越界未来）
         { id: 203, 日期: '2026-12-16', 房号: '801', 房型: '全天', 入住天数: 6, 金额: 600, 客人: '<img src=x onerror=1>' },
-        // 803 刚退房待清洁钟点单（与脏房 204 合并）
         { id: 204, 日期: '2026-12-19', 房号: '803', 房型: '钟点', 入住天数: 1, 金额: 60, 客人: '钟点脏客' },
+        // 806 同日 2 笔已退钟点客（必须合并为等高叠卡胶囊 ×2，不拉高行高）
+        { id: 205, 日期: '2026-12-17', 房号: '806', 房型: '钟点', 入住天数: 1, 金额: 60, 客人: '' },
+        { id: 206, 日期: '2026-12-17', 房号: '806', 房型: '钟点', 入住天数: 1, 金额: 60, 客人: '<script>m</script>' },
       ];
       sandbox.__mockBookings = [
         { id: 9, 房号: '801', 入住日: '2026-12-16', 离店日: '2026-12-22', 客户: '<img src=x onerror=1>', 渠道: '微信', 备注: '<script>alert(1)</script>', 状态: 'checkedin' },
+        { id: 10, 房号: '801', 入住日: '2026-12-20', 离店日: '2026-12-22', 客户: '携程新单', 渠道: '携程', 金额: 126, 状态: 'pending' },
+        { id: 11, 房号: '803', 入住日: '2026-12-20', 离店日: '2026-12-21', 客户: '美团确认单', 渠道: '美团', 金额: 108, 状态: 'confirmed' },
+        { id: 12, 房号: '806', 入住日: '2026-12-19', 离店日: '2026-12-20', 客户: '今订客人', 渠道: '携程', 金额: 126, 定金: 126, 状态: 'confirmed', 备注: '' },
       ];
       vm.runInContext('房态数据 = __mockData; 时间线流水缓存 = __mockDaily; 预订缓存 = { 今日: "2026-12-19", 列表: __mockBookings };', ctx);
 
       // 已退房不得影响未来占用与冲突检查
       assert.strictEqual(vm.runInContext('房间某日占用("801", "2026-12-19", __mockData)', ctx), false, '已退房记录不得占用今日');
-      assert.strictEqual(vm.runInContext('房间某日占用("801", "2026-12-20", __mockData)', ctx), false, '提前退房记录不得占用未来');
-      assert.strictEqual(vm.runInContext('区间冲突检查("801", "2026-12-19", "2026-12-21", __mockData)', ctx), false, '已退房记录不得触发冲突');
+      assert.strictEqual(vm.runInContext('区间冲突检查("801", "2026-12-19", "2026-12-21", __mockData)', ctx), true, '未来预订仍正常冲突');
+      assert.strictEqual(vm.runInContext('区间冲突检查("802", "2026-12-18", "2026-12-19", __mockData)', ctx), true, '在住仍正常冲突');
 
       const tlHtml = vm.runInContext('渲染时间线卡片HTML(__mockData)', ctx);
-      assert.ok(tlHtml.includes('data-past-key="d-202"'), '同房同日已退钟点单应保留显示');
       assert.ok(!tlHtml.includes('data-past-key="d-201"'), '在住记录不得重复渲染为已退房');
       assert.ok(tlHtml.includes('data-past-key="d-203"'), '801 已退房记录应渲染');
       assert.ok(tlHtml.includes('data-past-key="d-204"'), '803 脏房已退记录应渲染');
       assert.ok(tlHtml.includes('早退'), '提前退房多晚记录应标注早退');
-      assert.ok(tlHtml.includes('height:76px'), '802 同日重叠应自动扩高为 2 轨 (2*34+8=76px)');
-      assert.ok(tlHtml.includes('top:6px;height:30px') && tlHtml.includes('top:40px;height:30px'), '重叠块应分配到不同轨道 top');
+      assert.ok(!tlHtml.includes('height:76px') && !tlHtml.includes('top:40px'), '同房同日多次开房不得拉高行高');
+      assert.ok(tlHtml.includes('日历块 已退房 多单') && tlHtml.includes('×2'), '806 同日 2 笔已退钟点客应合并为等高叠卡胶囊 ×2');
+      assert.ok(tlHtml.includes('class="同日退徽"') && tlHtml.includes('+1退'), '802 同日在住与已退钟点单应内嵌 +1退 徽标');
       assert.ok(!tlHtml.includes('<img src=x onerror=1>'), '时间线 HTML 不得透出未转义标签');
+      assert.ok(!tlHtml.includes('<script>m</script>'), '多单叠卡提示不得透出未转义标签');
       assert.ok(tlHtml.includes('<small class="脏">脏房</small>'), '脏房房标应显示脏房提示');
+      assert.ok(tlHtml.includes('class="图例筛'), '左下角图例应为可点击筛选按钮');
 
-      // 801 提前退房块截断校验（12-16 -> 12-19 共 3 列，窗宽 14 列）
-      const pastList = vm.runInContext('提取已退日租列表(__mockData)', ctx);
-      const p801 = pastList.find(x => x.key === 'd-203');
-      assert.strictEqual(p801.显示离店日, '2026-12-19', '提前退房显示离店日应截断到今日');
-      assert.strictEqual(p801.已提前截断, true);
+      // 点击已退组详情弹窗（多笔汇总 + 防 XSS）
+      const grpMatch = tlHtml.match(/class="日历块 已退房 多单" data-past-group="([^"]+)"/);
+      assert.ok(grpMatch, '应生成 806 多单 data-past-group');
+      vm.runInContext(`打开已退组详情(${JSON.stringify(grpMatch[1])})`, ctx);
+      assert.ok(lastModalHtml.includes('共 2 笔') && lastModalHtml.includes('¥120'), '分组弹窗应汇总笔数与金额');
+      assert.ok(lastModalHtml.includes('&lt;script&gt;m&lt;/script&gt;') && !lastModalHtml.includes('<script>m</script>'), '分组弹窗须防 XSS');
 
-      // 热力条 90 天历史 + 今天 + 防超 100%
+      // 「当前状态」空闲房今日预订直引 + 改按散客 / 切回引用
+      const card806 = vm.runInContext('房态卡(__mockData.房间[3])', ctx);
+      assert.ok(card806.includes('今订客人') && card806.includes('¥126') && card806.includes('今日预订 · 携程'), '空闲房卡片应醒目展示今日预订详情');
+      vm.runInContext('点房间("806")', ctx);
+      assert.ok(lastModalHtml.includes('预订转入住 —— 806'), '点击有今日预订的空闲房应直接打开预订转入住');
+      assert.ok(lastModalHtml.includes('已引用预订：') && lastModalHtml.includes('改按散客入住'), '应显示引用条与改按散客切换钮');
+      assert.ok(lastModalHtml.includes('value="携程预订 ¥126"'), '应自动带出携程预订备注');
+      vm.runInContext('切换空白入住("806")', ctx);
+      assert.ok(lastModalHtml.includes('办理入住 —— 806') && lastModalHtml.includes('引用该预订'), '切回散客入住应提供一键重引今日预订按钮');
+      vm.runInContext('切换引用预订("806", 12)', ctx);
+      assert.ok(lastModalHtml.includes('预订转入住 —— 806') && lastModalHtml.includes('今订客人'), '应可一键切回引用今日预订');
+
+      // 左下角图例平台与状态筛选（联动时间线与预订列表，不影响冲突检查）
+      vm.runInContext('切时间线筛选("携程")', ctx);
+      const xcTl = vm.runInContext('渲染时间线卡片HTML(__mockData)', ctx);
+      assert.ok(xcTl.includes('data-bid="10"'), '携程筛选应保留携程预订');
+      assert.ok(xcTl.includes('data-live-room="802"'), '携程筛选应匹配备注含携程预订的在住单');
+      assert.ok(!xcTl.includes('data-bid="11"'), '携程筛选应隐藏美团预订');
+      assert.ok(!xcTl.includes('data-past-key="d-203"'), '携程筛选应隐藏微信已退房记录');
+      const xcList = vm.runInContext('渲染预订列表卡HTML(__mockData)', ctx);
+      assert.ok(xcList.includes('携程新单') && !xcList.includes('美团确认单'), '预订列表应同步按平台筛选');
+      assert.strictEqual(vm.runInContext('区间冲突检查("803", "2026-12-20", "2026-12-21", __mockData)', ctx), true, '筛选不得影响冲突检查');
+
+      vm.runInContext('切时间线筛选("待确认")', ctx);
+      const xcPending = vm.runInContext('渲染时间线卡片HTML(__mockData)', ctx);
+      assert.ok(xcPending.includes('data-bid="10"') && !xcPending.includes('data-live-room="802"'), '携程+待确认应取交集');
+
+      vm.runInContext('切时间线筛选("")', ctx);
+      vm.runInContext('切时间线筛选("已退房")', ctx);
+      const pastOnly = vm.runInContext('渲染时间线卡片HTML(__mockData)', ctx);
+      assert.ok(pastOnly.includes('data-past-key="d-203"') && !pastOnly.includes('data-bid="10"'), '已退房筛选仅显示已退房块');
+      vm.runInContext('切时间线筛选("")', ctx);
+
+      // 热力条 90 天历史 + 今天 + 精确百分比刻度
       const hmHtml = vm.runInContext('渲染热力导航HTML(__mockData)', ctx);
       assert.ok(hmHtml.includes('热力格 历史'), '热力条应渲染历史格');
       assert.ok(hmHtml.includes('热力格 今天'), '热力条应标记今天');
       assert.ok(hmHtml.includes('--热力列:90'), '热力条应配置 90 列');
+      assert.ok(hmHtml.includes('class="热力刻度标') && hmHtml.includes('style="left:'), '热力刻度应按列百分比精确定位');
       assert.ok(!hmHtml.includes('height:133%') && !hmHtml.includes('height:200%'), '同房多单历史热力柱不得超过 100%');
+
+      // 预订转入住备注格式：携程预订 ¥126（无旧文案「预订已收定金」）
+      vm.runInContext('打开入住模态(__mockData.房间[0], { id: 10, 房号: "801", 入住日: "2026-12-19", 离店日: "2026-12-20", 客户: "新客", 渠道: "携程", 金额: 126, 定金: 126, 备注: "" })', ctx);
+      assert.ok(lastModalHtml.includes('value="携程预订 ¥126"'), '预订转入住备注应为 携程预订 ¥126');
+      assert.ok(!lastModalHtml.includes('预订已收定金'), '不得再出现旧文案 预订已收定金');
+
+      // 熟客历史卡：新客为空、熟客渲染折叠态且严格防 XSS
+      const histBox = { innerHTML: '' };
+      domMap.set('测试熟客区', histBox);
+      await vm.runInContext('加载熟客历史区块("测试熟客区", [{ 姓名: "全新客人" }])', ctx);
+      assert.strictEqual(histBox.innerHTML, '', '新客人不应渲染熟客历史卡');
+      await vm.runInContext('加载熟客历史区块("测试熟客区", [{ 姓名: "熟客甲" }])', ctx);
+      assert.ok(histBox.innerHTML.includes('class="熟客历史卡"') && histBox.innerHTML.includes('hidden'), '熟客应默认折叠展示历史卡');
+      assert.ok(histBox.innerHTML.includes('曾住 2 次') && histBox.innerHTML.includes('常住 801'), '熟客摘要应展示次数与常住房号');
+      assert.ok(!histBox.innerHTML.includes('<script>xss</script>'), '熟客记录不得透出未转义标签');
 
       // 详情弹窗防 XSS
       vm.runInContext('打开已退日历详情("d-203")', ctx);

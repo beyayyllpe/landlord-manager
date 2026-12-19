@@ -235,6 +235,15 @@ function 写客人档案(列表) {
     fs.writeFileSync(临时, JSON.stringify(列表, null, 2), { encoding: 'utf8', mode: 0o600 }); fs.renameSync(临时, 客人档案文件);
   } catch (e) { console.error('客人档案写入失败（不影响主流程）：' + e.message); }
 }
+// 过滤仅属于当次预订的临时备注（如「携程预订 ¥126」「预订已收定金 ¥126」），避免写进客人档案或下次自动引用
+function 过滤预订类备注(备注) {
+  const 原始 = String(备注 || '').trim();
+  if (!原始) return '';
+  return 原始.split(/[；;]+/).map(s => s.trim()).filter(s =>
+    s && !/^(?:(?:微信|美团|携程|电话|到店|平台)?预订(?:已收定金)?|预订已收定金)(?:\s*[¥￥]?\s*\d+(?:\.\d+)?)?$/.test(s)
+  ).join('；');
+}
+
 // 记一位客人：要有姓名，且身份证/电话/备注至少填了一个。认人优先看身份证（同名不同人太常见）
 // 档案id：前端从档案带出来时回传的来源 id。带了它就**覆盖那一条**（用户改了什么就存什么），不新增。
 function 记客人(姓名, 身份证, 电话, 备注, 档案id) {
@@ -3113,6 +3122,140 @@ app.get('/api/guests', (req, res) => {
   res.json({ 候选, 同名数: 候选.length, 总数: 档案.length });
 });
 
+// 客人历史日租入住记录与统计（只读，按身份证优先 + 姓名精确匹配，排除同名不同人）
+app.get('/api/guests/history', (req, res) => {
+  const name = String(req.query.name || '').trim();
+  const idCard = String(req.query.idCard || '').trim();
+  if (!name && !idCard) {
+    return res.json({ 姓名: '', 总次数: 0, 全日次数: 0, 钟点次数: 0, 总晚数: 0, 累计消费: 0, 常住房号: '', 首次入住: '', 最近入住: '', 记录: [] });
+  }
+  const data = 读数据();
+  const 房态按日租id = new Map();
+  for (const 态 of (data.日租房态 || [])) {
+    if (态 && (态.状态 === '在住' || 态.状态 === '脏房') && 态.日租id != null) {
+      房态按日租id.set(Number(态.日租id), 态);
+    }
+  }
+  const 已入住预订 = (data.日租预订 || []).filter(b => b && b.状态 === 'checkedin');
+  const 提取渠道 = (房号, 入住日, 客人名, 备注) => {
+    const 订 = 已入住预订.find(b =>
+      b.房号 === 房号 &&
+      String(b.入住日 || '').slice(0, 10) === 入住日 &&
+      (!客人名 || !b.客户 || b.客户 === 客人名 || (Array.isArray(b.客人们) && b.客人们.some(g => g && g.姓名 === 客人名)))
+    );
+    if (订 && 订.渠道) return String(订.渠道).trim();
+    const m = String(备注 || '').match(/^(微信|美团|携程|电话|到店)预订/);
+    return m ? m[1] : '';
+  };
+  const 匹配记录 = (recNameStr, recIdCard) => {
+    const 证 = String(recIdCard || '').trim();
+    if (idCard && 证 && 证 === idCard) return true;
+    const 姓名们 = String(recNameStr || '').split(/[、,，/]+/).map(s => s.trim()).filter(Boolean);
+    if (name && 姓名们.includes(name)) {
+      if (idCard && 证 && 证 !== idCard) {
+        return 姓名们.length > 1 && 姓名们[0] !== name;
+      }
+      return true;
+    }
+    return false;
+  };
+
+  const 记录 = [];
+  for (const rec of (data.daily || [])) {
+    if (!rec) continue;
+    const 入住日 = String(rec.日期 || '').slice(0, 10);
+    if (!入住日) continue;
+    const recId = rec.id != null ? Number(rec.id) : null;
+    const 态 = recId != null ? (房态按日租id.get(recId) || null) : null;
+    const 客人文本 = String(rec.客人 || (态 && 态.客人) || '').trim();
+    let 命中 = 匹配记录(客人文本, rec.身份证);
+    if (!命中 && 态 && Array.isArray(态.客人们)) {
+      命中 = 态.客人们.some(g => g && 匹配记录(g.姓名, g.身份证));
+    }
+    if (!命中) continue;
+    const 是钟点 = rec.房型 === '钟点' || !!(态 && (态.房型 === '钟点' || Number(态.时长小时) > 0));
+    const 天数 = 是钟点 ? 1 : Math.max(1, Number(rec.入住天数) || 1);
+    const 离店日 = 加天(入住日, 天数) || 入住日;
+    const 备注 = 态 ? String(态.备注 || '') : '';
+    const 渠道 = 提取渠道(rec.房号 || '', 入住日, name || 客人文本.split(/[、,，/]+/)[0] || '', 备注);
+    记录.push({
+      id: recId,
+      日期: 入住日,
+      离店日,
+      房号: String(rec.房号 || ''),
+      房型: 是钟点 ? '钟点' : '全天',
+      天数,
+      时长小时: 态 ? (Number(态.时长小时) || 0) : 0,
+      金额: 舍入(Number(rec.金额) || 0),
+      客人: 客人文本,
+      状态: 态 ? (态.状态 === '在住' ? '在住' : '刚退房') : '已退房',
+      渠道,
+      备注,
+      退房时间: 态 ? String(态.退房时间 || '') : ''
+    });
+  }
+  // 补齐 0 元未入账的在住 / 脏房记录
+  for (const 态 of (data.日租房态 || [])) {
+    if (!态 || (态.状态 !== '在住' && 态.状态 !== '脏房') || 态.日租id != null || !态.入住日) continue;
+    const 入住日 = String(态.入住日).slice(0, 10);
+    if (!入住日) continue;
+    let 命中 = 匹配记录(态.客人, 态.身份证);
+    if (!命中 && Array.isArray(态.客人们)) {
+      命中 = 态.客人们.some(g => g && 匹配记录(g.姓名, g.身份证));
+    }
+    if (!命中) continue;
+    const 是钟点 = 态.房型 === '钟点' || Number(态.时长小时) > 0;
+    const 天数 = 是钟点 ? 1 : Math.max(1, Number(态.天数) || 1);
+    const 离店日 = 加天(入住日, 天数) || 入住日;
+    const 备注 = String(态.备注 || '');
+    const 渠道 = 提取渠道(态.房号 || '', 入住日, name || String(态.客人 || '').split(/[、,，/]+/)[0] || '', 备注);
+    记录.push({
+      id: null,
+      日期: 入住日,
+      离店日,
+      房号: String(态.房号 || ''),
+      房型: 是钟点 ? '钟点' : '全天',
+      天数,
+      时长小时: Number(态.时长小时) || 0,
+      金额: 0,
+      客人: String(态.客人 || '').trim(),
+      状态: 态.状态 === '在住' ? '在住' : '刚退房',
+      渠道,
+      备注,
+      退房时间: String(态.退房时间 || '')
+    });
+  }
+
+  记录.sort((a, b) => b.日期.localeCompare(a.日期) || (Number(b.id) || 0) - (Number(a.id) || 0));
+  const 钟点次数 = 记录.filter(x => x.房型 === '钟点').length;
+  const 全日次数 = 记录.length - 钟点次数;
+  const 总晚数 = 记录.filter(x => x.房型 !== '钟点').reduce((s, x) => s + (Number(x.天数) || 1), 0);
+  const 累计消费 = 舍入(记录.reduce((s, x) => s + (Number(x.金额) || 0), 0));
+  const 房计数 = new Map();
+  for (const x of 记录) {
+    if (x.房号) 房计数.set(x.房号, (房计数.get(x.房号) || 0) + 1);
+  }
+  let 常住房号 = '';
+  let 最高次 = 1;
+  for (const [房, 次] of 房计数.entries()) {
+    if (次 > 最高次) { 最高次 = 次; 常住房号 = 房; }
+  }
+  const 首次入住 = 记录.length ? 记录[记录.length - 1].日期 : '';
+  const 最近入住 = 记录.length ? 记录[0].日期 : '';
+  res.json({
+    姓名: name || (记录[0] ? 记录[0].客人 : ''),
+    总次数: 记录.length,
+    全日次数,
+    钟点次数,
+    总晚数,
+    累计消费,
+    常住房号,
+    首次入住,
+    最近入住,
+    记录
+  });
+});
+
 // 房间档案列表 = 房源清单（全部房号）合并其「在租」档案；空置房源返回空字段 + 房源id
 app.get('/api/rooms', (req, res) => {
   const data = 读数据();
@@ -5331,8 +5474,8 @@ app.post('/api/roomstatus/checkin', (req, res) => {
     房型: 钟点 ? '钟点' : '全天', 时长小时,
     预计退房: 钟点 ? 算预计退房(入住时间, 时长小时) : ''
   });
-  // 每位都存档；备注是整单一个字段，记给第一位客人（自动填充时也只有第一行姓名会带出备注）
-  客人们.forEach((g, i) => 记客人(g.姓名, g.身份证, g.电话, i === 0 ? 态.备注 : '', g.档案id));
+  // 每位都存档；备注是整单一个字段，记给第一位客人（过滤预订类临时备注，避免下次入住自动引用）
+  客人们.forEach((g, i) => 记客人(g.姓名, g.身份证, g.电话, i === 0 ? 过滤预订类备注(态.备注) : '', g.档案id));
   const 预订id = Number(req.body.预订id) || 0;
   if (预订id) {
     const 订 = (data.日租预订 || []).find(x => x.id === 预订id);
@@ -5368,9 +5511,9 @@ app.post('/api/roomstatus/extend', (req, res) => {
     态.电话 = 主客.电话; 态.身份证 = 主客.身份证;
   }
   if (req.body.备注 != null) 态.备注 = String(req.body.备注).trim();
-  // 每位都回写客人档案；备注是整单一个字段，记给第一位客人
+  // 每位都回写客人档案；备注是整单一个字段，记给第一位客人（过滤预订类临时备注）
   (客人们.length ? 客人们 : [{ 姓名: 态.客人, 电话: 态.电话, 身份证: 态.身份证 }])
-    .forEach((g, i) => 记客人(g.姓名, g.身份证, g.电话, i === 0 ? 态.备注 : '', g.档案id));
+    .forEach((g, i) => 记客人(g.姓名, g.身份证, g.电话, i === 0 ? 过滤预订类备注(态.备注) : '', g.档案id));
   // 账单跟着金额走：改成 0 就把账单撤掉，从 0 改成正数就补记一条，否则原地改
   let 账单 = 态.日租id != null ? data.daily.find(d => d.id === 态.日租id) : null;
   let 提示 = '';
