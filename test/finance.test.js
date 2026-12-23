@@ -2701,6 +2701,36 @@ async function main() {
       assert.ok(xcList.includes('携程新单') && !xcList.includes('美团确认单'), '预订列表应同步按平台筛选');
       assert.strictEqual(vm.runInContext('区间冲突检查("803", "2026-12-20", "2026-12-21", __mockData)', ctx), true, '筛选不得影响冲突检查');
 
+      // 预订列表：默认仅展示「待入住」（pending/confirmed，过期单标「已过期」），历史视图倒序区分「在住中 / 已退房 / 已取消」
+      vm.runInContext('切时间线筛选("")', ctx);
+      sandbox.__splitData = {
+        今日: '2026-12-19',
+        房间: [
+          { 房号: '801', 状态: '空闲' },
+          { 房号: '802', 状态: '在住', 入住日: '2026-12-18', 天数: 2, 房型: '全天', 预订id: 32, 客人: '在住预订客' },
+        ],
+      };
+      sandbox.__splitBookings = [
+        { id: 31, 房号: '801', 入住日: '2026-12-15', 离店日: '2026-12-16', 客户: '已退历史客', 渠道: '携程', 金额: 100, 状态: 'checkedin' },
+        { id: 32, 房号: '802', 入住日: '2026-12-18', 离店日: '2026-12-20', 客户: '在住预订客', 渠道: '美团', 金额: 120, 状态: 'checkedin' },
+        { id: 33, 房号: '801', 入住日: '2026-12-17', 离店日: '2026-12-18', 客户: '已取消客', 渠道: '微信', 金额: 90, 状态: 'cancelled' },
+        { id: 34, 房号: '801', 入住日: '2026-12-17', 离店日: '2026-12-18', 客户: '过期未住客', 渠道: '电话', 金额: 88, 状态: 'confirmed' },
+        { id: 35, 房号: '801', 入住日: '2026-12-22', 离店日: '2026-12-23', 客户: '未来待住客', 渠道: '携程', 金额: 138, 状态: 'pending' },
+      ];
+      vm.runInContext('房态数据 = __splitData; 预订缓存 = { 今日: "2026-12-19", 列表: __splitBookings }; 切预订列表视图("未来");', ctx);
+      const futureListHtml = vm.runInContext('渲染预订列表卡HTML(__splitData)', ctx);
+      assert.ok(futureListHtml.includes('待入住 (2)') && futureListHtml.includes('历史 (3)'), '预订列表应显示待入住与历史准确计数');
+      assert.ok(futureListHtml.includes('未来待住客') && futureListHtml.includes('过期未住客'), '待入住视图应保留未来与过期未处理的 pending/confirmed 单');
+      assert.ok(!futureListHtml.includes('已退历史客') && !futureListHtml.includes('在住预订客') && !futureListHtml.includes('已取消客'), '待入住视图不应混入 checkedin 与 cancelled 单');
+      assert.ok(futureListHtml.includes('已过期'), '离店日 <= 今日的未入住单应标注已过期');
+      vm.runInContext('切预订列表视图("历史");', ctx);
+      const historyListHtml = vm.runInContext('渲染预订列表卡HTML(__splitData)', ctx);
+      assert.ok(historyListHtml.includes('按最近入住倒序'), '历史视图应提示按最近入住倒序');
+      assert.ok(historyListHtml.includes('在住中') && historyListHtml.includes('已退房') && historyListHtml.includes('已取消'), '历史视图应实时区分在住中/已退房/已取消');
+      assert.ok(historyListHtml.indexOf('data-booking-id="32"') < historyListHtml.indexOf('data-booking-id="33"') && historyListHtml.indexOf('data-booking-id="33"') < historyListHtml.indexOf('data-booking-id="31"'), '历史视图应按入住日期倒序排列');
+      // 还原
+      vm.runInContext('切预订列表视图("未来"); 房态数据 = __mockData; 预订缓存 = { 今日: "2026-12-19", 列表: __mockBookings }; 切时间线筛选("携程");', ctx);
+
       vm.runInContext('切时间线筛选("待确认")', ctx);
       const xcPending = vm.runInContext('渲染时间线卡片HTML(__mockData)', ctx);
       assert.ok(xcPending.includes('data-bid="10"') && !xcPending.includes('data-live-room="802"'), '携程+待确认应取交集');

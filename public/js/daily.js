@@ -19,6 +19,7 @@ let 时间线流水缓存 = [];
 let 已退日历详情表 = new Map();
 let 已退日历组表 = new Map();
 let 时间线筛选集 = new Set(); // 可选值：'在住'|'已退房'|'微信'|'美团'|'携程'|'电话/到店'|'待确认'
+let 预订列表视图 = '未来'; // '未来'（pending/confirmed） | '历史'（checkedin/cancelled）
 
 function 日租加天(日期, 偏移) {
   const [y, m, d] = String(日期).split('-').map(Number);
@@ -1663,6 +1664,29 @@ window.打开在住日历详情 = function(房号) {
   加载熟客历史区块('在住日历熟客区', 客人们, { 当前日租id: r.日租id });
 };
 
+function 预订实时状态(b, d) {
+  if (!b) return { 文: '未知', 类: '灰' };
+  if (b.状态 === 'pending') return { 文: '待确认', 类: '警告' };
+  if (b.状态 === 'confirmed') return { 文: '已确认', 类: '已核收' };
+  if (b.状态 === 'cancelled') return { 文: '已取消', 类: '欠款' };
+  if (b.状态 === 'checkedin') {
+    const 房列表 = (d && Array.isArray(d.房间)) ? d.房间 : [];
+    const 在住中 = 房列表.some(r =>
+      r && r.状态 === '在住' && r.房号 === b.房号 &&
+      ((r.预订id != null && Number(r.预订id) === Number(b.id)) ||
+        (r.入住日 === b.入住日 && (!b.客户 || String(r.客人 || '').includes(b.客户))))
+    );
+    return 在住中 ? { 文: '在住中', 类: '已核收' } : { 文: '已退房', 类: '灰' };
+  }
+  return { 文: b.状态 || '未知', 类: '灰' };
+}
+
+window.切预订列表视图 = function(视图) {
+  预订列表视图 = 视图 === '历史' ? '历史' : '未来';
+  const 表卡 = document.getElementById('预订列表卡');
+  if (表卡 && 房态数据) 表卡.outerHTML = 渲染预订列表卡HTML(房态数据);
+};
+
 window.打开预订详情弹窗 = function(id) {
   const b = (预订缓存.列表 || []).find(x => x.id === id);
   if (!b) return;
@@ -1670,7 +1694,7 @@ window.打开预订详情弹窗 = function(id) {
   const 未到入住日 = b.入住日 > 今日;
   const 晚 = Math.max(1, 晚数差(b.入住日, b.离店日));
   const 待补 = Math.max(0, (Number(b.金额) || 0) - (Number(b.定金) || 0));
-  const 状态文 = { pending: '待确认', confirmed: '已确认', checkedin: '已入住', cancelled: '已取消' }[b.状态] || b.状态;
+  const 实时态 = 预订实时状态(b, 房态数据);
   const 客人们 = (Array.isArray(b.客人们) && b.客人们.length) ? b.客人们 : [{ 姓名: b.客户, 电话: b.电话, 身份证: b.身份证 }];
   const 农入 = 农历信息(b.入住日);
   const 农离 = 农历信息(b.离店日);
@@ -1678,7 +1702,7 @@ window.打开预订详情弹窗 = function(id) {
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:10px">
         <h2 style="margin:0">预订详情 · ${转义(b.房号)}</h2>
-        <span class="徽章 ${b.状态 === 'confirmed' ? '已核收' : (b.状态 === 'pending' ? '警告' : '灰')}">${状态文}</span>
+        <span class="徽章 ${实时态.类}">${转义(实时态.文)}</span>
       </div>
       <span style="font-size:12.5px;color:var(--ink-3)">${转义(b.渠道 || '电话')} · ${b.人数 || 1} 人</span>
     </div>
@@ -1711,41 +1735,49 @@ window.打开预订详情弹窗 = function(id) {
 
 function 渲染预订列表卡HTML(d) {
   const 今日 = (d && d.今日) || 营业日();
-  const 状态映射 = {
-    pending:   { 文: '待确认', 类: '警告' },
-    confirmed: { 文: '已确认', 类: '已核收' },
-    checkedin: { 文: '已入住', 类: '灰' },
-    cancelled: { 文: '已取消', 类: '欠款' }
-  };
   const 平台们 = ['微信', '美团', '携程', '电话/到店'].filter(k => 时间线筛选集.has(k));
   const 筛待确认 = 时间线筛选集.has('待确认');
   const 仅预订筛选 = 平台们.length > 0 || 筛待确认;
   const 筛选标签 = [...平台们, ...(筛待确认 ? ['待确认'] : [])];
-  const 显示列表 = (预订缓存.列表 || []).filter(b => {
-    if (!b || b.状态 === 'cancelled') return false;
-    if (平台们.length && !平台们.includes(预订平台归类(b.渠道))) return false;
-    if (筛待确认 && b.状态 !== 'pending') return false;
-    return true;
-  });
+  const 当前视图 = 筛待确认 ? '未来' : 预订列表视图;
+  const 匹配平台 = b => !平台们.length || 平台们.includes(预订平台归类(b.渠道));
+  const 全部 = (预订缓存.列表 || []).filter(Boolean);
+  const 未来列表 = 全部
+    .filter(b => (b.状态 === 'pending' || b.状态 === 'confirmed') && 匹配平台(b) && (!筛待确认 || b.状态 === 'pending'))
+    .sort((a, b) => String(a.入住日 || '').localeCompare(String(b.入住日 || '')) || (Number(a.id) || 0) - (Number(b.id) || 0));
+  const 历史列表 = 筛待确认
+    ? []
+    : 全部
+      .filter(b => (b.状态 === 'checkedin' || b.状态 === 'cancelled') && 匹配平台(b))
+      .sort((a, b) => String(b.入住日 || '').localeCompare(String(a.入住日 || '')) || (Number(b.id) || 0) - (Number(a.id) || 0));
+  const 显示列表 = 当前视图 === '历史' ? 历史列表 : 未来列表;
+  const 空文 = 当前视图 === '历史'
+    ? (仅预订筛选 ? '当前筛选条件下暂无历史预订' : '暂无历史预订记录')
+    : (仅预订筛选 ? '当前筛选条件下暂无待入住预订' : '暂无未来预订，点右上角「+ 新增预订」登记');
   return `
     <div class="卡片" id="预订列表卡">
       <div class="工具栏" style="flex-wrap:wrap;gap:8px">
         <h2 style="margin:0;flex:1">预订列表${仅预订筛选 ? `<span style="font-size:12px;font-weight:400;color:var(--ink-3);margin-left:8px">已筛选：${筛选标签.map(转义).join('、')}</span>` : ''}</h2>
         ${仅预订筛选 ? `<button type="button" class="文字链" onclick="切时间线筛选('')">显示全部</button>` : ''}
-        <span style="font-size:12px;color:var(--次文字)">按入住日期排序</span>
+        <div class="时间线控" role="tablist" aria-label="预订列表范围">
+          <button type="button" class="微丸钮${当前视图 === '未来' ? ' 激活' : ''}" aria-selected="${当前视图 === '未来'}" onclick="切预订列表视图('未来')">待入住 (${未来列表.length})</button>
+          <button type="button" class="微丸钮${当前视图 === '历史' ? ' 激活' : ''}" aria-selected="${当前视图 === '历史'}" onclick="切预订列表视图('历史')">历史 (${历史列表.length})</button>
+        </div>
+        <span style="font-size:12px;color:var(--次文字)">${当前视图 === '历史' ? '按最近入住倒序' : '按入住日期升序'}</span>
       </div>
       <div class="表格容器"><table>
         <tr><th>入住 → 离店</th><th>房间</th><th>客户</th><th class="数字">金额</th><th>状态</th><th>备注</th><th class="操作列">操作</th></tr>
         ${显示列表.map(b => {
-          const s = 状态映射[b.状态] || 状态映射.pending;
+          const s = 预订实时状态(b, d);
           const 晚 = Math.max(1, 晚数差(b.入住日, b.离店日));
           const 可改 = b.状态 === 'pending' || b.状态 === 'confirmed';
+          const 已过期 = 当前视图 === '未来' && b.离店日 && b.离店日 <= 今日;
           return `<tr data-booking-id="${b.id}">
-            <td><b>${b.入住日.slice(5).replace('-', '/')} → ${b.离店日.slice(5).replace('-', '/')}</b><div style="font-size:12px;color:var(--次文字)">${晚} 晚 · ${b.人数 || 2} 人</div></td>
+            <td><b>${b.入住日.slice(5).replace('-', '/')} → ${b.离店日.slice(5).replace('-', '/')}</b><div style="font-size:12px;color:var(--次文字)">${晚} 晚 · ${b.人数 || 2} 人${已过期 ? '<span class="小签 脏" style="margin-left:4px">已过期</span>' : ''}</div></td>
             <td><b>${转义(b.房号)}</b></td>
             <td><b>${转义(b.客户)}</b><div style="font-size:12px;color:var(--次文字)">${[b.电话, b.渠道 || '电话'].filter(Boolean).map(转义).join(' · ')}</div></td>
             <td class="数字"><b>¥${数字(b.金额)}</b><div style="font-size:12px;color:var(--次文字)">预付款</div></td>
-            <td><span class="徽章 ${s.类}">${s.文}</span></td>
+            <td><span class="徽章 ${s.类}">${转义(s.文)}</span></td>
             <td style="color:var(--次文字);font-size:13px">${b.备注 ? 转义(b.备注) : '—'}</td>
             <td class="操作列" style="white-space:nowrap">
               ${b.状态 === 'pending' ? `<button type="button" class="文字链 绿" onclick="改预订状态(${b.id},'confirmed')">确认</button>` : ''}
@@ -1755,7 +1787,7 @@ function 渲染预订列表卡HTML(d) {
             </td>
           </tr>`;
         }).join('')}
-        ${显示列表.length ? '' : `<tr><td colspan="7" class="空">${仅预订筛选 ? '当前筛选条件下暂无预订' : '暂无预订，点右上角「+ 新增预订」登记'}</td></tr>`}
+        ${显示列表.length ? '' : `<tr><td colspan="7" class="空">${空文}</td></tr>`}
       </table></div>
     </div>`;
 }
