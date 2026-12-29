@@ -2787,6 +2787,83 @@ async function main() {
       assert.ok(lastModalHtml.includes('处理清洁') && lastModalHtml.includes('data-room="803"'), '脏房已退详情应提供安全 data-room 处理清洁按钮');
     });
 
+    await test('44. 预缴房提前退房：不退押金+手改留存退部分租金、退租快照不虚增退房月房租、撤销与同月重租隔离', async () => {
+      assert.strictEqual((await req('POST', '/api/houses', { 房号: '695', 房型: '月租' })).status, 200);
+      assert.strictEqual((await req('POST', '/api/settings', { 当前月份: '2029-08', 水价: 5, 电价: 1.3 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/rooms', {
+        房号: '695', 租客姓名: '半年预缴客', 月租金: 1000, 管理费: 20,
+        押金: 1000, 房卡押金: 50, 水表底度: 261, 电表底度: 4448, 入住日: '2029-08-20'
+      })).status, 200);
+      assert.strictEqual((await req('POST', '/api/prepay', { 房号: '695', 月份: '2029-08', 类型: '房租', 金额: 6000 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/prepay', { 房号: '695', 月份: '2029-08', 类型: '管理费', 金额: 120 })).status, 200);
+
+      // 推进至 2029-12（第 5 个月，未锁），录入本月抄表并核收本月水电 54 元
+      assert.strictEqual((await req('POST', '/api/settings', { 当前月份: '2029-12' })).status, 200);
+      assert.strictEqual((await req('POST', '/api/meters', { 房号: '695', 日期: '2029-11-20', 水表: 270, 电表: 5170 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/meters', { 房号: '695', 日期: '2029-12-20', 水表: 272, 电表: 5204 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/bills/collect', { 房号: '695', 月份: '2029-12', 实收: 54, 强制: true, 收款日期: '2029-12-27' })).status, 200);
+
+      const pv = await req('GET', '/api/checkout/preview?房号=695&日期=2029-12-30');
+      assert.strictEqual(pv.status, 200);
+      assert.strictEqual(pv.json.预缴房, true);
+      assert.strictEqual(pv.json.预缴留存, 1020, '第 5 个月后应剩 1000 房租 + 20 管理费 = 1020');
+      assert.strictEqual(pv.json.起度来源, '本月底度');
+      assert.strictEqual(pv.json.默认起水, 272);
+      assert.strictEqual(pv.json.默认起电, 5204);
+
+      // 提前退房：不退押金/房卡，手改留存为协商退租 500，水电 49，卫生费 30 → 实退 421
+      const coPayload = {
+        房号: '695', 日期: '2029-12-30',
+        上月水底: 272, 上月电底: 5204, 退房水底: 274, 退房电底: 5234,
+        退房卫生费: 30, 房间损耗: 0, 损耗说明: '',
+        欠款对冲: 0,
+        欠款对冲明细: { 上月结转: 0, 本期房租: 0, 本期管理费: 0, 房租含管理费: true, 原账单损耗: 0, 其它补扣: 0, 其它说明: '', 其它补扣项: [], 已收抵扣: 0, 多收转留存: 0, 起度来源: '本月底度', 本月已抄水底: 272, 本月已抄电底: 5204 },
+        退押金: false, 退房卡押金: false, 留存金额: 500, 留存说明: '预缴剩余 ¥500（协商退租）',
+        备注: '未到期退房不退押金，协商退租金500',
+      };
+      const co = await req('POST', '/api/checkout', coPayload);
+      assert.strictEqual(co.status, 200);
+      assert.strictEqual(co.json.退入金额, 421, '实退应为 500 - 49 - 30 = 421');
+      assert.strictEqual(co.json.押金, 0);
+      assert.strictEqual(co.json.房卡押金, 0);
+      assert.ok(co.json.流水id > 0, '实退 > 0 必须自动记入支出流水');
+
+      // 校验退租快照：未锁退房月 2029-12 必须保持房租 0 / 管理费 0，不得虚增 1000+20
+      const snap = await req('GET', `/api/archives/snapshot?dir=${encodeURIComponent(co.json.归档目录)}`);
+      assert.strictEqual(snap.status, 200);
+      const decRow = (snap.text.match(/<tr[^>]*>[\s\S]*?2029-12[\s\S]*?<\/tr>/) || [''])[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      assert.ok(decRow.includes('0 0 — 54'), `退租快照未锁退房月不得虚增房租/管理费，实际行：${decRow}`);
+      assert.ok(snap.text.includes('已扣留未退'), '未退押金应在快照中明确标注已扣留未退');
+      assert.ok(snap.text.includes('−421'), '退租快照结算行应展示 −421 实退租客');
+
+      // 校验撤销退房：预缴记录恢复、支出流水撤回
+      const undo = await req('POST', `/api/checkouts/undo/${co.json.id}`);
+      assert.strictEqual(undo.status, 200);
+      const pvUndo = await req('GET', '/api/checkout/preview?房号=695&日期=2029-12-30');
+      assert.strictEqual(pvUndo.json.预缴房, true);
+      assert.strictEqual(pvUndo.json.预缴留存, 1020, '撤销退房后预缴留存应原样恢复');
+      const txUndo = await req('GET', '/api/transactions?month=2029-12');
+      assert.ok(!(txUndo.json || []).some(t => String(t.事项 || '').includes('695退房退还')), '撤销退房后应撤回退还支出流水');
+
+      // 重新退房并同月新租：新租客不得继承已作废预缴
+      const co2 = await req('POST', '/api/checkout', coPayload);
+      assert.strictEqual(co2.status, 200);
+      assert.strictEqual(co2.json.退入金额, 421);
+      const addNew = await req('POST', '/api/rooms', {
+        房号: '695', 租客姓名: '同月新租客', 月租金: 1050, 管理费: 20,
+        押金: 1050, 房卡押金: 50, 水表底度: 274, 电表底度: 5234, 入住日: '2029-12-31'
+      });
+      assert.strictEqual(addNew.status, 200);
+      const b695New = (await req('GET', '/api/bills?month=2029-12')).json.find(x => x.房号 === '695');
+      assert.strictEqual(b695New.房租已预缴, false, '同月新租客不得继承前任预缴');
+      assert.strictEqual(b695New.预缴余额房租, 0, '同月新租客预缴余额必须为 0');
+      assert.strictEqual(b695New.房租, 1050);
+
+      // 校验确认文案不再把押金不退时的留存误写为「已交押金抵扣」
+      const roomsJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'rooms.js'), 'utf8');
+      assert.ok(roomsJs.includes('押金不退') && roomsJs.includes('预缴/留存退抵'), '退房确认文案应明确区分押金与预缴/留存');
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();

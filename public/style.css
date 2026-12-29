@@ -550,6 +550,11 @@ body {
 }
 @media (max-width: 460px) {
   .顶栏左:has(#顶栏汇总月切:not([hidden])) .当前页标题 { display: none; }
+  .顶栏 { padding: 0 10px; gap: 6px; }
+  .顶栏左 { gap: 6px; }
+  .顶栏右 { gap: 4px; }
+  .当前页标题 { font-size: 14.5px; }
+  .菜单开关, .顶栏搜索钮, .顶栏待办钮, .顶栏AI钮, .主题切钮 { width: 32px; height: 32px; }
 }
 .菜单开关 {
   display: none;
@@ -798,14 +803,18 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
 
 /* ============ 表单（聚焦变深墨色，不用蓝色光圈） ============ */
 .表单 { display: grid; gap: 12px; }
-.表单.两列 { grid-template-columns: 1fr 1fr; }
+.表单.两列 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .表单块 { display: grid; gap: 12px; }
-.行 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.行三 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
-.行四 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.字段 { display: flex; flex-direction: column; gap: 5px; }
+.行 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.行三 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.行四 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.字段 { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .字段 label { font-size: 13px; font-weight: 500; color: var(--次文字); }
 .字段 input, .字段 select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 8px 11px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1217,6 +1226,10 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 @media (max-width: 760px) {
   #抄表记录表 { table-layout: auto; }
   .表格容器 th, .表格容器 td { padding: 9px 10px; font-size: 13px; }
+  .高设表框 th, .高设表框 td { padding: 8px; font-size: 12.5px; }
+  .表格容器, .高设表框 { scrollbar-width: thin; }
+  .表格容器::-webkit-scrollbar, .高设表框::-webkit-scrollbar { height: 5px; }
+  .表格容器::-webkit-scrollbar-thumb, .高设表框::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink-3) 35%, transparent); border-radius: 999px; }
 }
 .详情项 { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; background: var(--灰); border-radius: 9px; }
 .详情键 { color: var(--次文字); font-size: 13px; white-space: nowrap; }
@@ -1294,7 +1307,6 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
   background: var(--surface-muted);
 }
 @media (max-width: 600px) {
-  .房详外卡 { margin: -20px -16px; border-radius: 0; }
   .房详卡头, .房详正文, .房详底栏 { padding-left: 18px; padding-right: 18px; }
   .房详标题 { font-size: 28px; }
   .房详四指标 { grid-template-columns: repeat(2, 1fr); }
@@ -1441,7 +1453,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
   background: var(--surface-muted);
 }
 @media (max-width: 640px) {
-  .房表外卡 { margin: -20px -16px; border-radius: 0; }
+  .房表外卡, .房详外卡 { margin: -20px -16px; border-radius: 0; max-height: 86vh; }
   .房表头, .房表正文, .房表底栏 { padding-left: 18px; padding-right: 18px; }
   .房表头 { flex-direction: column; align-items: flex-start; }
   .房表选房 { flex-direction: column; align-items: stretch; }
@@ -1631,6 +1643,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 @media (max-width: 640px) {
   .表单.三列, .高设添行 { grid-template-columns: 1fr; }
   .高设卡头 { flex-direction: column; }
+  .高设竖线 { display: none; }
 }
 
 /* 日租顶栏切换 + 未来预订时间线 + 右侧滑出抽屉 */
@@ -1699,7 +1712,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .日历表头行 { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 3; }
 .日历角 { padding: 10px 12px; font-size: 12px; color: var(--ink-3); display: flex; align-items: flex-end; border-right: 1px solid var(--border); position: sticky; left: 0; z-index: 5; background: var(--surface); box-shadow: 2px 0 6px -4px rgba(0,0,0,.14); }
 .日历日期列, .日历格行 { display: grid; grid-template-columns: repeat(var(--cols, 14), minmax(var(--日历列宽), 1fr)); position: relative; }
-.日历头格 { text-align: center; padding: 7px 2px 8px; border-right: 1px solid var(--border); position: relative; min-width: 0; }
+.日历头格 { text-align: center; padding: 16px 2px 7px; border-right: 1px solid var(--border); position: relative; min-width: 0; }
 .日历头格.周末, .日历格.周末 { background: color-mix(in srgb, var(--surface-muted) 55%, transparent); }
 .日历头格 .周 { font-size: 10.5px; color: var(--ink-3); }
 .日历头格 .日 { font-size: 15px; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; line-height: 1.25; }
@@ -1717,7 +1730,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
   font-weight: var(--fw-bold);
   line-height: 16px;
 }
-.日历头格 .月标 { position: absolute; top: 2px; left: 4px; font-size: 10px; color: var(--ink-3); }
+.日历头格 .月标 { position: absolute; top: 2px; left: 4px; font-size: 10px; line-height: 1.2; color: var(--ink-3); }
 .日历头格.今天 { border-left: 2px solid var(--warn-text); }
 .日历头格.今天 .日 { display: inline-block; background: var(--ink); color: var(--surface); border-radius: 999px; padding: 0 7px; line-height: 21px; }
 .日历头格.今天 .周 { color: var(--warn-text); font-weight: var(--fw-semibold); }
@@ -2013,7 +2026,7 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .抄表输入:focus { outline: none; border-color: var(--ink); box-shadow: var(--focus-ring); }
 
 /* 房间档案紧凑均衡表格 */
-.房档表 { table-layout: fixed; width: 100%; min-width: 780px; }
+.房档表 { table-layout: fixed; width: 100%; min-width: 960px; }
 .房档表 th, .房档表 td { padding: 12px 14px; overflow: hidden; text-overflow: ellipsis; }
 .房档表 .列-房号 { width: 78px; }
 .房档表 .列-租客 { width: 104px; }
@@ -2022,7 +2035,11 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .房档表 .列-押金 { width: 124px; }
 .房档表 .列-房卡 { width: 92px; }
 .房档表 .列-入住 { width: 118px; }
-.房档表 .列-操作 { width: auto; min-width: 132px; }
+.房档表 .列-操作 { width: 208px; overflow: visible; text-overflow: clip; white-space: nowrap; }
+@media (max-width: 760px) {
+  .房档表 { table-layout: auto; min-width: 740px; }
+  .房档表 th, .房档表 td { overflow: visible; text-overflow: clip; }
+}
 .房档表 .房钱 { font-weight: 600; color: var(--ink); }
 .房档表 .房欠标 { display: inline-block; margin-left: 5px; font-size: 11px; font-weight: 600; color: var(--红, #DC2626); background: rgba(220,38,38,.08); padding: 1px 6px; border-radius: 999px; }
 .房档表 .淡占位 { color: var(--ink-3); opacity: .45; }
@@ -2318,7 +2335,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
 
 /* ============ 响应式断点 ============ */
 @media (min-width: 900px) {
-  .表单.两列 { grid-template-columns: repeat(4, 1fr); }
+  .表单.两列 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* 手机端 / 平板窄屏：侧边栏变纯 GPU 合成层抽屉 + 触控加大 */
@@ -2405,10 +2422,11 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   .汇总行 .应付 { margin-left: auto; margin-right: 0; }
   .模态遮罩 { align-items: flex-end; padding: 0; }
   .模态框 { border-radius: 16px 16px 0 0; max-height: 86vh; padding: 20px 16px; animation: 手机弹窗滑入 .18s cubic-bezier(.22, 1, .36, 1); will-change: transform, opacity; }
-  .行, .行三, .行四 { grid-template-columns: 1fr; }
+  .表单.两列, .行, .行三, .行四 { grid-template-columns: 1fr; }
   .详情格, .详情格三 { grid-template-columns: 1fr; }
-  .客人行 { grid-template-columns: 1fr 1fr; }
-  .客人加减 { grid-column: 2; justify-self: end; }
+  .客人行 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .客人行 > .字段:nth-child(3) { grid-column: 1 / -1; }
+  .客人加减 { grid-column: 1 / -1; justify-self: end; }
   .退租单头 { gap: 10px; }
   .退租单号 b { font-size: 24px; }
   .退租总 { flex-direction: column; align-items: stretch; }
@@ -3604,7 +3622,7 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   .总览左栏 > .卡片 { grid-column: 1 / -1; order: -2; margin-bottom: 0; }
   .总览全景双栏 > .全景卡 { grid-column: 1 / -1; order: 1; margin-bottom: 0; }
   .总览全景双栏 > .待处理卡 { order: 2; margin-bottom: 0; }
-  .待处理卡 > .待处理表 { max-height: 520px; overflow-y: auto; }
+  .待处理卡 > .待处理表 { max-height: 520px; overflow-y: auto; overflow-x: hidden; }
   .总览右栏 > .收支新卡 { order: 3; margin-bottom: 0; flex: none; overflow: visible; }
   .全景楼层表 { flex: none; gap: 8px; }
   .全景楼层行 { flex: none; }
@@ -3634,7 +3652,8 @@ tr.空白日 td:first-child { font-variant-numeric: tabular-nums; }
   .全景楼层行 { grid-template-columns: 28px minmax(0, 1fr); gap: 6px; padding: 0; }
   .全景房格行 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; height: auto; }
   .全景房格 { min-height: 46px; padding: 6px; }
-  .待办行 { grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 6px; padding: 10px 6px; margin: 0 -6px; }
+  .待办行 { grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 6px; padding: 10px 4px; margin: 0; }
+  .待办组头.可折 { margin: -4px 0 6px; padding: 5px 4px; }
   .收支环区 { gap: 12px; }
   .收支圆环 { width: 96px; height: 96px; }
   .收支净区 .净数 { font-size: 24px; }
@@ -3924,7 +3943,7 @@ body.still *, body.still *::before, body.still *::after {
   flex-direction: column;
   gap: 8px;
 }
-.外设文头 { display: flex; align-items: center; gap: 8px; }
+.外设文头 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .外设文头 .外设输入框 { flex: 1; }
 .外设文增钮 {
   width: 100%;
@@ -3947,16 +3966,17 @@ body.still *, body.still *::before, body.still *::after {
   background: var(--surface-muted);
 }
 .外设文增标 {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
+  min-height: 24px;
+  padding: 2px 12px;
+  border-radius: 999px;
   background: var(--surface-subtle);
   color: var(--ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
-  line-height: 1;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 .外设文格 {
   display: grid;
@@ -4064,6 +4084,7 @@ body.still *, body.still *::before, body.still *::after {
   padding: 5px 11px;
   border-radius: 7px;
   cursor: pointer;
+  white-space: nowrap;
   transition: background .15s, color .15s;
 }
 .外设分段钮.选中 {
@@ -4174,7 +4195,7 @@ body.still *, body.still *::before, body.still *::after {
 .外设磁贴框 img, .外设磁贴框 video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .外设磁贴框.Logo框 img { object-fit: contain; padding: 8px; }
 @media (max-width: 720px) {
-  .外设磁贴列 { grid-template-columns: 1fr; }
+  .外设磁贴列, .外设磁贴列.双格 { grid-template-columns: 1fr; }
 }
 .外设磁贴空 { font-size: 11.5px; color: rgba(255,255,255,.65); text-align: center; padding: 0 8px; }
 .外设磁贴框.Logo框 .外设磁贴空 { color: #555; }
@@ -4255,6 +4276,7 @@ body.still *, body.still *::before, body.still *::after {
 .外设预览壳 {
   position: relative;
   width: 292px;
+  max-width: 100%;
   aspect-ratio: 9 / 16;
   border-radius: 14px;
   overflow: hidden;
@@ -4777,6 +4799,12 @@ body.有全站背景 table.斑马 tr:nth-child(even) td:first-child {
 }
 .支出输入栏 > input:hover { border-color: var(--ink-3); background: var(--surface); }
 .支出输入栏 > input:focus { outline: none; border-color: var(--ink); background: var(--surface); box-shadow: var(--focus-ring); }
+@media (max-width: 640px) {
+  .支出输入栏 { gap: 8px; }
+  .支出输入栏 .日期微调 { width: 100%; justify-content: space-between; }
+  .支出输入栏 #收事项 { flex: 1 1 100% !important; width: 100%; min-width: 0 !important; }
+  .支出输入栏 #收金额 { flex: 1 1 0; width: auto !important; min-width: 0; }
+}
 body.有全站背景 .支出输入栏 { background: transparent; }
 body.有全站背景 .支出输入栏 > input {
   background: color-mix(in srgb, var(--surface) calc(var(--app-glass, 72) * 0.72%), transparent);
@@ -6461,6 +6489,13 @@ body.有全站背景 .mb-win input:not([type="checkbox"]):not([type="radio"]):no
 .mb-pill.隐 { display: none !important; }
 .mb-pill b { background: #D99B07; color: #FFF; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; }
 @media (max-width: 720px) {
+  .mb-head { padding: 8px 10px; gap: 6px; }
+  .mb-head-l, .mb-head-r { gap: 4px; min-width: 0; }
+  .mb-title { font-size: 13.5px; white-space: nowrap; flex-shrink: 0; }
+  .mb-badge { font-size: 11px; padding: 2px 7px; white-space: nowrap; flex-shrink: 0; }
+  .mb-sep { display: none; }
+  .mb-head-new { padding: 0 9px; font-size: 12px; }
+  .mb-ico-btn { width: 26px; height: 26px; }
   .mb-win,
   .mb-win.is-maximized {
     left: 6px !important;

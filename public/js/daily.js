@@ -1757,7 +1757,7 @@ function 渲染预订列表卡HTML(d) {
   return `
     <div class="卡片" id="预订列表卡">
       <div class="工具栏" style="flex-wrap:wrap;gap:8px">
-        <h2 style="margin:0;flex:1">预订列表${仅预订筛选 ? `<span style="font-size:12px;font-weight:400;color:var(--ink-3);margin-left:8px">已筛选：${筛选标签.map(转义).join('、')}</span>` : ''}</h2>
+        <h2 style="margin:0;white-space:nowrap;margin-right:auto">预订列表${仅预订筛选 ? `<span style="font-size:12px;font-weight:400;color:var(--ink-3);margin-left:8px">已筛选：${筛选标签.map(转义).join('、')}</span>` : ''}</h2>
         ${仅预订筛选 ? `<button type="button" class="文字链" onclick="切时间线筛选('')">显示全部</button>` : ''}
         <div class="时间线控" role="tablist" aria-label="预订列表范围">
           <button type="button" class="微丸钮${当前视图 === '未来' ? ' 激活' : ''}" aria-selected="${当前视图 === '未来'}" onclick="切预订列表视图('未来')">待入住 (${未来列表.length})</button>
@@ -1787,8 +1787,8 @@ function 渲染预订列表卡HTML(d) {
             </td>
           </tr>`;
         }).join('')}
-        ${显示列表.length ? '' : `<tr><td colspan="7" class="空">${空文}</td></tr>`}
       </table></div>
+      ${显示列表.length ? '' : `<p class="空" style="padding:20px 12px;margin:0">${空文}</p>`}
     </div>`;
 }
 
