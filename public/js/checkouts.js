@@ -163,18 +163,16 @@ window.打开退房详情 = function(id) {
             for (const x of d.其它补扣项) {
               const 额 = 数(x.金额);
               if (额 > 0) {
-                const 标 = x.说明 ? `其它补扣 · ${转义(x.说明)}` : '其它补扣';
-                项.push(行(标, '−¥' + 数字(额)));
+                项.push(行('其它补扣', '−¥' + 数字(额), x.说明 || ''));
               } else if (额 < 0) {
                 const 补注 = 数(d.多收转留存) > 0 ? '已计入上方留存应退' : '已抵减待结欠款';
-                const 标 = x.说明 ? `其它补贴 · ${转义(x.说明)}` : '其它补贴';
-                项.push(行(标, '+¥' + 数字(Math.abs(额)), 补注));
+                项.push(行('其它补贴', '+¥' + 数字(Math.abs(额)), [x.说明 || '', 补注].filter(Boolean).join(' · ')));
               }
             }
           } else if (数(d.其它补扣) > 0) {
-            项.push(行('未结账单 · 其它补扣', '−¥' + 数字(d.其它补扣), d.其它说明 || ''));
+            项.push(行('其它补扣', '−¥' + 数字(d.其它补扣), d.其它说明 || ''));
           } else if (数(d.其它补扣) < 0) {
-            const 补注 = [d.其它说明 || '', 数(d.多收转留存) > 0 ? '已计入上方留存应退' : '已抵减待结欠款'].filter(Boolean).join('；');
+            const 补注 = [d.其它说明 || '', 数(d.多收转留存) > 0 ? '已计入上方留存应退' : '已抵减待结欠款'].filter(Boolean).join(' · ');
             项.push(行('其它补贴', '+¥' + 数字(Math.abs(数(d.其它补扣))), 补注));
           }
           if (数(d.已收抵扣) > 0) 项.push(行('本月已收/补缴抵扣', '+¥' + 数字(d.已收抵扣), 数(d.多收转留存) > 0 ? `已从应扣扣减，多出 ¥${数字(d.多收转留存)} 已计入上方留存抵扣` : '已从上述未结项扣减'));
@@ -224,11 +222,46 @@ window.打开退房详情 = function(id) {
           : '')}
       <div class="分段操作栏">
         <button type="button" class="分段钮" data-note-kind="checkout" data-checkout-id="${Number(r.id)}" data-room="${转义(r.房号)}" data-from-detail="1" data-note="${转义(String(r.账务备注 || r.倒补备注 || ''))}" onclick="点击行账务备注(this, event)">账务备注</button>
-        ${!月份锁定(r.日期) && 距今天数(r.日期) <= 3 ? `<button type="button" class="分段钮 红" onclick="撤销退房(${r.id})">撤销退房</button>` : ''}
+        ${!月份锁定(r.日期) && 距今天数(r.日期) <= 3 ? `<button type="button" class="分段钮 红" onclick="打开撤销退房选择(${r.id})">撤销退房</button>` : ''}
         ${启用删除 && !月份锁定(r.日期) ? `<button type="button" class="分段钮 红" onclick="删除退房(${r.id})">删除记录</button>` : ''}
         <button type="button" class="btn" onclick="请求关闭模态()">关闭</button>
       </div>
     </div>`);
+};
+window.打开撤销退房选择 = function(id) {
+  const r = (window.退房数据 || []).find(x => x.id === id);
+  if (!r) return;
+  const 退数 = Number(r.退入金额) || 0;
+  const 金额摘要 = 退数 < 0 ? `应补缴 ¥${数字(Math.abs(退数))}` : `实退 ¥${数字(退数)}`;
+  const 禁改 = Boolean(r.倒补已结清);
+  打开模态(`<h2>${转义(r.房号)} 退租操作</h2>
+    <p style="margin:6px 0 14px;font-size:13px;color:var(--次文字)">
+      ${转义(r.租客 || '未填姓名')} · 退房日期 ${转义(r.日期 || '—')} · ${金额摘要}
+    </p>
+    <div class="退房撤销选组">
+      <button type="button" class="退房撤销选卡 主" ${禁改 ? 'disabled' : ''} onclick="打开修改退租单(${Number(r.id)})">
+        <b>修改退租单</b>
+        <span>${禁改
+          ? '该记录已核收/平账补缴，请先返回退租单点「撤销处理」后再修改'
+          : '保留已填水电、押金勾选、补扣项与备注直接修改；保存后原位更新退租单、流水与快照，取消不改动任何数据'}</span>
+      </button>
+      <button type="button" class="退房撤销选卡 危" onclick="撤销退房(${Number(r.id)})">
+        <b>撤销退房</b>
+        <span>彻底撤销本次退房，恢复房间为在租状态，并删除本条退房记录与退还支出流水</span>
+      </button>
+    </div>
+    <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">
+      <button type="button" class="btn 次" onclick="打开退房详情(${Number(r.id)})">返回退租单</button>
+    </div>`);
+};
+window.打开修改退租单 = function(id) {
+  const r = (window.退房数据 || []).find(x => x.id === id);
+  if (!r) return;
+  if (r.倒补已结清) {
+    提示('该退房记录已做过补缴核收/平账处理，请先在退租单点「撤销处理」后再修改');
+    return;
+  }
+  打开退房模态(r.房号, r.日期 || '', { 编辑id: r.id });
 };
 window.撤销退房 = async function(id) {
   if (window._退房操作中) return;

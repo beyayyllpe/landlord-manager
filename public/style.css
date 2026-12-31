@@ -2050,8 +2050,9 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .退租表 { width: 100%; border-collapse: collapse; font-size: 14px; }
 .退租表 th { background: var(--灰); text-align: left; }
 .退租表 th, .退租表 td { padding: 9px 10px; border-bottom: 1px solid var(--边框); }
-.退租表 td:first-child { white-space: nowrap; }
-.退租说明 { font-size: 12px; color: var(--次文字); margin-top: 3px; white-space: normal; font-weight: 400; }
+.退租表 td:first-child { white-space: normal; word-break: break-word; overflow-wrap: anywhere; line-height: 1.5; }
+.退租表 td.数字 { white-space: nowrap; vertical-align: top; }
+.退租说明 { font-size: 12px; color: var(--次文字); margin-top: 3px; white-space: normal; word-break: break-word; overflow-wrap: anywhere; line-height: 1.5; font-weight: 400; }
 .退租小计 td { font-weight: var(--fw-semibold); border-top: 2px solid var(--边框); }
 
 /* 退租结算单 */
@@ -5234,8 +5235,48 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 150px 38px;
   gap: 8px;
-  align-items: center;
+  align-items: start;
 }
+.退房新卡 textarea {
+  min-height: 38px;
+  padding: 8px 10px;
+  line-height: 1.45;
+  resize: vertical;
+  overflow-y: hidden;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+.退房撤销选组 {
+  display: grid;
+  gap: 10px;
+}
+.退房撤销选卡 {
+  width: 100%;
+  text-align: left;
+  padding: 13px 15px;
+  border-radius: 11px;
+  border: 1px solid var(--边框);
+  background: var(--灰);
+  color: var(--文字);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color .15s, background .15s;
+}
+.退房撤销选卡 b { font-size: 14.5px; font-weight: 600; }
+.退房撤销选卡 span { font-size: 12.5px; color: var(--次文字); line-height: 1.5; }
+.退房撤销选卡.主 {
+  background: color-mix(in srgb, var(--主色) 6%, var(--卡片, #fff));
+  border-color: color-mix(in srgb, var(--主色) 30%, var(--边框));
+}
+.退房撤销选卡.主:hover:not(:disabled) { border-color: var(--主色); }
+.退房撤销选卡.危:hover:not(:disabled) {
+  border-color: var(--红);
+  background: color-mix(in srgb, var(--红) 6%, var(--卡片, #fff));
+}
+.退房撤销选卡.危 b { color: var(--红); }
+.退房撤销选卡:disabled { opacity: .58; cursor: not-allowed; }
 .退房补扣行 + .退房补扣行 { margin-top: 8px; }
 .退房补扣钮 {
   width: 38px;

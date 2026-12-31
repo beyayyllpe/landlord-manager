@@ -2965,6 +2965,163 @@ async function main() {
       assert.ok(!roomsJs45.includes('Math.max(0, n)'), '其它补扣收集计算不得再截断负数');
     });
 
+    await test('46. 修改退租单（原位编辑+流水/归档同步+正负翻转）+ 其它补扣长文本零截断 + 边界拦截', async () => {
+      assert.strictEqual((await req('POST', '/api/houses', { 房号: '698', 房型: '月租' })).status, 200);
+      assert.strictEqual((await req('POST', '/api/settings', { 当前月份: '2029-12', 水价: 5, 电价: 1.3 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/rooms', {
+        房号: '698', 租客姓名: '编辑测客', 月租金: 1000, 管理费: 20,
+        押金: 1000, 房卡押金: 50, 水表底度: 100, 电表底度: 1000, 入住日: '2029-08-20'
+      })).status, 200);
+      assert.strictEqual((await req('POST', '/api/prepay', { 房号: '698', 月份: '2029-08', 类型: '房租', 金额: 6000 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/prepay', { 房号: '698', 月份: '2029-08', 类型: '管理费', 金额: 120 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/meters', { 房号: '698', 日期: '2029-12-20', 水表: 110, 电表: 1100 })).status, 200);
+      const b698 = (await req('GET', '/api/bills?month=2029-12&房号=698')).json.find(x => x.房号 === '698');
+      assert.strictEqual((await req('POST', '/api/bills/collect', { 房号: '698', 月份: '2029-12', 实收: b698.应付租金, 强制: true, 收款日期: '2029-12-21' })).status, 200);
+
+      // 首次退房：实退 1000+50+1020-5-13-50-1000 = 1002
+      const co0 = await req('POST', '/api/checkout', {
+        房号: '698', 日期: '2029-12-30',
+        上月水底: 110, 上月电底: 1100, 退房水底: 111, 退房电底: 1110,
+        退房卫生费: 50, 房间损耗: 0, 损耗说明: '',
+        欠款对冲: 1000,
+        欠款对冲明细: {
+          上月结转: 0, 本期房租: 0, 本期管理费: 0, 房租含管理费: true, 原账单损耗: 0,
+          其它补扣: 1000, 其它说明: '未满期扣押金', 其它补扣项: [{ 说明: '未满期扣押金', 金额: 1000 }],
+          已收抵扣: 0, 多收转留存: 0, 起度来源: '本月底度', 本月已抄水底: 110, 本月已抄电底: 1100
+        },
+        退押金: true, 退房卡押金: true, 留存金额: 1020, 留存说明: '预缴剩余 ¥1020',
+        备注: '初次备注',
+      });
+      assert.strictEqual(co0.status, 200, `首次退房应成功：${JSON.stringify(co0.json)}`);
+      assert.strictEqual(co0.json.退入金额, 1002);
+      const origId = co0.json.id;
+      const origDir = co0.json.归档目录;
+      const origTxId = co0.json.流水id;
+      assert.ok(origTxId > 0, '正实退应生成支出流水');
+
+      // 补充内部账务备注，后续 PUT 修改退租单必须原样保留
+      assert.strictEqual((await req('POST', `/api/checkouts/${origId}/note`, { 账务备注: '内部核对留痕' })).status, 200);
+
+      // 1) edit-preview 纯只读预览
+      const ep = await req('GET', `/api/checkouts/${origId}/edit-preview`);
+      assert.strictEqual(ep.status, 200, `edit-preview 应成功：${JSON.stringify(ep.json)}`);
+      assert.strictEqual(ep.json.已交押金, 1000);
+      assert.strictEqual(ep.json.已交房卡押金, 50);
+      assert.strictEqual(ep.json.预缴房, true);
+      assert.strictEqual(ep.json.预缴留存, 1020);
+      assert.strictEqual(ep.json.原记录.id, origId);
+      const roomsNow = (await req('GET', '/api/rooms')).json;
+      const r698Now = roomsNow.find(x => x.房号 === '698');
+      assert.ok(r698Now && !r698Now.租客姓名, 'edit-preview 不得将已退房间写入在租状态');
+      const diskAfterEp = JSON.parse(fs.readFileSync(path.join(TMP_DIR, '数据.json'), 'utf8'));
+      assert.ok(!diskAfterEp.rooms.some(x => x.房号 === '698'), 'edit-preview 不得污染磁盘 rooms');
+
+      // 2) 原位修改：修改电表底度(1110->1120，电费26)+卫生费(50->80)+220字以上长说明+备注
+      const 长说明 = '合同租期约定核对说明：' + '退房按实际居住自然月折算并保留全部协商明细记录，'.repeat(10);
+      assert.ok(长说明.length > 220 && 长说明.length <= 500, `测试长说明应大于 220 且不超过 500 字，实际 ${长说明.length}`);
+      const edit1 = await req('PUT', `/api/checkouts/${origId}`, {
+        房号: '698', 日期: '2029-12-30',
+        上月水底: 110, 上月电底: 1100, 退房水底: 111, 退房电底: 1120,
+        退房卫生费: 80, 房间损耗: 0, 损耗说明: '',
+        欠款对冲: 1000,
+        欠款对冲明细: {
+          上月结转: 0, 本期房租: 0, 本期管理费: 0, 房租含管理费: true, 原账单损耗: 0,
+          其它补扣: 1000, 其它说明: 长说明, 其它补扣项: [{ 说明: 长说明, 金额: 1000 }],
+          已收抵扣: 0, 多收转留存: 0, 起度来源: '本月底度', 本月已抄水底: 110, 本月已抄电底: 1100
+        },
+        退押金: true, 退房卡押金: true, 留存金额: 1020, 留存说明: '预缴剩余 ¥1020',
+        备注: '修改后约定备注',
+      });
+      assert.strictEqual(edit1.status, 200, `原位修改应成功：${JSON.stringify(edit1.json)}`);
+      assert.strictEqual(edit1.json.id, origId, '修改应保留原记录 id');
+      assert.strictEqual(edit1.json.退入金额, 959, '实退应更新为 2070 - 5 - 26 - 80 - 1000 = 959');
+      assert.strictEqual(edit1.json.账务备注, '内部核对留痕', '修改退租单不得抹掉已有内部账务备注');
+      assert.strictEqual(edit1.json.备注, '修改后约定备注');
+      assert.strictEqual(edit1.json.欠款对冲明细.其它补扣项[0].说明, 长说明, '长说明必须完整落库零截断');
+      assert.strictEqual(edit1.json.欠款对冲明细.其它说明, 长说明, '其它说明汇总必须完整落库零截断');
+      assert.strictEqual(edit1.json.流水id, origTxId, '正→正修改应原位复用支出流水 id');
+      assert.strictEqual(edit1.json.归档目录, origDir, '同日期修改应复用原归档目录不产生 _2 后缀');
+
+      const tx698 = (await req('GET', '/api/transactions?month=2029-12')).json.filter(t => String(t.事项 || '').includes('698退房退还'));
+      assert.strictEqual(tx698.length, 1, '原位修改不得产生重复退还支出流水');
+      assert.strictEqual(tx698[0].金额, 959, '原位修改必须同步更新支出流水金额');
+
+      const snap1 = await req('GET', `/api/archives/snapshot?dir=${encodeURIComponent(origDir)}`);
+      assert.strictEqual(snap1.status, 200);
+      assert.ok(snap1.text.includes(长说明), '退租快照应完整展示 220+ 字长说明无截断');
+      assert.ok(snap1.text.includes('修改后约定备注'), '退租快照应刷新为修改后备注');
+      assert.ok(snap1.text.includes('959'), '退租快照应刷新为新实退金额 959');
+
+      // 3) 实退正→负翻转：删除旧支出流水并解除 流水id
+      const editNeg = await req('PUT', `/api/checkouts/${origId}`, {
+        房号: '698', 日期: '2029-12-30',
+        上月水底: 110, 上月电底: 1100, 退房水底: 111, 退房电底: 1120,
+        退房卫生费: 80, 房间损耗: 0, 损耗说明: '',
+        欠款对冲: 2500,
+        欠款对冲明细: {
+          上月结转: 0, 本期房租: 0, 本期管理费: 0, 房租含管理费: true, 原账单损耗: 0,
+          其它补扣: 2500, 其它说明: '测试转补缴', 其它补扣项: [{ 说明: '测试转补缴', 金额: 2500 }],
+          已收抵扣: 0, 多收转留存: 0, 起度来源: '本月底度', 本月已抄水底: 110, 本月已抄电底: 1100
+        },
+        退押金: true, 退房卡押金: true, 留存金额: 1020, 留存说明: '预缴剩余 ¥1020',
+        备注: '改为应补缴',
+      });
+      assert.strictEqual(editNeg.status, 200);
+      assert.strictEqual(editNeg.json.退入金额, -541, '应为 2070 - 5 - 26 - 80 - 2500 = -541');
+      assert.strictEqual(editNeg.json.流水id, undefined, '实退<=0 时不得挂 流水id');
+      const txAfterNeg = (await req('GET', '/api/transactions?month=2029-12')).json.filter(t => String(t.事项 || '').includes('698退房退还'));
+      assert.strictEqual(txAfterNeg.length, 0, '正→负修改必须删除旧退还支出流水');
+
+      // 4) 边界拦截：已平账的倒补记录禁止直接修改
+      assert.strictEqual((await req('POST', `/api/checkouts/${origId}/settled`, { 方式: '平账', 月份: '2029-12' })).status, 200);
+      const blkEp = await req('GET', `/api/checkouts/${origId}/edit-preview`);
+      assert.strictEqual(blkEp.status, 400, '已处理补缴记录 edit-preview 应返回 400');
+      assert.ok(String(blkEp.json.错误 || '').includes('撤销处理'));
+      assert.strictEqual((await req('POST', `/api/checkouts/${origId}/unsettle`)).status, 200);
+
+      // 5) 实退负→正翻转：自动重建支出流水并校验 S4/S8 闭环
+      const editBackPos = await req('PUT', `/api/checkouts/${origId}`, {
+        房号: '698', 日期: '2029-12-30',
+        上月水底: 110, 上月电底: 1100, 退房水底: 111, 退房电底: 1120,
+        退房卫生费: 80, 房间损耗: 0, 损耗说明: '',
+        欠款对冲: 1000,
+        欠款对冲明细: {
+          上月结转: 0, 本期房租: 0, 本期管理费: 0, 房租含管理费: true, 原账单损耗: 0,
+          其它补扣: 1000, 其它说明: 长说明, 其它补扣项: [{ 说明: 长说明, 金额: 1000 }],
+          已收抵扣: 0, 多收转留存: 0, 起度来源: '本月底度', 本月已抄水底: 110, 本月已抄电底: 1100
+        },
+        退押金: true, 退房卡押金: true, 留存金额: 1020, 留存说明: '预缴剩余 ¥1020',
+        备注: '改回正实退',
+      });
+      assert.strictEqual(editBackPos.status, 200);
+      assert.strictEqual(editBackPos.json.退入金额, 959);
+      assert.ok(editBackPos.json.流水id > 0, '负→正修改应重建支出流水');
+      const allData46 = JSON.parse(fs.readFileSync(path.join(TMP_DIR, '数据.json'), 'utf8'));
+      const { 运行影子审计 } = require('./财务影子审计');
+      const auditRes46 = 运行影子审计(allData46);
+      for (const prefix of ['S4.', 'S8.']) {
+        const chk = (auditRes46.检查明细 || []).find(c => String(c.名称 || '').startsWith(prefix));
+        assert.ok(chk && chk.ok, `修改退租单后影子审计 ${prefix} 应通过，实际：${JSON.stringify(chk || auditRes46.异常)}`);
+      }
+
+      // 6) 边界拦截：房间已重新入住后禁止修改旧退租单
+      assert.strictEqual((await req('POST', '/api/rooms', {
+        房号: '698', 租客姓名: '后任新客', 月租金: 1000, 管理费: 20,
+        押金: 1000, 房卡押金: 50, 水表底度: 111, 电表底度: 1120, 入住日: '2029-12-31'
+      })).status, 200);
+      const blkOccupied = await req('PUT', `/api/checkouts/${origId}`, { 房号: '698', 日期: '2029-12-30' });
+      assert.strictEqual(blkOccupied.status, 400, '已重新入住房间修改旧退租单应返回 400');
+
+      // 7) 前端源码静态回归
+      const coJs46 = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'checkouts.js'), 'utf8');
+      assert.ok(coJs46.includes('打开撤销退房选择') && coJs46.includes('修改退租单') && coJs46.includes('打开修改退租单'), 'checkouts.js 应提供修改退租单/撤销退房二选一');
+      const rmJs46 = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'rooms.js'), 'utf8');
+      assert.ok(rmJs46.includes('<textarea rows="1" class="退补说明"') && rmJs46.includes('<textarea rows="2" id="退备注"'), '补扣说明与备注应升级为多行自适应 textarea');
+      assert.ok(rmJs46.includes('`/api/checkouts/${编辑id}`'), 'rooms.js 编辑模式应调用 PUT /api/checkouts/:id');
+      const css46 = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+      assert.ok(!css46.includes('.退租表 td:first-child { white-space: nowrap; }'), '退租表左列不得再强制不换行截断长文本');
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();

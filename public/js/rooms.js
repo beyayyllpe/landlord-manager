@@ -926,10 +926,43 @@ window.填退房快捷额 = function(元素id, 金额) {
   el.value = String(Math.round(Number(金额) || 0));
   重算退房预览();
 };
+window.自动增高文本域 = function(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.max(38, el.scrollHeight)}px`;
+};
+let _退房编辑id = null;
+function 收集退房编辑草稿() {
+  const 读值 = id => document.getElementById(id)?.value;
+  return {
+    电话: 读值('退电话'),
+    身份证: 读值('退身份证'),
+    退押金: document.getElementById('退押金')?.checked,
+    退房卡押金: document.getElementById('退房卡押金')?.checked,
+    留存: 读值('退留存'),
+    上月水: 读值('退上月水'),
+    退房水: 读值('退水底'),
+    上月电: 读值('退上月电'),
+    退房电: 读值('退电底'),
+    卫生费: 读值('退卫生费'),
+    结转: 读值('退结转'),
+    协商房租: 读值('退协商房租'),
+    原损耗: 读值('退原损耗'),
+    已收抵扣: 读值('退已收抵扣'),
+    补扣项: [...document.querySelectorAll('#退房补扣区 .退房补扣行')].map(行 => ({
+      说明: 行.querySelector('.退补说明')?.value || '',
+      金额: 行.querySelector('.退补金额')?.value || '',
+    })),
+    备注: 读值('退备注'),
+  };
+}
 function 其它补扣行HTML(首行, 预设 = null) {
+  const 值 = 预设?.金额 !== undefined && 预设?.金额 !== null && 预设?.金额 !== '' && Number(预设.金额) !== 0
+    ? 精金额(预设.金额)
+    : '';
   return `<div class="退房补扣行">
-    <input class="退补说明" value="${转义(预设?.说明 || '')}" placeholder="说明（如：门禁卡扣款、空调故障补贴）">
-    <input class="退补金额" type="number" step="0.01" value="${预设?.金额 != null && Number(预设.金额) !== 0 ? 精金额(预设.金额) : ''}" placeholder="金额（正扣/负补）" oninput="重算退房预览()">
+    <textarea rows="1" class="退补说明" placeholder="说明（如：门禁卡扣款、空调故障补贴，支持多行长说明）" oninput="自动增高文本域(this)">${转义(预设?.说明 || '')}</textarea>
+    <input class="退补金额" type="number" step="0.01" value="${值}" placeholder="金额（正扣/负补）" oninput="重算退房预览()">
     ${首行
       ? `<button type="button" class="btn 退房补扣钮" onclick="加退房补扣行()" title="再加一项补扣">+</button>`
       : `<button type="button" class="btn 次 退房补扣钮" onclick="删退房补扣行(this)" title="删掉这一项">−</button>`}
@@ -950,7 +983,11 @@ window.切换退房日期 = function(新日期) {
   if (!_退房预览 || !新日期) return;
   const 新月 = String(新日期).slice(0, 7);
   if (新月 && 新月 !== _退房预览.月份) {
-    打开退房模态(_退房预览.房号, 新日期);
+    if (_退房编辑id) {
+      打开退房模态(_退房预览.房号, 新日期, { 编辑id: _退房编辑id, 草稿: 收集退房编辑草稿() });
+    } else {
+      打开退房模态(_退房预览.房号, 新日期);
+    }
     return;
   }
   刷新退房折算快捷钮(新日期);
@@ -1005,7 +1042,7 @@ function 收集并计算退房试算() {
   const 退房卡 = document.getElementById('退房卡押金')?.checked ?? true;
   const 已交押金 = 退押金 ? (Number(p.已交押金) || 0) : 0;
   const 已交房卡 = 退房卡 ? (Number(p.已交房卡押金) || 0) : 0;
-  const 预缴留存 = p.预缴房 ? 读额('退留存') : 0;
+  const 预缴留存 = document.getElementById('退留存') ? 读额('退留存') : 0;
 
   const 卫生费 = 读额('退卫生费');
   const 退房损耗 = 0;
@@ -1021,7 +1058,7 @@ function 收集并计算退房试算() {
     return { 说明, 金额 };
   }).filter(x => x.说明 || x.金额 !== 0);
   const 其它补扣 = 舍入2(其它补扣项.reduce((s, x) => s + x.金额, 0));
-  const 其它说明 = 其它补扣项.filter(x => x.说明).map(x => x.说明).join('；').slice(0, 120);
+  const 其它说明 = 其它补扣项.filter(x => x.说明).map(x => x.说明).join('；').slice(0, 1000);
   const 已收抵扣 = b.已交齐 ? 0 : 读额('退已收抵扣');
 
   const 未结小计 = 舍入2(上月结转 + 本期房租 + 本期管理费 + 原账单损耗 + 其它补扣);
@@ -1111,15 +1148,54 @@ window.重算退房预览 = function() {
   }
 };
 
-window.打开退房模态 = async function(房号, 指定日期 = '') {
-  const q = `房号=${encodeURIComponent(房号)}${指定日期 ? `&日期=${encodeURIComponent(指定日期)}` : ''}`;
-  const p = await api(`/api/checkout/preview?${q}`);
+window.打开退房模态 = async function(房号, 指定日期 = '', 选项 = null) {
+  const 编辑id = 选项 && 选项.编辑id ? Number(选项.编辑id) : null;
+  const 草稿 = 选项 && 选项.草稿 ? 选项.草稿 : null;
+  const url = 编辑id
+    ? `/api/checkouts/${编辑id}/edit-preview${指定日期 ? `?日期=${encodeURIComponent(指定日期)}` : ''}`
+    : `/api/checkout/preview?房号=${encodeURIComponent(房号)}${指定日期 ? `&日期=${encodeURIComponent(指定日期)}` : ''}`;
+  const p = await api(url);
   if (!p || p.错误) { 提示((p && p.错误) || '获取退房信息失败'); return; }
+  _退房编辑id = 编辑id;
   _退房预览 = p;
+  const 原 = 编辑id ? (p.原记录 || null) : null;
+  const 原明细 = 原 && 原.欠款对冲明细 && typeof 原.欠款对冲明细 === 'object' ? 原.欠款对冲明细 : null;
   const b = p.账单 || {};
+  const 有草 = (k) => 草稿 && 草稿[k] !== undefined;
   const 未交押总 = 舍入2((Number(p.待补押金) || 0) + (Number(p.待补房卡押金) || 0));
-  const 起水文 = p.默认起水 === '' || p.默认起水 == null ? '' : p.默认起水;
-  const 起电文 = p.默认起电 === '' || p.默认起电 == null ? '' : p.默认起电;
+  const 初始电话 = 有草('电话') ? 草稿.电话 : (原 ? (原.电话 || '') : (p.电话 || ''));
+  const 初始证 = 有草('身份证') ? 草稿.身份证 : (原 ? (原.身份证 || '') : (p.身份证 || ''));
+  const 退押勾选 = 有草('退押金') ? Boolean(草稿.退押金) : (原 && Number(p.已交押金) > 0 ? Number(原.押金) > 0 : true);
+  const 退卡勾选 = 有草('退房卡押金') ? Boolean(草稿.退房卡押金) : (原 && Number(p.已交房卡押金) > 0 ? Number(原.房卡押金) > 0 : true);
+  const 原手填留存 = 原 ? Math.max(0, 舍入2((Number(原.留存金额) || 0) - (Number(原明细?.多收转留存) || 0))) : (Number(p.预缴留存) || 0);
+  const 初始留存 = 有草('留存') ? 草稿.留存 : 精金额(原手填留存);
+  const 显留存 = Boolean(p.预缴房 || (原 && 原手填留存 > 0) || (有草('留存') && Number(草稿.留存) > 0));
+  const 起水文 = 有草('上月水') ? 草稿.上月水 : (原 && 原.上月水底 !== '' && 原.上月水底 != null ? 原.上月水底 : (p.默认起水 === '' || p.默认起水 == null ? '' : p.默认起水));
+  const 止水文 = 有草('退房水') ? 草稿.退房水 : (原 && 原.退房水底 !== '' && 原.退房水底 != null ? 原.退房水底 : '');
+  const 起电文 = 有草('上月电') ? 草稿.上月电 : (原 && 原.上月电底 !== '' && 原.上月电底 != null ? 原.上月电底 : (p.默认起电 === '' || p.默认起电 == null ? '' : p.默认起电));
+  const 止电文 = 有草('退房电') ? 草稿.退房电 : (原 && 原.退房电底 !== '' && 原.退房电底 != null ? 原.退房电底 : '');
+  const 初始卫生费 = 有草('卫生费') ? 草稿.卫生费 : (原 && Number(原.退房卫生费) > 0 ? 精金额(原.退房卫生费) : '');
+  const 初始结转 = 有草('结转') ? 草稿.结转 : (原明细 ? (Number(原明细.上月结转) > 0 ? 精金额(原明细.上月结转) : '') : (b.结转 > 0 ? 精金额(b.结转) : ''));
+  const 原合并房租 = 原明细 ? 舍入2((Number(原明细.本期房租) || 0) + (Number(原明细.本期管理费) || 0)) : 0;
+  const 初始协商房租 = 有草('协商房租') ? 草稿.协商房租 : (原合并房租 > 0 ? 精金额(原合并房租) : '');
+  const 初始原损耗 = 有草('原损耗') ? 草稿.原损耗 : (原明细 ? (Number(原明细.原账单损耗) > 0 ? 精金额(原明细.原账单损耗) : '') : (b.房间损耗 > 0 ? 精金额(b.房间损耗) : ''));
+  const 初始已收抵扣 = 有草('已收抵扣') ? 草稿.已收抵扣 : (原明细 ? (Number(原明细.已收抵扣) > 0 ? 精金额(原明细.已收抵扣) : '') : (b.已收非押金 > 0 ? 精金额(b.已收非押金) : ''));
+  let 初始补扣项 = [];
+  if (有草('补扣项') && Array.isArray(草稿.补扣项)) {
+    初始补扣项 = 草稿.补扣项;
+  } else if (原明细 && Array.isArray(原明细.其它补扣项) && 原明细.其它补扣项.length) {
+    初始补扣项 = 原明细.其它补扣项.map(x => ({ 说明: x.说明 || '', 金额: x.金额 }));
+  } else if (原明细 && (Number(原明细.其它补扣) || 0) !== 0) {
+    初始补扣项 = [{ 说明: 原明细.其它说明 || '', 金额: 原明细.其它补扣 }];
+  } else if (原 && (Number(原.房间损耗) || 0) > 0) {
+    初始补扣项 = [{ 说明: 原.损耗说明 || '房间损耗', 金额: 原.房间损耗 }];
+  } else if (原 && !原明细 && (Number(原.欠款对冲) || 0) > 0 && b.已交齐) {
+    初始补扣项 = [{ 说明: '欠款对冲', 金额: 原.欠款对冲 }];
+  }
+  const 初始补扣HTML = 初始补扣项.length
+    ? 初始补扣项.map((x, idx) => 其它补扣行HTML(idx === 0, x)).join('')
+    : 其它补扣行HTML(true);
+  const 初始备注 = 有草('备注') ? 草稿.备注 : (原 ? (原.备注 || '') : '');
   const 账水电 = 舍入2((Number(b.水费) || 0) + (Number(b.电费) || 0));
   const 合基数 = 舍入2((b.房租已预缴 ? 0 : (Number(b.合同月租金) || 0)) + (b.管理费已预缴 ? 0 : (Number(b.合同管理费) || 0)));
   const 整月整数 = Math.round(合基数);
@@ -1139,7 +1215,7 @@ window.打开退房模态 = async function(房号, 指定日期 = '') {
   打开模态(`<div class="退房新卡">
     <div class="模态头">
       <div>
-        <h2>退房结算 —— ${转义(p.房号)} ${p.租客姓名 ? `<small style="font-size:13px;font-weight:500;color:var(--ink-3)">(${转义(p.租客姓名)})</small>` : ''}</h2>
+        <h2>${编辑id ? '修改退租单' : '退房结算'} —— ${转义(p.房号)} ${p.租客姓名 ? `<small style="font-size:13px;font-weight:500;color:var(--ink-3)">(${转义(p.租客姓名)})</small>` : ''}</h2>
       </div>
       <button type="button" class="btn 小" onclick="请求关闭模态()">关闭</button>
     </div>
@@ -1147,19 +1223,19 @@ window.打开退房模态 = async function(房号, 指定日期 = '') {
     <div class="表单块" style="margin-top:0">
       <div class="行三">
         <div class="字段"><label>退房日期 <span id="退房日期天数注" style="color:var(--ink-3);font-weight:400"></span></label><input id="退日期" type="date" value="${转义(p.退房日期)}" onchange="切换退房日期(this.value)"></div>
-        <div class="字段"><label>手机</label><input id="退电话" value="${转义(p.电话 || '')}"></div>
-        <div class="字段"><label>身份证</label><input id="退身份证" value="${转义(p.身份证 || '')}"></div>
+        <div class="字段"><label>手机</label><input id="退电话" value="${转义(初始电话)}"></div>
+        <div class="字段"><label>身份证</label><input id="退身份证" value="${转义(初始证)}"></div>
       </div>
 
       <div class="退房区块">
         <div class="退房区块头"><b>1. 实交押金与预缴</b><span>仅按已收金额参与抵扣/退还</span></div>
         <div class="行 退房押金组">
-          <label class="退房押金项"><input type="checkbox" id="退押金" checked onchange="重算退房预览()"><span class="退房勾"></span><span>已交押金 ¥${数字(p.已交押金)}（勾选退还/抵扣）</span></label>
-          <label class="退房押金项"><input type="checkbox" id="退房卡押金" checked onchange="重算退房预览()"><span class="退房勾"></span><span>房卡押金 ¥${数字(p.已交房卡押金)}（勾选退还/抵扣）</span></label>
+          <label class="退房押金项"><input type="checkbox" id="退押金" ${退押勾选 ? 'checked' : ''} onchange="重算退房预览()"><span class="退房勾"></span><span>已交押金 ¥${数字(p.已交押金)}（勾选退还/抵扣）</span></label>
+          <label class="退房押金项"><input type="checkbox" id="退房卡押金" ${退卡勾选 ? 'checked' : ''} onchange="重算退房预览()"><span class="退房勾"></span><span>房卡押金 ¥${数字(p.已交房卡押金)}（勾选退还/抵扣）</span></label>
         </div>
         ${未交押总 > 0 ? `<div class="退房提示条">合同另有未交押金 <b>¥${数字(未交押总)}</b>（${p.待补押金 > 0 ? `房屋押金 ¥${数字(p.待补押金)}` : ''}${p.待补押金 > 0 && p.待补房卡押金 > 0 ? ' + ' : ''}${p.待补房卡押金 > 0 ? `房卡 ¥${数字(p.待补房卡押金)}` : ''}）—— 因从未收取，退房已自动剔除，不计退也不计欠。</div>` : ''}
         ${p.押金未入入住月告警 ? `<div class="退房提示条">提示：该房曾标记「押金不计入入住月」，入住月快照未计入新收押金且无补收记录，请核对押金实际收取时间后再确认退还/抵扣。</div>` : ''}
-        ${p.预缴房 ? `<div class="字段" style="margin-top:8px"><label>留存金额（预缴剩余，已自动算好，可改）</label><input id="退留存" type="number" min="0" step="0.01" value="${精金额(p.预缴留存)}" oninput="重算退房预览()"></div>` : ''}
+        ${显留存 ? `<div class="字段" style="margin-top:8px"><label>留存金额（预缴剩余，已自动算好，可改）</label><input id="退留存" type="number" min="0" step="0.01" value="${转义(初始留存)}" oninput="重算退房预览()"></div>` : ''}
       </div>
 
       <div class="退房区块">
@@ -1167,9 +1243,9 @@ window.打开退房模态 = async function(房号, 指定日期 = '') {
         <div class="退房提示条 暖" style="margin-bottom:10px">${起度提示文}</div>
         <div class="行四">
           <div class="字段"><label>起始水表</label><input id="退上月水" type="number" min="0" step="0.01" value="${起水文}" oninput="重算退房预览()"></div>
-          <div class="字段"><label>退房水表底度</label><input id="退水底" type="number" min="0" step="0.01" value="" placeholder="填今天实抄" oninput="重算退房预览()"></div>
+          <div class="字段"><label>退房水表底度</label><input id="退水底" type="number" min="0" step="0.01" value="${止水文}" placeholder="填今天实抄" oninput="重算退房预览()"></div>
           <div class="字段"><label>起始电表</label><input id="退上月电" type="number" min="0" step="0.01" value="${起电文}" oninput="重算退房预览()"></div>
-          <div class="字段"><label>退房电表底度</label><input id="退电底" type="number" min="0" step="0.01" value="" placeholder="填今天实抄" oninput="重算退房预览()"></div>
+          <div class="字段"><label>退房电表底度</label><input id="退电底" type="number" min="0" step="0.01" value="${止电文}" placeholder="填今天实抄" oninput="重算退房预览()"></div>
         </div>
         <div class="退房实时水电" id="退水电实时"></div>
         <div class="退房提示条" id="退水电警示" style="display:none;margin-top:8px"></div>
@@ -1179,39 +1255,40 @@ window.打开退房模态 = async function(房号, 指定日期 = '') {
         <div class="退房区块头"><b>3. 未结账单与退房杂费</b><span>${b.已交齐 ? '本月账单已交齐' : '本月账单未交齐 · 以下均可按协商结果手改（留空按 0 计）'}</span></div>
         ${!b.已交齐 ? `
           <div class="行三">
-            <div class="字段"><label>上月结转旧欠</label><input id="退结转" type="number" min="0" step="0.01" value="${b.结转 > 0 ? 精金额(b.结转) : ''}" placeholder="0" oninput="重算退房预览()"></div>
+            <div class="字段"><label>上月结转旧欠</label><input id="退结转" type="number" min="0" step="0.01" value="${转义(初始结转)}" placeholder="0" oninput="重算退房预览()"></div>
             <div class="字段">
               <label>本期房租+管理费${预缴注}</label>
-              <input id="退协商房租" type="number" min="0" step="0.01" value="" placeholder="${b.房租已预缴 && b.管理费已预缴 ? '已预缴，无需再收' : '填协商金额（留空=0）'}" oninput="重算退房预览()">
+              <input id="退协商房租" type="number" min="0" step="0.01" value="${转义(初始协商房租)}" placeholder="${b.房租已预缴 && b.管理费已预缴 ? '已预缴，无需再收' : '填协商金额（留空=0）'}" oninput="重算退房预览()">
               ${整月整数 > 0 ? `<div class="退房快捷组">
                 <button type="button" class="退房快钮" id="退房租天钮" style="display:none"></button>
                 <button type="button" class="退房快钮" onclick="填退房快捷额('退协商房租', ${整月整数})">整月 ¥${整月整数}</button>
               </div>` : ''}
             </div>
-            <div class="字段"><label>退房卫生费</label><input id="退卫生费" type="number" min="0" step="0.01" placeholder="0（不收留空）" oninput="重算退房预览()"></div>
+            <div class="字段"><label>退房卫生费</label><input id="退卫生费" type="number" min="0" step="0.01" value="${转义(初始卫生费)}" placeholder="0（不收留空）" oninput="重算退房预览()"></div>
           </div>
-          ${(b.房间损耗 > 0 || b.已收非押金 > 0) ? `<div class="行" style="margin-top:8px">
-            ${b.房间损耗 > 0 ? `<div class="字段"><label>原账单损耗${b.损耗说明 ? `（${转义(b.损耗说明)}）` : ''}</label><input id="退原损耗" type="number" min="0" step="0.01" value="${精金额(b.房间损耗)}" oninput="重算退房预览()"></div>` : ''}
-            ${b.已收非押金 > 0 ? `<div class="字段"><label>本月已收/补缴抵扣</label><input id="退已收抵扣" type="number" min="0" step="0.01" value="${精金额(b.已收非押金)}" oninput="重算退房预览()"></div>` : ''}
+          ${(b.房间损耗 > 0 || b.已收非押金 > 0 || Number(初始原损耗) > 0 || Number(初始已收抵扣) > 0) ? `<div class="行" style="margin-top:8px">
+            ${(b.房间损耗 > 0 || Number(初始原损耗) > 0) ? `<div class="字段"><label>原账单损耗${b.损耗说明 ? `（${转义(b.损耗说明)}）` : ''}</label><input id="退原损耗" type="number" min="0" step="0.01" value="${转义(初始原损耗)}" oninput="重算退房预览()"></div>` : ''}
+            ${(b.已收非押金 > 0 || Number(初始已收抵扣) > 0) ? `<div class="字段"><label>本月已收/补缴抵扣</label><input id="退已收抵扣" type="number" min="0" step="0.01" value="${转义(初始已收抵扣)}" oninput="重算退房预览()"></div>` : ''}
           </div>` : ''}
         ` : `
-          <div class="字段"><label>退房卫生费</label><input id="退卫生费" type="number" min="0" step="0.01" placeholder="0（不收留空）" oninput="重算退房预览()"></div>
+          <div class="字段"><label>退房卫生费</label><input id="退卫生费" type="number" min="0" step="0.01" value="${转义(初始卫生费)}" placeholder="0（不收留空）" oninput="重算退房预览()"></div>
         `}
         <div class="字段" style="margin-top:10px">
           <label>其它补扣 / 补贴（说明在前、金额在后，正数扣款、负数补给租客，可点 + 新增）</label>
-          <div id="退房补扣区">${其它补扣行HTML(true)}</div>
+          <div id="退房补扣区">${初始补扣HTML}</div>
         </div>
         <div class="退房提示条" id="退多收转留存注" style="display:none;margin-top:8px"></div>
-        <div class="字段" style="margin-top:10px"><label>备注</label><input id="退备注" placeholder="选填（将显示在退租结算单上），如：协商折算说明、共同约定条款等"></div>
+        <div class="字段" style="margin-top:10px"><label>备注</label><textarea rows="2" id="退备注" placeholder="选填（将显示在退租结算单上），如：协商折算说明、共同约定条款等" oninput="自动增高文本域(this)">${转义(初始备注)}</textarea></div>
       </div>
 
       <div class="退房汇总条" id="退房汇总条"></div>
     </div>
     <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">
-      <button class="btn 次" onclick="请求关闭模态()">取消</button>
-      <button class="btn" onclick="确认退房('${转义(房号)}')">确认退房</button>
+      <button class="btn 次" onclick="${编辑id ? `打开退房详情(${编辑id})` : '请求关闭模态()'}">取消</button>
+      <button class="btn" onclick="确认退房('${转义(房号)}')">${编辑id ? '保存修改' : '确认退房'}</button>
     </div>
   </div>`);
+  document.querySelectorAll('.退房新卡 textarea').forEach(el => 自动增高文本域(el));
   刷新退房折算快捷钮(p.退房日期);
   重算退房预览();
 };
@@ -1267,14 +1344,20 @@ window.确认退房 = async function(房号) {
     s.欠款对冲 > 0 ? `未结账单 ¥${数字(s.欠款对冲)}` : '',
     s.卫生费 > 0 ? `退房卫生费 ¥${数字(s.卫生费)}` : ''
   ].filter(Boolean).join(' · ');
-  if (!(await 询问确认('确认退房？', `${转义(房号)}　${结果文}<br><span style="color:var(--次文字);font-size:12.5px">${确认副}</span>`))) return;
-  const r = await api('/api/checkout', { method: 'POST', body });
+  const 是编辑 = Boolean(_退房编辑id);
+  const 编辑id = _退房编辑id;
+  if (!(await 询问确认(是编辑 ? '保存退租单修改？' : '确认退房？', `${转义(房号)}　${结果文}<br><span style="color:var(--次文字);font-size:12.5px">${确认副}</span>`))) return;
+  const r = 是编辑
+    ? await api(`/api/checkouts/${编辑id}`, { method: 'PUT', body })
+    : await api('/api/checkout', { method: 'POST', body });
   if (r.错误) { 提示(r.错误); return; }
-  const 归档提示 = r.归档状态 === '待归档' ? '；归档待解锁备份密钥后自动完成' : (r.归档状态 === '已归档' ? '；已归档' : '');
+  _退房编辑id = null;
+  const 归档提示 = r.归档状态 === '待归档' ? '；归档待解锁备份密钥后自动完成' : (r.归档状态 === '已归档' ? (是编辑 ? '；快照已更新' : '；已归档') : '');
   const 金额提示 = Number(r.退入金额) < 0 ? `租客应补缴 ¥${数字(Math.abs(r.退入金额))}` : `实退 ¥${数字(r.退入金额)}`;
-  提示(`退房完成，${金额提示}${归档提示}`);
+  提示(`${是编辑 ? '已更新退租结算单' : '退房完成'}，${金额提示}${归档提示}`);
   关闭模态();
-  渲染();
+  await 渲染();
+  if (是编辑 && typeof 打开退房详情 === 'function') 打开退房详情(r.id);
 };
 // ============ 预缴明细 ============
 // 唯一数据源是后端的 预缴记录，这里加一笔/删一笔之后整页重渲染，
