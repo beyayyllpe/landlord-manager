@@ -39,7 +39,7 @@ window.过滤退房 = function() {
             ? ` <span class="徽章 已核收" style="margin-left:4px">已核收 ¥${数字(r.倒补实收)}</span>`
             : ' <span class="徽章" style="margin-left:4px">已平账</span>'))
         : '';
-      const 退注 = String(r.账务备注 || r.倒补备注 || r.备注 || '').trim();
+      const 退注 = String(r.账务备注 || r.倒补备注 || '').trim();
       const 退注钮 = 退注
         ? `<button type="button" class="账注徽章" data-note-kind="checkout" data-checkout-id="${Number(r.id)}" data-room="${转义(r.房号)}" data-note="${转义(退注)}" onclick="点击行账务备注(this, event)" title="查看或编辑账务备注">注</button>`
         : `<button type="button" class="账注轻钮" data-note-kind="checkout" data-checkout-id="${Number(r.id)}" data-room="${转义(r.房号)}" data-note="" onclick="点击行账务备注(this, event)" title="添加账务备注">注+</button>`;
@@ -150,7 +150,7 @@ window.打开退房详情 = function(id) {
         ${数(r.房间损耗) ? 行('房间损耗', '−¥' + 数字(r.房间损耗), r.损耗说明) : ''}
         ${(() => {
           const d = r.欠款对冲明细;
-          const 有拆 = d && (数(d.上月结转) + 数(d.本期房租) + 数(d.本期管理费) + 数(d.原账单损耗) + 数(d.其它补扣) + 数(d.已收抵扣) + 数(d.多收转留存)) > 0;
+          const 有拆 = d && (数(d.上月结转) + 数(d.本期房租) + 数(d.本期管理费) + 数(d.原账单损耗) + Math.abs(数(d.其它补扣)) + 数(d.已收抵扣) + 数(d.多收转留存) > 0 || (Array.isArray(d.其它补扣项) && d.其它补扣项.length > 0));
           if (!有拆) {
             return 数(r.欠款对冲) ? 行('欠款对冲（押金抵扣）', '−¥' + 数字(r.欠款对冲), `${r.欠款对冲月份 ? r.欠款对冲月份 + ' 月账单欠款' : '退房前欠款'}，不计入收入`) : '';
           }
@@ -161,13 +161,21 @@ window.打开退房详情 = function(id) {
           if (数(d.原账单损耗) > 0) 项.push(行('未结账单 · 原账单损耗', '−¥' + 数字(d.原账单损耗)));
           if (Array.isArray(d.其它补扣项) && d.其它补扣项.length) {
             for (const x of d.其它补扣项) {
-              if (数(x.金额) > 0) {
+              const 额 = 数(x.金额);
+              if (额 > 0) {
                 const 标 = x.说明 ? `其它补扣 · ${转义(x.说明)}` : '其它补扣';
-                项.push(行(标, '−¥' + 数字(x.金额)));
+                项.push(行(标, '−¥' + 数字(额)));
+              } else if (额 < 0) {
+                const 补注 = 数(d.多收转留存) > 0 ? '已计入上方留存应退' : '已抵减待结欠款';
+                const 标 = x.说明 ? `其它补贴 · ${转义(x.说明)}` : '其它补贴';
+                项.push(行(标, '+¥' + 数字(Math.abs(额)), 补注));
               }
             }
           } else if (数(d.其它补扣) > 0) {
             项.push(行('未结账单 · 其它补扣', '−¥' + 数字(d.其它补扣), d.其它说明 || ''));
+          } else if (数(d.其它补扣) < 0) {
+            const 补注 = [d.其它说明 || '', 数(d.多收转留存) > 0 ? '已计入上方留存应退' : '已抵减待结欠款'].filter(Boolean).join('；');
+            项.push(行('其它补贴', '+¥' + 数字(Math.abs(数(d.其它补扣))), 补注));
           }
           if (数(d.已收抵扣) > 0) 项.push(行('本月已收/补缴抵扣', '+¥' + 数字(d.已收抵扣), 数(d.多收转留存) > 0 ? `已从应扣扣减，多出 ¥${数字(d.多收转留存)} 已计入上方留存抵扣` : '已从上述未结项扣减'));
           return 项.join('');
@@ -180,6 +188,10 @@ window.打开退房详情 = function(id) {
           ? `<div class="退租总额"><span>应补缴</span><b>¥${数字(Math.abs(r.退入金额))}</b></div>`
           : `<div class="退租总额"><span>实退</span><b>¥${数字(r.退入金额)}</b></div>`}
       </div>
+      ${(() => {
+        const 约定备注 = String(r.备注 || '').trim();
+        return 约定备注 ? `<div class="退租备注条"><span>备注 / 约定条款</span><p>${转义(约定备注)}</p></div>` : '';
+      })()}
       ${对不上 ? `<div class="退租警告">提示：退还金额 ¥${数字(r.退入金额)} 与「应退 − 应扣」= ¥${数字(应退还)} 对不上，这是旧版本漏减水电费留下的老记录</div>` : ''}
       ${数(r.退入金额) < 0 ? (() => {
         const 涉月 = String(r.倒补核收月份 || r.倒补平账月份 || r.日期 || '').slice(0, 7);

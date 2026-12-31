@@ -2864,6 +2864,107 @@ async function main() {
       assert.ok(roomsJs.includes('押金不退') && roomsJs.includes('预缴/留存退抵'), '退房确认文案应明确区分押金与预缴/留存');
     });
 
+    await test('45. 退房约定备注独立展示于退租单 + 其它补扣支持负数补贴（净退与抵减双场景 + 防篡改 + 快照）', async () => {
+      // 场景 A：账单已结清 + 负数其它补扣（-200）→ 自动转留存增加应退 + 备注保存且账务备注为空
+      assert.strictEqual((await req('POST', '/api/houses', { 房号: '696', 房型: '月租' })).status, 200);
+      assert.strictEqual((await req('POST', '/api/settings', { 当前月份: '2029-12', 水价: 5, 电价: 1.3 })).status, 200);
+      assert.strictEqual((await req('POST', '/api/rooms', {
+        房号: '696', 租客姓名: '补贴测客A', 月租金: 1000, 管理费: 20,
+        押金: 1000, 房卡押金: 50, 水表底度: 100, 电表底度: 1000, 入住日: '2029-10-01'
+      })).status, 200);
+      assert.strictEqual((await req('POST', '/api/meters', { 房号: '696', 日期: '2029-12-01', 水表: 105, 电表: 1050 })).status, 200);
+      const bA = (await req('GET', '/api/bills?month=2029-12&房号=696')).json.find(x => x.房号 === '696');
+      assert.strictEqual((await req('POST', '/api/bills/collect', { 房号: '696', 月份: '2029-12', 实收: bA.应付租金, 强制: true, 收款日期: '2029-12-05' })).status, 200);
+
+      const coA = await req('POST', '/api/checkout', {
+        房号: '696', 日期: '2029-12-30',
+        上月水底: 105, 上月电底: 1050, 退房水底: 105, 退房电底: 1050,
+        退房卫生费: 0, 房间损耗: 0, 损耗说明: '',
+        欠款对冲: 0,
+        欠款对冲明细: {
+          上月结转: 0, 本期房租: 0, 本期管理费: 0, 房租含管理费: true, 原账单损耗: 0,
+          其它补扣: -200, 其它说明: '空调故障补偿', 其它补扣项: [{ 说明: '空调故障补偿', 金额: -200 }],
+          已收抵扣: 0, 多收转留存: 200, 起度来源: '本月底度', 本月已抄水底: 105, 本月已抄电底: 1050
+        },
+        退押金: true, 退房卡押金: true, 留存金额: 200, 留存说明: '其它补贴 ¥200',
+        备注: '双方约定空调故障补偿200元',
+      });
+      assert.strictEqual(coA.status, 200, `场景 A 退房应成功，实际：${JSON.stringify(coA.json)}`);
+      assert.strictEqual(coA.json.欠款对冲, 0);
+      assert.strictEqual(coA.json.留存金额, 200);
+      assert.strictEqual(coA.json.退入金额, 1250, '实退应为 1000 + 50 + 200 = 1250');
+      assert.strictEqual(coA.json.备注, '双方约定空调故障补偿200元');
+      assert.ok(!coA.json.账务备注, '退房约定备注不得自动写入内部账务备注');
+
+      const snapA = await req('GET', `/api/archives/snapshot?dir=${encodeURIComponent(coA.json.归档目录)}`);
+      assert.strictEqual(snapA.status, 200);
+      assert.ok(snapA.text.includes('其它补贴') && snapA.text.includes('空调故障补偿'), '退租快照应显示负数其它补贴及说明');
+      assert.ok(snapA.text.includes('+¥200'), '退租快照其它补贴应显示 +¥200');
+      assert.ok(snapA.text.includes('双方约定空调故障补偿200元'), '退租快照应显示退房备注');
+
+      // 场景 B：有未结本期房租 500 + 负数其它补扣（-200）→ 净欠款对冲 300，多收转留存 0
+      assert.strictEqual((await req('POST', '/api/houses', { 房号: '697', 房型: '月租' })).status, 200);
+      assert.strictEqual((await req('POST', '/api/rooms', {
+        房号: '697', 租客姓名: '补贴测客B', 月租金: 1000, 管理费: 20,
+        押金: 1000, 房卡押金: 0, 水表底度: 100, 电表底度: 1000, 入住日: '2029-11-01'
+      })).status, 200);
+      assert.strictEqual((await req('POST', '/api/meters', { 房号: '697', 日期: '2029-12-01', 水表: 100, 电表: 1000 })).status, 200);
+
+      // 场景 C：防篡改校验（负数本期房租 / 不一致多收转留存均返回 400）
+      const badRent = await req('POST', '/api/checkout', {
+        房号: '697', 日期: '2029-12-30',
+        上月水底: 100, 上月电底: 1000, 退房水底: 100, 退房电底: 1000,
+        退房卫生费: 0, 房间损耗: 0, 欠款对冲: 0,
+        欠款对冲明细: { 上月结转: 0, 本期房租: -100, 本期管理费: 0, 原账单损耗: 0, 其它补扣: 0, 已收抵扣: 0, 多收转留存: 100, 起度来源: '上月底度' },
+        退押金: true, 退房卡押金: true, 留存金额: 100
+      });
+      assert.strictEqual(badRent.status, 400, '负数本期房租必须被拦截');
+
+      const badMismatch = await req('POST', '/api/checkout', {
+        房号: '697', 日期: '2029-12-30',
+        上月水底: 100, 上月电底: 1000, 退房水底: 100, 退房电底: 1000,
+        退房卫生费: 0, 房间损耗: 0, 欠款对冲: 300,
+        欠款对冲明细: { 上月结转: 0, 本期房租: 500, 本期管理费: 0, 原账单损耗: 0, 其它补扣: -200, 其它补扣项: [{ 说明: '搬家补贴', 金额: -200 }], 已收抵扣: 0, 多收转留存: 200, 起度来源: '上月底度' },
+        退押金: true, 退房卡押金: true, 留存金额: 0
+      });
+      assert.strictEqual(badMismatch.status, 400, '不一致的多收转留存必须被拦截');
+
+      const coB = await req('POST', '/api/checkout', {
+        房号: '697', 日期: '2029-12-30',
+        上月水底: 100, 上月电底: 1000, 退房水底: 100, 退房电底: 1000,
+        退房卫生费: 0, 房间损耗: 0, 欠款对冲: 300,
+        欠款对冲明细: {
+          上月结转: 0, 本期房租: 500, 本期管理费: 0, 房租含管理费: true, 原账单损耗: 0,
+          其它补扣: -200, 其它说明: '搬家补贴', 其它补扣项: [{ 说明: '搬家补贴', 金额: -200 }],
+          已收抵扣: 0, 多收转留存: 0, 起度来源: '上月底度'
+        },
+        退押金: true, 退房卡押金: true, 留存金额: 0,
+        备注: '协商搬家补贴200抵扣当期房租'
+      });
+      assert.strictEqual(coB.status, 200, `场景 B 退房应成功，实际：${JSON.stringify(coB.json)}`);
+      assert.strictEqual(coB.json.欠款对冲, 300);
+      assert.strictEqual(coB.json.留存金额, 0);
+      assert.strictEqual(coB.json.退入金额, 700, '实退应为 1000 - 300 = 700');
+
+      // 校验影子审计 S4/S8 恒等式：针对两条新退房记录均成立（共享 TMP_DIR 前序用例会制造 S1 历史日租夹具，这里精确核对退房相关项）
+      const allData = JSON.parse(fs.readFileSync(path.join(TMP_DIR, '数据.json'), 'utf8'));
+      const { 运行影子审计 } = require('./财务影子审计');
+      const auditRes = 运行影子审计(allData);
+      for (const prefix of ['S4.', 'S8.']) {
+        const chk = (auditRes.检查明细 || []).find(c => String(c.名称 || '').startsWith(prefix));
+        assert.ok(chk && chk.ok, `负数补贴退房后影子审计 ${prefix} 应通过，实际：${JSON.stringify(chk || auditRes.异常)}`);
+      }
+
+      // 前端源码静态回归：checkouts.js 退租单展示约定备注、列表账务备注不再回退 r.备注；rooms.js 支持负数补扣
+      const checkoutsJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'checkouts.js'), 'utf8');
+      assert.ok(!checkoutsJs.includes('r.账务备注 || r.倒补备注 || r.备注'), '退房列表账务备注不得回退至共议备注 r.备注');
+      assert.ok(checkoutsJs.includes('退租备注条') && checkoutsJs.includes('备注 / 约定条款'), '退租结算单应独立展示 r.备注');
+      assert.ok(checkoutsJs.includes('其它补贴'), '退租结算单应正确展示负数其它补贴');
+      const roomsJs45 = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'rooms.js'), 'utf8');
+      assert.ok(!roomsJs45.includes('class="退补金额" type="number" min="0"'), '其它补扣金额输入不得再限制 min="0"');
+      assert.ok(!roomsJs45.includes('Math.max(0, n)'), '其它补扣收集计算不得再截断负数');
+    });
+
     console.log(`\n全部 ${passed} 项核心回归测试通过！`);
   } finally {
     child.kill();

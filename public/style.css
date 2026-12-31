@@ -2075,6 +2075,9 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .退租总额 span { font-size: 15px; font-weight: 600; color: var(--文字); }
 .退租总额 b { font-size: 22px; font-weight: var(--fw-semibold); color: var(--红); font-variant-numeric: tabular-nums; }
 .退租警告 { padding: 10px 16px; font-size: 13px; color: var(--红); background: var(--灰); border-top: 1px solid var(--边框); }
+.退租备注条 { padding: 10px 16px; background: var(--卡片, #fff); border-top: 1px solid var(--边框); font-size: 13px; }
+.退租备注条 span { display: block; font-size: 12px; font-weight: 600; color: var(--次文字); margin-bottom: 4px; }
+.退租备注条 p { margin: 0; color: var(--文字); line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
 
 /* 通用折叠卡片头 */
 .折叠头 { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }

@@ -928,8 +928,8 @@ window.填退房快捷额 = function(元素id, 金额) {
 };
 function 其它补扣行HTML(首行, 预设 = null) {
   return `<div class="退房补扣行">
-    <input class="退补说明" value="${转义(预设?.说明 || '')}" placeholder="补扣说明（如：门禁卡、床垫损坏）">
-    <input class="退补金额" type="number" min="0" step="0.01" value="${预设?.金额 ? 精金额(预设.金额) : ''}" placeholder="金额 0" oninput="重算退房预览()">
+    <input class="退补说明" value="${转义(预设?.说明 || '')}" placeholder="说明（如：门禁卡扣款、空调故障补贴）">
+    <input class="退补金额" type="number" step="0.01" value="${预设?.金额 != null && Number(预设.金额) !== 0 ? 精金额(预设.金额) : ''}" placeholder="金额（正扣/负补）" oninput="重算退房预览()">
     ${首行
       ? `<button type="button" class="btn 退房补扣钮" onclick="加退房补扣行()" title="再加一项补扣">+</button>`
       : `<button type="button" class="btn 次 退房补扣钮" onclick="删退房补扣行(this)" title="删掉这一项">−</button>`}
@@ -1017,9 +1017,9 @@ function 收集并计算退房试算() {
   const 其它补扣项 = [...document.querySelectorAll('#退房补扣区 .退房补扣行')].map(行 => {
     const 说明 = (行.querySelector('.退补说明')?.value || '').trim();
     const n = Number(行.querySelector('.退补金额')?.value || 0);
-    const 金额 = Number.isFinite(n) ? 舍入2(Math.max(0, n)) : 0;
+    const 金额 = Number.isFinite(n) ? 舍入2(n) : 0;
     return { 说明, 金额 };
-  }).filter(x => x.说明 || x.金额 > 0);
+  }).filter(x => x.说明 || x.金额 !== 0);
   const 其它补扣 = 舍入2(其它补扣项.reduce((s, x) => s + x.金额, 0));
   const 其它说明 = 其它补扣项.filter(x => x.说明).map(x => x.说明).join('；').slice(0, 120);
   const 已收抵扣 = b.已交齐 ? 0 : 读额('退已收抵扣');
@@ -1084,7 +1084,13 @@ window.重算退房预览 = function() {
   if (留注) {
     if (s.多收转留存 > 0) {
       留注.style.display = '';
-      留注.textContent = `本月已收款超出待结账单项，多出 ¥${数字(s.多收转留存)} 已自动计入上方应退留存抵扣`;
+      if (s.已收抵扣 === 0 && s.其它补扣 < 0) {
+        留注.textContent = `其它补贴净额 ¥${数字(s.多收转留存)} 已自动计入上方应退（留存）`;
+      } else if (s.已收抵扣 > 0 && s.其它补扣 < 0) {
+        留注.textContent = `本月已收款与其它补贴净额 ¥${数字(s.多收转留存)} 已自动计入上方应退（留存）`;
+      } else {
+        留注.textContent = `本月已收款超出待结账单项，多出 ¥${数字(s.多收转留存)} 已自动计入上方应退留存抵扣`;
+      }
     } else {
       留注.style.display = 'none';
     }
@@ -1192,11 +1198,11 @@ window.打开退房模态 = async function(房号, 指定日期 = '') {
           <div class="字段"><label>退房卫生费</label><input id="退卫生费" type="number" min="0" step="0.01" placeholder="0（不收留空）" oninput="重算退房预览()"></div>
         `}
         <div class="字段" style="margin-top:10px">
-          <label>其它补扣（说明在前、金额在后，可点 + 新增多条）</label>
+          <label>其它补扣 / 补贴（说明在前、金额在后，正数扣款、负数补给租客，可点 + 新增）</label>
           <div id="退房补扣区">${其它补扣行HTML(true)}</div>
         </div>
         <div class="退房提示条" id="退多收转留存注" style="display:none;margin-top:8px"></div>
-        <div class="字段" style="margin-top:10px"><label>备注</label><input id="退备注" placeholder="选填，如：协商折算说明、水电争议等"></div>
+        <div class="字段" style="margin-top:10px"><label>备注</label><input id="退备注" placeholder="选填（将显示在退租结算单上），如：协商折算说明、共同约定条款等"></div>
       </div>
 
       <div class="退房汇总条" id="退房汇总条"></div>
@@ -1223,7 +1229,11 @@ window.确认退房 = async function(房号) {
 
   const 留存说明 = [
     s.预缴留存 > 0 ? `预缴剩余 ¥${数字(s.预缴留存)}` : '',
-    s.多收转留存 > 0 ? `本月多收转留存 ¥${数字(s.多收转留存)}` : ''
+    s.多收转留存 > 0
+      ? (s.已收抵扣 === 0 && s.其它补扣 < 0
+        ? `其它补贴 ¥${数字(s.多收转留存)}`
+        : (s.其它补扣 < 0 ? `已收/补贴转留存 ¥${数字(s.多收转留存)}` : `本月多收转留存 ¥${数字(s.多收转留存)}`))
+      : ''
   ].filter(Boolean).join(' + ');
 
   const body = {

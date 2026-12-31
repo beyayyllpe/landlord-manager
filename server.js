@@ -4035,14 +4035,14 @@ function 解析欠款对冲明细(raw) {
   for (const k of 金额键) {
     const v = raw[k];
     if (v === undefined || v === null || v === '') { 明细[k] = 0; continue; }
-    const 验 = 解析有限金额(v, { 允许负: false, 允许零: true, 字段: k });
+    const 验 = 解析有限金额(v, { 允许负: k === '其它补扣', 允许零: true, 字段: k });
     if (!验.ok) return { ok: false, 错误: 验.错误 };
     明细[k] = 验.值;
   }
   for (const k of ['本月已抄水底', '本月已抄电底']) {
     const v = raw[k];
     if (v === undefined || v === null || v === '') { 明细[k] = null; continue; }
-    const 验 = 解析有限金额(v, { 允许负: false, 允许零: true, 字段: k });
+    const 验 = 解析有限金额(v, { 允许负: k === '其它补扣', 允许零: true, 字段: k });
     if (!验.ok) return { ok: false, 错误: 验.错误 };
     明细[k] = 验.值;
   }
@@ -4063,11 +4063,11 @@ function 解析欠款对冲明细(raw) {
       const v = item.金额;
       let 额 = 0;
       if (v !== undefined && v !== null && v !== '') {
-        const 验 = 解析有限金额(v, { 允许负: false, 允许零: true, 字段: '其它补扣项金额' });
+        const 验 = 解析有限金额(v, { 允许负: true, 允许零: true, 字段: '其它补扣项金额' });
         if (!验.ok) return { ok: false, 错误: 验.错误 };
         额 = 验.值;
       }
-      if (说明 || 额 > 0) 项列表.push({ 说明, 金额: 额 });
+      if (说明 || 额 !== 0) 项列表.push({ 说明, 金额: 额 });
     }
     if (项列表.length) {
       const 项合 = 舍入(项列表.reduce((s, x) => s + x.金额, 0));
@@ -4201,7 +4201,7 @@ app.post('/api/checkout', (req, res) => {
   if (!房) return res.status(404).json({ 错误: '房间不存在' });
   for (const [k, v] of [['上月水底', 上月水底], ['上月电底', 上月电底], ['退房水底', 退房水底], ['退房电底', 退房电底]]) {
     if (v === undefined || v === null || v === '') continue;
-    const 验 = 解析有限金额(v, { 允许负: false, 允许零: true, 字段: k });
+    const 验 = 解析有限金额(v, { 允许负: k === '其它补扣', 允许零: true, 字段: k });
     if (!验.ok) return res.status(400).json({ 错误: 验.错误 });
   }
   const 保零 = v => (v !== undefined && v !== null && v !== '') ? Number(v) : '';
@@ -4439,7 +4439,7 @@ app.post('/api/switch', (req, res) => {
   if (!换日检.ok) return res.status(400).json({ 错误: `换房日期：${换日检.错误}` });
   for (const [k, v] of [['新水底', 新水底], ['新电底', 新电底]]) {
     if (v === undefined || v === null || v === '') continue;
-    const 验 = 解析有限金额(v, { 允许负: false, 允许零: true, 字段: k });
+    const 验 = 解析有限金额(v, { 允许负: k === '其它补扣', 允许零: true, 字段: k });
     if (!验.ok) return res.status(400).json({ 错误: 验.错误 });
   }
   const 保零读 = v => (v !== undefined && v !== null && v !== '') ? 舍入(Number(v)) : '';
@@ -4736,7 +4736,7 @@ app.post('/api/meters', (req, res) => {
   if (月份已锁定(data, 抄表日期)) return res.status(400).json({ 错误: `该抄表日期所在月（${抄表日期.slice(0, 7)}）已锁定，如需修改请先在设置里解锁` });
   for (const [k, v] of [['水表', 水表], ['电表', 电表], ['上月水表', 上月水表], ['上月电表', 上月电表]]) {
     if (v === undefined || v === null || v === '') continue;
-    const 验 = 解析有限金额(v, { 允许负: false, 允许零: true, 字段: k });
+    const 验 = 解析有限金额(v, { 允许负: k === '其它补扣', 允许零: true, 字段: k });
     if (!验.ok) return res.status(400).json({ 错误: 验.错误 });
   }
   const 水读 = (水表 !== undefined && 水表 !== null && 水表 !== '') ? 舍入(Number(水表)) : '';
@@ -4899,7 +4899,7 @@ app.post('/api/bills/collect', (req, res) => {
   }
   for (const [k, v] of [['水费单价', 水费单价], ['电费单价', 电费单价], ['月租覆盖', 月租覆盖], ['管理费覆盖', 管理费覆盖]]) {
     if (v === undefined || v === '' || v === null) continue;
-    const 验 = 解析有限金额(v, { 允许负: false, 允许零: true, 字段: k });
+    const 验 = 解析有限金额(v, { 允许负: k === '其它补扣', 允许零: true, 字段: k });
     if (!验.ok) return res.status(400).json({ 错误: 验.错误 });
   }
   let 记录 = data.bills.find(b => b.房号 === 房号 && b.月份 === 月份);
