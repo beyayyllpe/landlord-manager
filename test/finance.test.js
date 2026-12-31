@@ -3127,6 +3127,7 @@ async function main() {
       assert.ok(css46.includes('.退租表 th.数字, .退租表 td.数字') && css46.includes('vertical-align: middle'), '退租表金额表头与数字应统一右对齐并垂直居中');
       assert.ok(!css46.includes('.退租总.退 .退租总额 { color: var(--ok-text'), '实退金额应保持红色展示');
       assert.ok(coJs46.includes('徽章 已平账') && css46.includes('.徽章.已平账'), '已平账应使用胶囊徽章样式');
+      assert.ok(css46.includes('.字段 input, .字段 select, .字段 textarea') && css46.includes('resize: none;'), 'textarea 应继承统一圆角表单样式且去掉拖拽角');
       assert.ok(coJs46.includes('退租总左') && coJs46.includes('退租总标'), '退租结算单总计行实退/应补缴应左对齐展示');
       assert.ok(rmJs46.includes('id="退留存说明"') && rmJs46.includes('预缴台账：'), '退房弹窗应展示预缴台账提示与可编辑留存说明');
     });

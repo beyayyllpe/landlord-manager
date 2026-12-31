@@ -1246,11 +1246,13 @@ window.打开退房模态 = async function(房号, 指定日期 = '', 选项 = n
         ${显留存 ? `
           ${p.预缴详情 && p.预缴详情.总额 > 0 ? `<div class="退房提示条" style="margin-top:8px">预缴台账：共预缴 <b>¥${数字(p.预缴详情.总额)}</b>，已抵扣 ${p.预缴详情.已用月数 > 0 ? `${p.预缴详情.已用月数} 个月 ` : ''}<b>¥${数字(p.预缴详情.已抵扣)}</b>，系统算得剩余 ${p.预缴详情.剩余月数 > 0 ? `${p.预缴详情.剩余月数} 个月 ` : ''}<b>¥${数字(p.预缴详情.余额)}</b></div>` : ''}
           <div class="退房留存行">
-            <div class="字段"><label>留存金额（预缴剩余，可改）</label><input id="退留存" type="number" min="0" step="0.01" value="${转义(初始留存)}" oninput="重算退房预览()"></div>
+            <div class="字段"><label>留存金额（可改）</label><input id="退留存" type="number" min="0" step="0.01" value="${转义(初始留存)}" oninput="重算退房预览()"></div>
             <div class="字段">
-              <label>预缴 / 留存说明（显示在退租单上）</label>
+              <div class="退房字段头">
+                <label for="退留存说明">预缴 / 留存说明</label>
+                ${预缴默认说明 && 初始留存说明 !== 预缴默认说明 ? `<button type="button" class="退房行内轻链" onclick="const el=document.getElementById('退留存说明');if(el){el.value=${JSON.stringify(预缴默认说明).replace(/"/g, '&quot;')};this.remove();}">填入预缴明细</button>` : ''}
+              </div>
               <input id="退留存说明" value="${转义(初始留存说明)}" placeholder="如：共预缴 ¥6120，已抵扣 5 个月，剩余 1 个月 ¥1020">
-              ${预缴默认说明 && 初始留存说明 !== 预缴默认说明 ? `<div class="退房快捷组"><button type="button" class="退房快钮" onclick="const el=document.getElementById('退留存说明');if(el)el.value=${JSON.stringify(预缴默认说明).replace(/"/g, '&quot;')};">填入预缴明细说明</button></div>` : ''}
             </div>
           </div>` : ''}
       </div>

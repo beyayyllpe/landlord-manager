@@ -810,7 +810,7 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
 .行四 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .字段 { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .字段 label { font-size: 13px; font-weight: 500; color: var(--次文字); }
-.字段 input, .字段 select {
+.字段 input, .字段 select, .字段 textarea {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -818,12 +818,13 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
   padding: 8px 11px;
   border: 1px solid var(--border);
   border-radius: 8px;
+  font-family: inherit;
   font-size: 14px;
   background: var(--surface);
   color: var(--ink);
   transition: border-color .14s;
 }
-.字段 input:focus, .字段 select:focus {
+.字段 input:focus, .字段 select:focus, .字段 textarea:focus {
   outline: none;
   border-color: var(--ink);
 }
@@ -852,7 +853,7 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
 .徽章.欠款 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); color: var(--danger-text); }
 .徽章.未出租 { background: var(--surface-subtle); color: var(--ink-3); }
 .徽章.已退房 { background: var(--warn-bg, #EFE0BC); color: var(--warn-text, #8A6516); }
-.徽章.已平账 { background: color-mix(in srgb, var(--ink-2) 13%, var(--surface)); color: var(--ink-2); }
+.徽章.已平账 { background: var(--info-bg, #D8E6F5); color: var(--info-text, #3A6AA3); }
 .前任折叠钮 {
   margin-left: 6px;
   padding: 1px 6px;
@@ -5125,7 +5126,8 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
 .退房新卡 .行三 { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
 .退房新卡 .行四 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .退房新卡 .字段 input,
-.退房新卡 .字段 select {
+.退房新卡 .字段 select,
+.退房新卡 .字段 textarea {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -5151,7 +5153,8 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
 .退房区块头 b { font-size: 13.5px; color: var(--ink); }
 .退房区块头 span { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .退房区块 .退房押金组 { margin-bottom: 0; }
-.退房区块 .字段 input { background: var(--surface); }
+.退房区块 .字段 input,
+.退房区块 .字段 textarea { background: var(--surface); }
 .退房提示条 {
   margin-top: 8px;
   padding: 8px 11px;
@@ -5241,11 +5244,30 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
 .退房汇总条.补 .退房汇总右 b { color: var(--danger-text); }
 .退房留存行 {
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
+  grid-template-columns: 180px minmax(0, 1fr);
   gap: 10px;
-  margin-top: 8px;
-  align-items: start;
+  margin-top: 10px;
+  align-items: end;
 }
+.退房字段头 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.退房行内轻链 {
+  font-size: 11.5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+  line-height: 1.45;
+  white-space: nowrap;
+  transition: border-color .14s, color .14s;
+}
+.退房行内轻链:hover { border-color: var(--ink); color: var(--ink); }
 .退房补扣行 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 150px 38px;
@@ -5254,13 +5276,14 @@ body.有全站背景 ::-webkit-scrollbar-thumb {
 }
 .退房新卡 textarea {
   min-height: 38px;
-  padding: 8px 10px;
-  line-height: 1.45;
-  resize: vertical;
+  padding: 8px 11px;
+  line-height: 1.5;
+  resize: none;
   overflow-y: hidden;
   font-family: inherit;
   box-sizing: border-box;
 }
+.退房新卡 textarea#退备注 { min-height: 62px; }
 .退房撤销选组 {
   display: grid;
   gap: 10px;
