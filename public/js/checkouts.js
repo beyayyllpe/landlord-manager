@@ -37,7 +37,7 @@ window.过滤退房 = function() {
           ? ' <span class="徽章 欠款" style="margin-left:4px">待补缴</span>'
           : (r.倒补处理方式 === '核收'
             ? ` <span class="徽章 已核收" style="margin-left:4px">已核收 ¥${数字(r.倒补实收)}</span>`
-            : ' <span class="徽章" style="margin-left:4px">已平账</span>'))
+            : ' <span class="徽章 已平账" style="margin-left:4px">已平账</span>'))
         : '';
       const 退注 = String(r.账务备注 || r.倒补备注 || '').trim();
       const 退注钮 = 退注
@@ -137,7 +137,16 @@ window.打开退房详情 = function(id) {
           const 说明 = [数(未.押金) > 0 ? `房屋押金 ¥${数字(未.押金)}` : '', 数(未.房卡押金) > 0 ? `房卡押金 ¥${数字(未.房卡押金)}` : ''].filter(Boolean).join(' + ');
           return 行('未交押金（未收，已免计）', '¥0', `合同待补 ${说明}，退房不退也不计欠`);
         })()}
-        ${数(r.留存金额) ? 行('预缴 / 留存', '¥' + 数字(r.留存金额), r.留存说明 || '预缴剩余') : ''}
+        ${数(r.留存金额) ? (() => {
+          const 原注 = String(r.留存说明 || '').trim();
+          const 预注 = r.预缴详情 && r.预缴详情.说明 ? String(r.预缴详情.说明).trim() : '';
+          let 展示注 = 原注 || '预缴剩余';
+          if (预注) {
+            if (!原注 || /^预缴剩余\s*¥[\d,.]+$/.test(原注)) 展示注 = 预注;
+            else if (/^预缴剩余\s*¥[\d,.]+\s*\+/.test(原注)) 展示注 = 原注.replace(/^预缴剩余\s*¥[\d,.]+/, 预注);
+          }
+          return 行('预缴 / 留存', '¥' + 数字(r.留存金额), 展示注);
+        })() : ''}
         <tr class="退租小计"><td>应退小计</td><td class="数字">¥${数字(应收)}</td></tr>
         <tr class="退租组头 应扣"><th>应扣款项</th><th class="数字">金额</th></tr>
         ${(() => {

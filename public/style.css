@@ -852,6 +852,7 @@ table.居中表 td { text-align: center; padding: 10px 10px; font-variant-numeri
 .徽章.欠款 { background: linear-gradient(135deg, var(--unpaid-c) 0%, var(--unpaid-a) 100%); color: var(--danger-text); }
 .徽章.未出租 { background: var(--surface-subtle); color: var(--ink-3); }
 .徽章.已退房 { background: var(--warn-bg, #EFE0BC); color: var(--warn-text, #8A6516); }
+.徽章.已平账 { background: color-mix(in srgb, var(--ink-2) 13%, var(--surface)); color: var(--ink-2); }
 .前任折叠钮 {
   margin-left: 6px;
   padding: 1px 6px;
@@ -2083,8 +2084,6 @@ th.抄表分组, td.抄表分组 { padding-left: 16px; }
 .退租总标 { font-size: 16px; font-weight: var(--fw-semibold); color: var(--文字); line-height: 1.35; }
 .退租总算式 { font-size: 12.5px; color: var(--次文字); margin-top: 3px; font-variant-numeric: tabular-nums; }
 .退租总额 { flex: 0 0 auto; font-size: 22px; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--红); }
-.退租总.退 .退租总额 { color: var(--ok-text, var(--绿)); }
-.退租总.补 .退租总额 { color: var(--红); }
 .退租警告 { padding: 10px 16px; font-size: 13px; color: var(--红); background: var(--灰); border-top: 1px solid var(--边框); }
 .退租备注条 { padding: 10px 16px; background: var(--卡片, #fff); border-top: 1px solid var(--边框); font-size: 13px; }
 .退租备注条 span { display: block; font-size: 12px; font-weight: 600; color: var(--次文字); margin-bottom: 4px; }

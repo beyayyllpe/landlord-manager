@@ -4146,30 +4146,7 @@ function 构造退房预览数据(data, 房, 退房日期) {
   const 本任补收_p = (data.bills || []).filter(x => x.房号 === 房.房号 && x.月份 && (!入住月_p || x.月份 >= 入住月_p)).reduce((s, x) => s + Math.max(0, Number(x.补收押金) || 0), 0);
   const 押金未入入住月告警 = Boolean(房.押金不计入入住月 && 已交押总_p > 0 && 待补总_p <= 0 && 本任补收_p <= 0 && (!入住行_p || (Number(入住行_p.新收押金) || 0) <= 0));
 
-  let 预缴详情 = null;
-  if (预缴 && 预缴.笔数 > 0) {
-    const 预明细 = Array.isArray(预缴.明细) ? 预缴.明细 : [];
-    const 总房租 = 舍入(预明细.filter(x => x.类型 !== '管理费').reduce((s, x) => s + (Number(x.金额) || 0), 0));
-    const 总管理费 = 舍入(预明细.filter(x => x.类型 === '管理费').reduce((s, x) => s + (Number(x.金额) || 0), 0));
-    const 总额 = 舍入(总房租 + 总管理费);
-    const 余额 = Math.max(0, 舍入(Number(预缴.余额) || 0));
-    const 已抵扣 = Math.max(0, 舍入(总额 - 余额));
-    const 单月合 = 舍入((Number(预缴.月租金) || 0) + (Number(预缴.管理费) || 0));
-    const 格式化月 = n => Math.round(n * 10) / 10;
-    const 总月数 = 单月合 > 0 ? 格式化月(总额 / 单月合) : 0;
-    const 已用月数 = 单月合 > 0 ? 格式化月(已抵扣 / 单月合) : 0;
-    const 剩余月数 = 单月合 > 0 ? 格式化月(余额 / 单月合) : (Number(预缴.剩余月数房租) || 0);
-    const 说明 = 单月合 > 0
-      ? `共预缴 ¥${总额}，已抵扣 ${已用月数} 个月 ¥${已抵扣}，剩余 ${剩余月数} 个月 ¥${余额}`
-      : `共预缴 ¥${总额}，已抵扣 ¥${已抵扣}，剩余 ¥${余额}`;
-    预缴详情 = {
-      总额, 总房租, 总管理费, 已抵扣, 余额,
-      余额房租: Math.max(0, 舍入(Number(预缴.余额房租) || 0)),
-      余额管理费: Math.max(0, 舍入(Number(预缴.余额管理费) || 0)),
-      总月数, 已用月数, 剩余月数,
-      说明,
-    };
-  }
+  const 预缴详情 = 算预缴详情(data, 房, data.settings.当前月份 || 月份);
 
   return {
     房号: 房.房号,
@@ -4563,10 +4540,54 @@ app.post('/api/switch', (req, res) => {
   res.json(新房);
 });
 
+// 计算某房（或已退房记录快照）截至指定月份的结构化预缴明细摘要（纯只读）
+function 算预缴详情(data, 房, 截止月) {
+  if (!房) return null;
+  const 明细 = 本租客预缴(data, 房)
+    .sort((a, b) => String(a.月份).localeCompare(String(b.月份)) || (a.id - b.id));
+  if (!明细.length) return null;
+  const 目标月 = String(截止月 || (data.settings && data.settings.当前月份) || '');
+  const 态 = 算预缴(data, 房, 目标月);
+  const 总房租 = 舍入(明细.filter(x => x.类型 !== '管理费').reduce((s, x) => s + (Number(x.金额) || 0), 0));
+  const 总管理费 = 舍入(明细.filter(x => x.类型 === '管理费').reduce((s, x) => s + (Number(x.金额) || 0), 0));
+  const 总额 = 舍入(总房租 + 总管理费);
+  const 余额房租 = Math.max(0, 舍入(Number(态.房租余额) || 0));
+  const 余额管理费 = Math.max(0, 舍入(Number(态.管理费余额) || 0));
+  const 余额 = 舍入(余额房租 + 余额管理费);
+  const 已抵扣 = Math.max(0, 舍入(总额 - 余额));
+  const 价 = 房价格(房, 目标月);
+  const 月租 = Number(价.月租金 ?? 房.月租金) || 0;
+  const 管理费 = Number(价.管理费 ?? 房.管理费) || 0;
+  const 单月合 = 舍入(月租 + 管理费);
+  const 格式化月 = n => Math.round(n * 10) / 10;
+  const 总月数 = 单月合 > 0 ? 格式化月(总额 / 单月合) : 0;
+  const 已用月数 = 单月合 > 0 ? 格式化月(已抵扣 / 单月合) : 0;
+  const 剩余月数 = 单月合 > 0 ? 格式化月(余额 / 单月合) : (月租 > 0 ? Math.floor(余额房租 / 月租) : 0);
+  const 说明 = 单月合 > 0
+    ? `共预缴 ¥${总额}，已抵扣 ${已用月数} 个月 ¥${已抵扣}，剩余 ${剩余月数} 个月 ¥${余额}`
+    : `共预缴 ¥${总额}，已抵扣 ¥${已抵扣}，剩余 ¥${余额}`;
+  return {
+    总额, 总房租, 总管理费, 已抵扣, 余额,
+    余额房租, 余额管理费,
+    总月数, 已用月数, 剩余月数,
+    说明,
+  };
+}
+
 // 退房记录
 app.get('/api/checkouts', (req, res) => {
   const data = 读数据();
-  res.json(data.退房记录.sort((a, b) => (b.日期 || '').localeCompare(a.日期 || '') || (b.id - a.id)));
+  const 列表 = data.退房记录
+    .slice()
+    .sort((a, b) => (b.日期 || '').localeCompare(a.日期 || '') || (b.id - a.id))
+    .map(r => {
+      if (r && r.房间快照 && Number(r.留存金额) > 0) {
+        const 预缴详情 = 算预缴详情(data, { ...r.房间快照, _退房记录id: r.id }, String(r.日期 || '').slice(0, 7));
+        if (预缴详情) return { ...r, 预缴详情 };
+      }
+      return r;
+    });
+  res.json(列表);
 });
 // 公共前置校验：确认退房记录是否允许撤销或原位修改
 function 校验可改撤退房(data, id, { 拦已结清倒补 = false, 动作名 = '撤销' } = {}) {

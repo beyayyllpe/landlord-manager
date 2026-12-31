@@ -3012,6 +3012,8 @@ async function main() {
       assert.ok(ep.json.预缴详情 && ep.json.预缴详情.总额 === 6120 && ep.json.预缴详情.余额 === 1020, `edit-preview 应返回结构化预缴详情，实际：${JSON.stringify(ep.json.预缴详情)}`);
       assert.ok(ep.json.预缴详情.说明.includes('共预缴') && ep.json.预缴详情.说明.includes('剩余'), `预缴详情说明应清晰可读：${ep.json.预缴详情.说明}`);
       assert.strictEqual(ep.json.原记录.id, origId);
+      const listWithPrepay = (await req('GET', '/api/checkouts')).json.find(x => x.id === origId);
+      assert.ok(listWithPrepay && listWithPrepay.预缴详情 && listWithPrepay.预缴详情.总额 === 6120 && listWithPrepay.预缴详情.余额 === 1020 && listWithPrepay.预缴详情.说明.includes('共预缴'), 'GET /api/checkouts 应为老退租单自动附带只读预缴详情');
       const roomsNow = (await req('GET', '/api/rooms')).json;
       const r698Now = roomsNow.find(x => x.房号 === '698');
       assert.ok(r698Now && !r698Now.租客姓名, 'edit-preview 不得将已退房间写入在租状态');
@@ -3123,6 +3125,8 @@ async function main() {
       const css46 = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
       assert.ok(!css46.includes('.退租表 td:first-child { white-space: nowrap; }'), '退租表左列不得再强制不换行截断长文本');
       assert.ok(css46.includes('.退租表 th.数字, .退租表 td.数字') && css46.includes('vertical-align: middle'), '退租表金额表头与数字应统一右对齐并垂直居中');
+      assert.ok(!css46.includes('.退租总.退 .退租总额 { color: var(--ok-text'), '实退金额应保持红色展示');
+      assert.ok(coJs46.includes('徽章 已平账') && css46.includes('.徽章.已平账'), '已平账应使用胶囊徽章样式');
       assert.ok(coJs46.includes('退租总左') && coJs46.includes('退租总标'), '退租结算单总计行实退/应补缴应左对齐展示');
       assert.ok(rmJs46.includes('id="退留存说明"') && rmJs46.includes('预缴台账：'), '退房弹窗应展示预缴台账提示与可编辑留存说明');
     });
